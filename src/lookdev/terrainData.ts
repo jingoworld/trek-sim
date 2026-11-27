@@ -1,0 +1,109 @@
+import * as THREE from "three";
+
+export interface Grid {
+  width: number;
+  height: number;
+  x0: number;
+  z0: number;
+  cell: number;
+}
+
+export interface Landmark {
+  name: string;
+  kind: "hut" | "pass" | "peak" | "poi";
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface TerrainData {
+  near: { grid: Grid; h: Float32Array };
+  far: { grid: Grid; h: Float32Array };
+  landmarks: Landmark[];
+}
+
+// 정적 단일 페이지 빌드(standalone)에서는 window.TERRAIN_BASE = "terrain/" 로 상대 경로를 쓴다
+const BASE = (globalThis as { TERRAIN_BASE?: string }).TERRAIN_BASE ?? "/terrain/";
+
+export async function loadTerrain(): Promise<TerrainData> {
+  const [meta, nearBuf, farBuf] = await Promise.all([
+    fetch(`${BASE}meta.json`).then((r) => r.json()),
+    decodeHeightPng(`${BASE}near.png`),
+    decodeHeightPng(`${BASE}far.png`),
+  ]);
+  return {
+    near: { grid: meta.near, h: nearBuf },
+    far: { grid: meta.far, h: farBuf },
+    landmarks: meta.landmarks,
+  };
+}
+
+/** 높이 PNG 디코딩: h = (R*256 + G) / 10 - 100 (m). 색 변환 없이 원본 바이트를 읽는다 */
+async function decodeHeightPng(url: string): Promise<Float32Array> {
+  const blob = await fetch(url).then((r) => r.blob());
+  const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const canvas = document.createElement("canvas");
+  canvas.width = bmp.width;
+  canvas.height = bmp.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0);
+  const px = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+  const out = new Float32Array(bmp.width * bmp.height);
+  for (let i = 0; i < out.length; i++) out[i] = (px[i * 4] * 256 + px[i * 4 + 1]) / 10 - 100;
+  return out;
+}
+
+/** bilinear height lookup in local metres */
+export function heightAt(h: Float32Array, g: Grid, x: number, z: number): number {
+  const c = THREE.MathUtils.clamp((x - g.x0) / g.cell, 0, g.width - 1.001);
+  const r = THREE.MathUtils.clamp((z - g.z0) / g.cell, 0, g.height - 1.001);
+  const c0 = Math.floor(c);
+  const r0 = Math.floor(r);
+  const fc = c - c0;
+  const fr = r - r0;
+  const i = r0 * g.width + c0;
+  const a = h[i] * (1 - fc) + h[i + 1] * fc;
+  const b = h[i + g.width] * (1 - fc) + h[i + g.width + 1] * fc;
+  return a * (1 - fr) + b * fr;
+}
+
+/** heightmap -> indexed mesh, normals from central differences */
+export function buildGeometry(h: Float32Array, g: Grid, yOffset = 0): THREE.BufferGeometry {
+  const { width: w, height: ht, cell } = g;
+  const pos = new Float32Array(w * ht * 3);
+  const nor = new Float32Array(w * ht * 3);
+  const at = (c: number, r: number) =>
+    h[Math.min(ht - 1, Math.max(0, r)) * w + Math.min(w - 1, Math.max(0, c))];
+  for (let r = 0; r < ht; r++) {
+    for (let c = 0; c < w; c++) {
+      const i = r * w + c;
+      pos[i * 3] = g.x0 + c * cell;
+      pos[i * 3 + 1] = h[i] + yOffset;
+      pos[i * 3 + 2] = g.z0 + r * cell;
+      const dx = (at(c + 1, r) - at(c - 1, r)) / (2 * cell);
+      const dz = (at(c, r + 1) - at(c, r - 1)) / (2 * cell);
+      const l = Math.hypot(dx, 1, dz);
+      nor[i * 3] = -dx / l;
+      nor[i * 3 + 1] = 1 / l;
+      nor[i * 3 + 2] = -dz / l;
+    }
+  }
+  const idx = new Uint32Array((w - 1) * (ht - 1) * 6);
+  let k = 0;
+  for (let r = 0; r < ht - 1; r++) {
+    for (let c = 0; c < w - 1; c++) {
+      const a = r * w + c;
+      const b = a + 1;
+      const d = a + w;
+      const e = d + 1;
+      idx[k++] = a; idx[k++] = d; idx[k++] = b;
+      idx[k++] = b; idx[k++] = d; idx[k++] = e;
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  return geo;
+}

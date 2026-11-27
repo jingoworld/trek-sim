@@ -1,0 +1,105 @@
+{
+ "origin": {
+  "lat": 46.6186,
+  "lon": 12.3053,
+  "name": "Cima Grande di Lavaredo"
+ },
+ "source": "Copernicus GLO-30 DEM (ESA) - towers re-sculpted to real summit heights",
+ "near": {
+  "width": 728,
+  "height": 701,
+  "x0": -3852.756754849914,
+  "z0": -3268.238269936685,
+  "cell": 10.0
+ },
+ "far": {
+  "width": 640,
+  "height": 619,
+  "x0": -23384.624995142774,
+  "z0": -24611.835134827503,
+  "cell": 79.11278675990826
+ },
+ "landmarks": [
+  {
+   "name": "Rifugio Auronzo",
+   "kind": "hut",
+   "lat": 46.6123,
+   "lon": 12.2958,
+   "x": -727.7,
+   "z": 700.3,
+   "y": 2328.4
+  },
+  {
+   "name": "Cappella degli Alpini",
+   "kind": "poi",
+   "lat": 46.6127,
+   "lon": 12.3065,
+   "x": 91.9,
+   "z": 655.9,
+   "y": 2281.4
+  },
+  {
+   "name": "Rifugio Lavaredo",
+   "kind": "hut",
+   "lat": 46.6153,
+   "lon": 12.315,
+   "x": 743.0,
+   "z": 366.8,
+   "y": 2341.7
+  },
+  {
+   "name": "Forcella Lavaredo",
+   "kind": "pass",
+   "lat": 46.6224,
+   "lon": 12.3121,
+   "x": 520.8,
+   "z": -422.4,
+   "y": 2456.0
+  },
+  {
+   "name": "Rifugio Locatelli",
+   "kind": "hut",
+   "lat": 46.6368,
+   "lon": 12.31,
+   "x": 360.0,
+   "z": -2023.2,
+   "y": 2398.9
+  },
+  {
+   "name": "Monte Paterno",
+   "kind": "peak",
+   "lat": 46.629,
+   "lon": 12.32,
+   "x": 1126.0,
+   "z": -1156.1,
+   "y": 2678.0
+  },
+  {
+   "name": "Cima Ovest",
+   "kind": "peak",
+   "lat": 46.6189,
+   "lon": 12.2985,
+   "x": -520.8,
+   "z": -33.3,
+   "y": 2967.1
+  },
+  {
+   "name": "Cima Grande",
+   "kind": "peak",
+   "lat": 46.6186,
+   "lon": 12.3053,
+   "x": 0.0,
+   "z": -0.0,
+   "y": 3002.5
+  },
+  {
+   "name": "Cima Piccola",
+   "kind": "peak",
+   "lat": 46.6181,
+   "lon": 12.3103,
+   "x": 383.0,
+   "z": 55.6,
+   "y": 2851.0
+  }
+ ]
+}

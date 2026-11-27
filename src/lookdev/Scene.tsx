@@ -1,0 +1,346 @@
+"use client";
+/* eslint-disable react-hooks/immutability -- R3F useFrame 루프에서 three.js 객체를 직접 갱신하는 것은 의도된 패턴 */
+
+import { OrbitControls } from "@react-three/drei";
+import { useFrame, useThree } from "@react-three/fiber";
+import { EffectComposer, Vignette } from "@react-three/postprocessing";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
+import { atmo, makeRockMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
+import { OutlineEffect } from "./OutlineEffect";
+import { PRESETS, type ViewId } from "./presets";
+import { useLookDev } from "./store";
+import { buildGeometry, heightAt, type TerrainData } from "./terrainData";
+
+// ---------- 지형 ----------
+function Terrain({ data }: { data: TerrainData }) {
+  const { near, far } = data;
+  const [nearGeo, farGeo, nearMat, farMat] = useMemo(() => {
+    const g = near.grid;
+    const inset = g.cell * 2;
+    const rect = new THREE.Vector4(
+      g.x0 + inset,
+      g.z0 + inset,
+      g.x0 + (g.width - 1) * g.cell - inset,
+      g.z0 + (g.height - 1) * g.cell - inset
+    );
+    return [
+      buildGeometry(near.h, near.grid),
+      buildGeometry(far.h, far.grid, -4),
+      makeTerrainMaterial(false, rect),
+      makeTerrainMaterial(true, rect),
+    ];
+  }, [near, far]);
+  return (
+    <>
+      <mesh geometry={nearGeo} material={nearMat} castShadow receiveShadow />
+      <mesh geometry={farGeo} material={farMat} />
+    </>
+  );
+}
+
+// ---------- 너덜 바위 (스케일감) ----------
+function Boulders({ data }: { data: TerrainData }) {
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const count = 7000;
+  const [geo, mat] = useMemo(() => {
+    const g = new THREE.IcosahedronGeometry(1, 0);
+    g.computeVertexNormals(); // 비인덱스 -> 면 노멀 (각진 바위)
+    return [g, makeRockMaterial()] as const;
+  }, []);
+  useEffect(() => {
+    const { h, grid } = data.near;
+    const centers = data.landmarks.filter((l) => l.kind === "hut" || l.kind === "pass");
+    const m = new THREE.Matrix4();
+    const q = new THREE.Quaternion();
+    const e = new THREE.Euler();
+    let rnd = 12345;
+    const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+    let placed = 0;
+    for (let tries = 0; tries < count * 12 && placed < count; tries++) {
+      const c = centers[Math.floor(rand() * centers.length)];
+      const r = 40 + 1400 * Math.sqrt(rand());
+      const a = rand() * Math.PI * 2;
+      const x = c.x + Math.cos(a) * r;
+      const z = c.z + Math.sin(a) * r;
+      const y = heightAt(h, grid, x, z);
+      const dx = (heightAt(h, grid, x + 5, z) - heightAt(h, grid, x - 5, z)) / 10;
+      const dz = (heightAt(h, grid, x, z + 5) - heightAt(h, grid, x, z - 5)) / 10;
+      const slope = Math.hypot(dx, dz);
+      if (y < 2200 || slope < 0.25 || slope > 1.0) continue;
+      const s = 0.4 + Math.pow(rand(), 3) * 4.5;
+      e.set(rand() * 6.28, rand() * 6.28, rand() * 6.28);
+      q.setFromEuler(e);
+      m.compose(
+        new THREE.Vector3(x, y + s * 0.25, z),
+        q,
+        new THREE.Vector3(s * (0.8 + rand() * 0.6), s * (0.5 + rand() * 0.4), s * (0.8 + rand() * 0.6))
+      );
+      ref.current!.setMatrixAt(placed++, m);
+    }
+    ref.current!.count = placed;
+    ref.current!.instanceMatrix.needsUpdate = true;
+    ref.current!.computeBoundingSphere();
+  }, [data]);
+  return <instancedMesh ref={ref} args={[geo, mat, count]} castShadow receiveShadow frustumCulled={false} />;
+}
+
+// ---------- 하늘 ----------
+function Sky() {
+  const ref = useRef<THREE.Mesh>(null);
+  const mat = useMemo(
+    () =>
+      new THREE.ShaderMaterial({
+        vertexShader: skyVertex,
+        fragmentShader: skyFragment,
+        uniforms: atmo,
+        side: THREE.BackSide,
+        depthWrite: false,
+      }),
+    []
+  );
+  useFrame(({ camera }) => ref.current?.position.copy(camera.position));
+  return (
+    <mesh ref={ref} material={mat} renderOrder={-1} frustumCulled={false}>
+      <sphereGeometry args={[1000, 48, 24]} />
+    </mesh>
+  );
+}
+
+// ---------- 빛과 대기: 프리셋 사이를 부드럽게 보간 ----------
+const SHADOW_CENTER = new THREE.Vector3(0, 2500, -700);
+
+function sunDir(azDeg: number, elDeg: number, out = new THREE.Vector3()) {
+  const az = THREE.MathUtils.degToRad(azDeg);
+  const el = THREE.MathUtils.degToRad(elDeg);
+  return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
+}
+
+function Atmosphere({ outline }: { outline: OutlineEffect }) {
+  const preset = useLookDev((s) => s.preset);
+  const outlines = useLookDev((s) => s.outlines);
+  const sun = useRef<THREE.DirectionalLight>(null);
+  const hemi = useRef<THREE.HemisphereLight>(null);
+  const target = useMemo(() => {
+    const o = new THREE.Object3D();
+    o.position.copy(SHADOW_CENTER);
+    return o;
+  }, []);
+  const cur = useRef<{ az: number; el: number; inited: boolean }>({ az: 0, el: 0, inited: false });
+  const tmpC = useMemo(() => new THREE.Color(), []);
+
+  useFrame((_, dt) => {
+    const p = PRESETS[preset];
+    const k = cur.current.inited ? 1 - Math.exp(-dt * 1.8) : 1;
+    cur.current.inited = true;
+    const c = cur.current;
+    const dAz = ((p.sunAzimuth - c.az + 540) % 360) - 180;
+    c.az += dAz * k;
+    c.el += (p.sunElevation - c.el) * k;
+    sunDir(c.az, c.el, atmo.uSunDir.value);
+
+    const lerpC = (col: THREE.Color, hex: string) => col.lerp(tmpC.set(hex), k);
+    lerpC(atmo.uZenith.value, p.zenith);
+    lerpC(atmo.uHorizon.value, p.horizon);
+    lerpC(atmo.uGlow.value, p.glow);
+    lerpC(atmo.uSunDisk.value, p.sunDisk);
+    lerpC(atmo.uCloudLit.value, p.cloudLit);
+    lerpC(atmo.uCloudShade.value, p.cloudShade);
+    atmo.uGlowStrength.value += (p.glowStrength - atmo.uGlowStrength.value) * k;
+    atmo.uCloudCover.value += (p.cloudCover - atmo.uCloudCover.value) * k;
+    atmo.uFogDensity.value += (p.fogDensity - atmo.uFogDensity.value) * k;
+    atmo.uTime.value += dt;
+
+    if (sun.current) {
+      sun.current.position.copy(SHADOW_CENTER).addScaledVector(atmo.uSunDir.value, 20000);
+      lerpC(sun.current.color, p.sunColor);
+      sun.current.intensity += (p.sunIntensity - sun.current.intensity) * k;
+    }
+    if (hemi.current) {
+      lerpC(hemi.current.color, p.hemiSky);
+      lerpC(hemi.current.groundColor, p.hemiGround);
+      hemi.current.intensity += (p.hemiIntensity - hemi.current.intensity) * k;
+    }
+    outline.darken = outlines ? p.outlineDarken : 1;
+  });
+
+  return (
+    <>
+      <primitive object={target} />
+      <hemisphereLight ref={hemi} intensity={1.2} />
+      <directionalLight
+        ref={sun}
+        target={target}
+        castShadow
+        shadow-mapSize={[4096, 4096]}
+        shadow-bias={-0.0004}
+        shadow-normalBias={1.5}
+        shadow-camera-left={-4600}
+        shadow-camera-right={4600}
+        shadow-camera-top={4600}
+        shadow-camera-bottom={-4600}
+        shadow-camera-near={100}
+        shadow-camera-far={40000}
+      />
+    </>
+  );
+}
+
+// ---------- 카메라 시점 ----------
+function useViewpoints(data: TerrainData) {
+  return useMemo(() => {
+    const L = Object.fromEntries(data.landmarks.map((l) => [l.name, l]));
+    const ground = (x: number, z: number) => heightAt(data.near.h, data.near.grid, x, z);
+    const eye = (x: number, z: number, up = 1.7) => new THREE.Vector3(x, ground(x, z) + up, z);
+    const loc = L["Rifugio Locatelli"];
+    const fl = L["Forcella Lavaredo"];
+    const au = L["Rifugio Auronzo"];
+    const v: Record<ViewId, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
+      locatelli: { pos: eye(loc.x - 40, loc.z + 30, 6), target: new THREE.Vector3(-150, 2600, 0) },
+      forcella: { pos: eye(fl.x + 60, fl.z - 90, 5), target: new THREE.Vector3(-200, 2700, -60) },
+      auronzo: { pos: eye(au.x + 40, au.z + 220, 12), target: new THREE.Vector3(-200, 2720, 0) },
+      aerial: { pos: new THREE.Vector3(2900, 3500, -3300), target: new THREE.Vector3(0, 2600, -200) },
+    };
+    return v;
+  }, [data]);
+}
+
+function CameraRig({ data }: { data: TerrainData }) {
+  const view = useLookDev((s) => s.view);
+  const views = useViewpoints(data);
+  const controls = useRef<OrbitControlsImpl>(null);
+  const { camera } = useThree();
+  const anim = useRef<{ t: number; fromP: THREE.Vector3; fromT: THREE.Vector3 } | null>(null);
+  const first = useRef(true);
+
+  useEffect(() => {
+    const v = views[view];
+    if (first.current && controls.current) {
+      first.current = false;
+      camera.position.copy(v.pos);
+      controls.current.target.copy(v.target);
+      controls.current.update();
+      return;
+    }
+    if (controls.current)
+      anim.current = { t: 0, fromP: camera.position.clone(), fromT: controls.current.target.clone() };
+  }, [view, views, camera]);
+
+  useFrame((_, dt) => {
+    const a = anim.current;
+    if (!a || !controls.current) return;
+    a.t = Math.min(1, a.t + dt / 2.5);
+    const s = a.t * a.t * (3 - 2 * a.t);
+    const v = views[view];
+    camera.position.lerpVectors(a.fromP, v.pos, s);
+    controls.current.target.lerpVectors(a.fromT, v.target, s);
+    controls.current.update();
+    if (a.t >= 1) anim.current = null;
+  });
+
+  return (
+    <OrbitControls
+      ref={controls}
+      makeDefault
+      enableDamping
+      dampingFactor={0.08}
+      rotateSpeed={0.5}
+      zoomSpeed={0.8}
+      minDistance={30}
+      maxDistance={25000}
+    />
+  );
+}
+
+// ---------- 지명 라벨 ----------
+const KO: Record<string, string> = {
+  "Rifugio Auronzo": "아우론초 산장 2,320m",
+  "Cappella degli Alpini": "알피니 예배당",
+  "Rifugio Lavaredo": "라바레도 산장 2,344m",
+  "Forcella Lavaredo": "포르첼라 라바레도 2,454m",
+  "Rifugio Locatelli": "로카텔리 산장 2,405m",
+  "Monte Paterno": "몬테 파테르노 2,744m",
+  "Cima Ovest": "치마 오베스트 2,973m",
+  "Cima Grande": "치마 그란데 2,999m",
+  "Cima Piccola": "치마 피콜라 2,857m",
+};
+
+function Labels({ data }: { data: TerrainData }) {
+  const on = useLookDev((s) => s.labels);
+  const { gl, camera, size } = useThree();
+  const els = useRef<HTMLDivElement[]>([]);
+  const v = useMemo(() => new THREE.Vector3(), []);
+
+  useEffect(() => {
+    const parent = gl.domElement.parentElement;
+    if (!parent) return;
+    const nodes = data.landmarks.map((l) => {
+      const d = document.createElement("div");
+      d.className = `lbl lbl-${l.kind}`;
+      d.textContent = KO[l.name] ?? l.name;
+      parent.appendChild(d);
+      return d;
+    });
+    els.current = nodes;
+    return () => nodes.forEach((n) => n.remove());
+  }, [data, gl]);
+
+  const hidden = useRef<boolean[]>([]);
+  const frame = useRef(0);
+  useFrame(() => {
+    // 지형에 가려진 라벨 숨김 (카메라→라벨 선분을 높이맵으로 검사, 6프레임마다)
+    if (frame.current++ % 6 === 0) {
+      const { h, grid } = data.near;
+      const c = camera.position;
+      hidden.current = data.landmarks.map((l) => {
+        const ty = l.y + (l.kind === "peak" ? 25 : 12);
+        for (let k = 1; k < 48; k++) {
+          const t = k / 48;
+          const x = c.x + (l.x - c.x) * t;
+          const z = c.z + (l.z - c.z) * t;
+          const y = c.y + (ty - c.y) * t;
+          if (heightAt(h, grid, x, z) > y + 4) return true;
+        }
+        return false;
+      });
+    }
+    els.current.forEach((el, i) => {
+      const l = data.landmarks[i];
+      v.set(l.x, l.y + (l.kind === "peak" ? 25 : 12), l.z).project(camera);
+      const vis = on && !hidden.current[i] && v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05;
+      el.style.display = vis ? "block" : "none";
+      if (vis) {
+        const x = (v.x * 0.5 + 0.5) * size.width;
+        const y = (-v.y * 0.5 + 0.5) * size.height;
+        el.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px) translate(-50%, -100%)`;
+      }
+    });
+  });
+  return null;
+}
+
+// ---------- 후처리 ----------
+function Effects({ outline }: { outline: OutlineEffect }) {
+  return (
+    <EffectComposer multisampling={4}>
+      <primitive object={outline} />
+      <Vignette offset={0.35} darkness={0.35} />
+    </EffectComposer>
+  );
+}
+
+export default function Scene({ data }: { data: TerrainData }) {
+  const outline = useMemo(() => new OutlineEffect(), []);
+  return (
+    <>
+      <Sky />
+      <Atmosphere outline={outline} />
+      <Terrain data={data} />
+      <Boulders data={data} />
+      <Labels data={data} />
+      <CameraRig data={data} />
+      <Effects outline={outline} />
+    </>
+  );
+}
