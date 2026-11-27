@@ -1,0 +1,193 @@
+"""
+등산로·일주 코스·산장 데이터 생성.
+
+입력: tools/fetch_overture.py 결과(segments.geojson, buildings.geojson), public/terrain/meta.json + near.png
+출력: public/terrain/trails.png  (R = 모든 길, G = 일주 코스; 근경 지형과 같은 범위, 2.5 m/px)
+      public/terrain/features.json (코스 선·고도 단면·통계, 건물 직사각형)
+
+usage: python3 tools/build_features.py <overture_dir>
+"""
+import json
+import math
+import os
+import sys
+
+import networkx as nx
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import map_coordinates
+from shapely.geometry import LineString, Point, shape
+
+HERE = os.path.dirname(__file__)
+TERRAIN = os.path.join(HERE, "..", "public", "terrain")
+RES = 2.5  # m/px
+HYST = 5.0  # m, 누적 상승 계산 임계값
+
+# 트레치메 일주 (반시계 방향, 일반적인 코스). 좌표: OSM
+ROUTE = [
+    ("Rifugio Auronzo", 46.61220, 12.29610),
+    ("Rifugio Lavaredo", 46.61833, 12.31209),
+    ("Forcella Lavaredo", 46.62250, 12.31145),
+    ("Rifugio Locatelli", 46.63693, 12.31048),
+    ("Malga Langalm", 46.62566, 12.28979),
+    ("Forcella Col di Mezzo", 46.61752, 12.28425),
+    ("Rifugio Auronzo", 46.61220, 12.29610),
+]
+WIDTH = {"path": 2.2, "footway": 2.0, "steps": 2.0, "track": 3.5, "service": 5.0, "unclassified": 5.5,
+         "residential": 5.0, "pedestrian": 4.0, "unknown": 2.2}
+
+meta = json.load(open(os.path.join(TERRAIN, "meta.json")))
+LAT0, LON0 = meta["origin"]["lat"], meta["origin"]["lon"]
+M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
+M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
+G = meta["near"]
+rgba = np.array(Image.open(os.path.join(TERRAIN, "near.png"))).astype(np.float64)
+H = (rgba[..., 0] * 256 + rgba[..., 1]) / 10 - 100
+
+
+def loc(lon, lat):
+    return (lon - LON0) * M_LON, -(lat - LAT0) * M_LAT
+
+
+def elev(x, z):
+    c = (np.asarray(x) - G["x0"]) / G["cell"]
+    r = (np.asarray(z) - G["z0"]) / G["cell"]
+    return map_coordinates(H, [np.atleast_1d(r), np.atleast_1d(c)], order=1)
+
+
+def main():
+    src = sys.argv[1]
+    segs = json.load(open(os.path.join(src, "segments.geojson")))["features"]
+
+    # ---- 길 그래프 ----
+    g = nx.Graph()
+    lines = []
+    for f in segs:
+        cls = f["properties"].get("class") or "unknown"
+        geom = shape(f["geometry"])
+        parts = [geom] if geom.geom_type == "LineString" else list(geom.geoms)
+        for ln in parts:
+            pts = [loc(x, y) for x, y in ln.coords]
+            lines.append((cls, pts))
+            for a, b in zip(pts[:-1], pts[1:]):
+                ka = (round(a[0], 1), round(a[1], 1))
+                kb = (round(b[0], 1), round(b[1], 1))
+                w = math.dist(a, b)
+                # 일반 등산객이 가는 길 우선: 계단·차도는 약간 불리하게
+                if cls in ("service", "unclassified", "residential"):
+                    w *= 1.15
+                g.add_edge(ka, kb, weight=w)
+    nodes = np.array(list(g.nodes))
+
+    def snap(lat, lon):
+        x, z = loc(lon, lat)
+        i = np.argmin(((nodes - (x, z)) ** 2).sum(1))
+        return tuple(nodes[i]), math.dist(nodes[i], (x, z))
+
+    path = []
+    for (n0, la0, lo0), (n1, la1, lo1) in zip(ROUTE[:-1], ROUTE[1:]):
+        a, da = snap(la0, lo0)
+        b, db = snap(la1, lo1)
+        p = nx.shortest_path(g, a, b, weight="weight")
+        print(f"  {n0} -> {n1}: snap {da:.0f}/{db:.0f} m, {nx.path_weight(g, p, 'weight'):.0f} m")
+        path += p if not path else p[1:]
+
+    # ---- 코스 재샘플(5 m) + 고도 ----
+    ls = LineString(path)
+    n = int(ls.length / 5) + 1
+    pts = np.array([ls.interpolate(i * ls.length / (n - 1)).coords[0] for i in range(n)])
+    ys = elev(pts[:, 0], pts[:, 1])
+    # 고도 노이즈(지형 디테일)로 상승이 부풀지 않게 살짝 평활
+    k = np.ones(9) / 9
+    ys_s = np.convolve(np.pad(ys, 4, mode="edge"), k, mode="valid")
+    # 누적 상승/하강: GPS 트랙 표준 방식처럼 임계값(히스테리시스) 이상 변화만 센다
+    up = down = 0.0
+    ref = ys_s[0]
+    for v in ys_s[1:]:
+        if v - ref >= HYST:
+            up += v - ref
+            ref = v
+        elif ref - v >= HYST:
+            down += ref - v
+            ref = v
+    km = ls.length / 1000
+    # DIN 33466 산행 시간
+    th, tv = km / 4.0, up / 300 + down / 500
+    hours = float(max(th, tv) + min(th, tv) / 2)
+    cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+
+    # 체크포인트: 코스 위 거리
+    checkpoints = []
+    for j, (name, la, lo) in enumerate(ROUTE[:-1]):
+        x, z = loc(lo, la)
+        i = 0 if j == 0 else int(np.argmin(((pts - (x, z)) ** 2).sum(1)))
+        checkpoints.append(dict(name=name, d=round(float(cum[i]), 1), y=round(float(ys[i]), 1)))
+
+    stats = dict(km=round(km, 2), ascent=round(up), descent=round(down), hours=round(hours, 2),
+                 min=round(float(ys.min())), max=round(float(ys.max())))
+    print("  route:", stats)
+
+    # ---- 래스터: R=모든 길, G=코스 (2배 해상도로 그린 뒤 축소 → 안티에일리어싱) ----
+    W = int((G["width"] - 1) * G["cell"] / RES) + 1
+    Ht = int((G["height"] - 1) * G["cell"] / RES) + 1
+    ss = 2
+    def px(p):
+        return ((p[0] - G["x0"]) / RES * ss, (p[1] - G["z0"]) / RES * ss)
+    imr = Image.new("L", (W * ss, Ht * ss), 0)
+    dr = ImageDraw.Draw(imr)
+    for cls, pl in lines:
+        w = max(1, round(WIDTH.get(cls, 2.2) / RES * ss))
+        dr.line([px(p) for p in pl], fill=255, width=w, joint="curve")
+    img = Image.new("L", (W * ss, Ht * ss), 0)
+    dg = ImageDraw.Draw(img)
+    dg.line([px(p) for p in path], fill=255, width=round(4.0 / RES * ss), joint="curve")
+    r = np.array(imr.resize((W, Ht), Image.BILINEAR))
+    gch = np.array(img.resize((W, Ht), Image.BILINEAR))
+    out = np.zeros((Ht, W, 4), np.uint8)
+    out[..., 0], out[..., 1], out[..., 3] = r, gch, 255
+    Image.fromarray(out, "RGBA").save(os.path.join(TERRAIN, "trails.png"), optimize=True)
+
+    # ---- 건물 (최소 회전 직사각형) ----
+    bld = []
+    for f in json.load(open(os.path.join(src, "buildings.geojson")))["features"]:
+        geom = shape(f["geometry"])
+        poly = geom if geom.geom_type == "Polygon" else max(geom.geoms, key=lambda q: q.area)
+        lp = shape({"type": "Polygon", "coordinates": [[loc(x, y) for x, y in poly.exterior.coords]]})
+        cx, cz = lp.centroid.x, lp.centroid.y
+        if not (G["x0"] < cx < G["x0"] + (G["width"] - 1) * G["cell"] and G["z0"] < cz < G["z0"] + (G["height"] - 1) * G["cell"]):
+            continue
+        rect = lp.minimum_rotated_rectangle
+        c = list(rect.exterior.coords)[:4]
+        e1 = math.dist(c[0], c[1])
+        e2 = math.dist(c[1], c[2])
+        if e1 >= e2:
+            length, width, ang = e1, e2, math.atan2(c[1][1] - c[0][1], c[1][0] - c[0][0])
+        else:
+            length, width, ang = e2, e1, math.atan2(c[2][1] - c[1][1], c[2][0] - c[1][0])
+        area = lp.area
+        if area < 8:
+            continue
+        pr = f["properties"]
+        kind = pr.get("class") or ""
+        height = pr.get("height") or (12 if area > 500 else 9 if area > 250 else 7 if area > 100 else 4.5)
+        if kind == "chapel":
+            height = 6
+        ground = float(elev([p[0] for p in c], [p[1] for p in c]).min())
+        bld.append(dict(name=(pr.get("names") or {}).get("primary"), kind=kind, x=round(cx, 1), z=round(cz, 1),
+                        y=round(ground, 1), length=round(length, 1), width=round(width, 1),
+                        angle=round(ang, 4), height=height))
+
+    feats = dict(
+        source="Overture Maps (OpenStreetMap contributors, ODbL)",
+        trailsRaster=dict(x0=G["x0"], z0=G["z0"], width=W, height=Ht, res=RES),
+        route=dict(name="Giro delle Tre Cime", stats=stats, checkpoints=checkpoints,
+                   points=[[round(float(x), 1), round(float(y), 1), round(float(z), 1)] for (x, z), y in zip(pts[::2], ys[::2])],
+                   profile=[[round(float(cum[i]), 1), round(float(ys_s[i]), 1)] for i in range(0, n, 4)]),
+        buildings=bld,
+    )
+    json.dump(feats, open(os.path.join(TERRAIN, "features.json"), "w"), separators=(",", ":"))
+    print(f"  trails.png {W}x{Ht}, buildings {len(bld)}")
+
+
+if __name__ == "__main__":
+    main()

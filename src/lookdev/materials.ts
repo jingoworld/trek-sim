@@ -50,6 +50,9 @@ float heightFog(float dist, float camY, vec3 rd){
 `;
 
 const TERRAIN_ALBEDO = /* glsl */ `
+#ifdef TERRAIN_TRAILS
+uniform sampler2D uTrail; uniform vec4 uTrailRect;
+#endif
 vec3 srgb(float r, float g, float b){ return pow(vec3(r,g,b), vec3(2.2)); }
 vec3 terrainAlbedo(vec3 p, vec3 n){
   float slope = 1.0 - n.y;
@@ -91,6 +94,16 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   // 암벽
   float rockAmt = smoothstep(0.44, 0.52, slope + (n3 - 0.5) * 0.1);
   col = mix(col, rock, rockAmt);
+#ifdef TERRAIN_TRAILS
+  // 등산로: 흙길 색. 멀리서는 밉맵으로 자연스럽게 옅어짐
+  vec2 tuv = (p.xz - uTrailRect.xy) / uTrailRect.zw;
+  if (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) {
+    float tr = texture2D(uTrail, tuv).r;
+    float path = smoothstep(0.2, 0.55, tr);
+    vec3 dirt = mix(srgb(0.70, 0.62, 0.50), srgb(0.80, 0.74, 0.63), n3);
+    col = mix(col, dirt, path * (1.0 - rockAmt * 0.6));
+  }
+#endif
   return col;
 }
 `;
@@ -195,10 +208,29 @@ export function makeGradientMap(): THREE.DataTexture {
 let gradient: THREE.DataTexture | null = null;
 const gradientMap = () => (gradient ??= makeGradientMap());
 
-export function makeTerrainMaterial(far: boolean, nearRect: THREE.Vector4) {
+export function makeTerrainMaterial(
+  far: boolean,
+  nearRect: THREE.Vector4,
+  trails?: { tex: THREE.Texture; rect: THREE.Vector4 }
+) {
   const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap() });
-  m.onBeforeCompile = (s) => injectAtmosphere(s, { terrain: true, far, nearRect });
+  if (trails) m.defines = { TERRAIN_TRAILS: "" };
+  m.onBeforeCompile = (s) => {
+    if (trails) {
+      s.uniforms.uTrail = { value: trails.tex };
+      s.uniforms.uTrailRect = { value: trails.rect };
+    }
+    injectAtmosphere(s, { terrain: true, far, nearRect });
+  };
   m.customProgramCacheKey = () => (far ? "terrain-far" : "terrain-near");
+  return m;
+}
+
+/** 단색 툰 재질(건물 등). color 는 sRGB 0~1 */
+export function makeFlatMaterial(r: number, g: number, b: number, key: string) {
+  const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap() });
+  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: `srgb(${r.toFixed(3)},${g.toFixed(3)},${b.toFixed(3)})` });
+  m.customProgramCacheKey = () => "flat-" + key;
   return m;
 }
 

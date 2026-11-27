@@ -37,3 +37,23 @@ body {
 }
 .lbl-peak { background: rgba(43,47,56,.75); color: #fff; }
 .lbl-pass { background: #f3e6c8; }
+
+.course {
+  position: absolute; top: 18px; right: 18px; width: 332px; padding: 14px 16px 10px;
+  background: rgba(20, 26, 38, .58); backdrop-filter: blur(10px); border-radius: 14px;
+  border: 1px solid rgba(255,255,255,.12);
+}
+.course h2 { font-size: 17px; font-weight: 700; }
+.course .sub { font-size: 12px; opacity: .72; margin-top: 2px; }
+.course .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 12px 0 8px; }
+.course dt { font-size: 11px; opacity: .65; }
+.course dd { font-size: 15px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.course .profile { width: 100%; height: auto; display: block; }
+.course .grid { stroke: rgba(255,255,255,.12); stroke-width: 1; }
+.course .ax { fill: rgba(255,255,255,.55); font-size: 9px; }
+.course .area { fill: rgba(255,106,61,.22); }
+.course .line { fill: none; stroke: #ff6a3d; stroke-width: 1.8; stroke-linejoin: round; }
+.course .cp { fill: #fff; stroke: #ff6a3d; stroke-width: 1.4; }
+.course .cpl { fill: rgba(255,255,255,.8); font-size: 9px; }
+.course .note { font-size: 10px; opacity: .5; margin-top: 4px; }
+@media (max-width: 760px) { .course { display: none; } }

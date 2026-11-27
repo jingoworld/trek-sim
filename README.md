@@ -19,12 +19,22 @@ npm run build:standalone   # → standalone/dist/
   - 높이는 무손실 PNG에 16비트로 저장 (R·G 채널, 0.1m 단위)
   - 30m 위성 DEM은 수직 암탑을 표현하지 못해서, 세 봉우리는 실제 정상 고도(2,999 / 2,973 / 2,857m)로 재조형
   - 실행: `python3 tools/build_terrain.py Copernicus_DSM_COG_10_N46_00_E012_00_DEM.tif`
+- `tools/fetch_overture.py`: Overture Maps(OpenStreetMap 기반, AWS 공개 버킷)에서 길·건물·봉우리·호수 추출
+  - 실행: `AWS_CA_BUNDLE=... python3 tools/fetch_overture.py <출력폴더> 2026-11-18.0`
+- `tools/build_features.py`: 길 래스터(`trails.png`), 일주 코스 경로·고도 단면·통계, 산장 직사각형(`features.json`)
+  - 일주 코스는 체크포인트 사이 최단 경로 탐색 (아우론초 → 라바레도 → 포르첼라 라바레도 → 로카텔리 → 랑알름 → 콜 디 메초 → 아우론초)
+  - 누적 상승은 5m 히스테리시스, 표준 시간은 DIN 33466
+- `src/lookdev/Huts.tsx`: OSM 건물 외곽선으로 만든 산장 3D 모델
+- `src/lookdev/CoursePanel.tsx`: 코스 정보와 고도 단면
 - `src/lookdev/materials.ts`: 툰 셰이딩 지형(경사·고도별 색, 지층, 물자국), 높이 안개, 하늘·구름 셰이더
 - `src/lookdev/OutlineEffect.ts`: 능선 외곽선 후처리
 - `src/lookdev/presets.ts`: 시간대 프리셋 (아침 / 한낮 / 엔로사디라)
 - `src/lookdev/Scene.tsx`: 지형, 바위, 빛, 카메라 시점, 지명 라벨
 
+## 데이터 출처
+- 지형: Copernicus GLO-30 DEM © ESA
+- 길·건물·지명: © OpenStreetMap 기여자 (ODbL), Overture Maps 경유
+
 ## 다음 과제
 - 남티롤 LiDAR DTM(2.5m)으로 지형 교체 (봉우리 재조형 대신 실측값 사용)
-- OSM 등산로 데이터로 트레일과 산장 위치 확정
-- 근경 풀과 들꽃, 산장 3D 모델
+- 근경 풀과 들꽃, 산장 디테일(실제 외관), 등산로 번호(101·105 등) 표시

@@ -7,7 +7,7 @@ Output: public/terrain/near.png, far.png, meta.json
         PNG: 16-bit height in R (high byte) + G (low byte), h = (R*256+G)/10 - 100 m (0.1 m, lossless)
         row 0 = north
 
-Local frame: origin = Cima Grande summit (46.6186N, 12.3053E)
+Local frame: origin = Cima Grande summit (46.61944N, 12.30254E, OSM)
   x = east (m), z = south (m)  -> three.js: -z is north, y = elevation (m, real)
 
 Satellite DEMs (30 m) cannot resolve the near-vertical Tre Cime towers
@@ -25,7 +25,7 @@ import numpy as np
 import rasterio
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-LAT0, LON0 = 46.6186, 12.3053
+LAT0, LON0 = 46.61944, 12.30254
 M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
 M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
 
@@ -38,24 +38,31 @@ FAR = dict(lat=(46.40, 46.84), lon=(12.0, 12.66), n=640)
 
 # real summit heights; positions from published coordinates
 TOWERS = [
-    # name, lat, lon, summit, rx, ry, rot(deg), top profile along E-W axis u (-1=W, +1=E)
+    # 위치·고도: OpenStreetMap (Overture Maps 경유) 정상 좌표
+    # name, lat, lon, summit, rx, ry, rot(deg, +=남쪽으로 기움), top profile along u (-1=W, +1=E)
     #   peak: u of summit, drop: m lost at footprint edge, p: 1=pointed 3=flat,
     #   shoulder: (u, extra drop) lower step towards the east (as seen from the north)
-    ("Cima Ovest",     46.6189, 12.2985, 2973, 200, 150, -8,  dict(peak=-0.15, drop=170, p=1.8, shoulder=(0.45, 70))),
-    ("Cima Grande",    46.6186, 12.3053, 2999, 235, 165, -6,  dict(peak=-0.05, drop=110, p=2.4, shoulder=(0.5, 90))),
-    ("Cima Piccola",   46.6181, 12.3103, 2857, 115,  85, -12, dict(peak=0.05, drop=260, p=1.25, shoulder=None)),
-    ("Punta di Frida", 46.6176, 12.3122, 2792,  70,  55, -12, dict(peak=0.0, drop=180, p=1.3, shoulder=None)),
-    ("Piccolissima",   46.6172, 12.3136, 2700,  55,  45, -12, dict(peak=0.0, drop=150, p=1.3, shoulder=None)),
+    ("Cima Ovest",     46.61877, 12.29723, 2973, 175, 135, -10, dict(peak=-0.15, drop=170, p=1.8, shoulder=(0.45, 70))),
+    ("Cima Grande",    46.61944, 12.30254, 2999, 165, 135, -8,  dict(peak=-0.05, drop=110, p=2.4, shoulder=(0.5, 90))),
+    ("Cima Piccola",   46.61939, 12.30613, 2857,  85,  70, -30, dict(peak=0.0, drop=260, p=1.25, shoulder=None)),
+    ("Anticima Sud",   46.61893, 12.30681, 2819,  55,  45, -30, dict(peak=0.0, drop=200, p=1.3, shoulder=None)),
+    ("Punta di Frida", 46.62037, 12.30769, 2789,  55,  45, -42, dict(peak=0.0, drop=180, p=1.3, shoulder=None)),
+    ("Piccolissima",   46.62076, 12.30838, 2699,  45,  38, -42, dict(peak=0.0, drop=150, p=1.3, shoulder=None)),
+    # 몬테 파테르노: DEM이 약 60m 낮게 잡는 정상부만 보정 (넓고 뾰족하게)
+    ("Monte Paterno",  46.63041, 12.31518, 2744, 120, 100, 20,  dict(peak=0.0, drop=200, p=1.2, shoulder=None)),
 ]
 
 LANDMARKS = [
-    # name, lat, lon, kind
-    ("Rifugio Auronzo", 46.6123, 12.2958, "hut"),
-    ("Cappella degli Alpini", 46.6127, 12.3065, "poi"),
-    ("Rifugio Lavaredo", 46.6153, 12.3150, "hut"),
-    ("Forcella Lavaredo", 46.6224, 12.3121, "pass"),
-    ("Rifugio Locatelli", 46.6368, 12.3100, "hut"),
-    ("Monte Paterno", 46.6290, 12.3200, "peak"),
+    # name, lat, lon, kind  (OSM 좌표)
+    ("Rifugio Auronzo", 46.61220, 12.29610, "hut"),
+    ("Maria Ausiliatrice", 46.61360, 12.30735, "poi"),
+    ("Rifugio Lavaredo", 46.61833, 12.31209, "hut"),
+    ("Forcella Lavaredo", 46.62250, 12.31145, "pass"),
+    ("Rifugio Locatelli", 46.63693, 12.31048, "hut"),
+    ("Malga Langalm", 46.62566, 12.28979, "hut"),
+    ("Forcella Col di Mezzo", 46.61752, 12.28425, "pass"),
+    ("Monte Paterno", 46.63041, 12.31518, "peak"),
+    ("Lago dei Piani", 46.63440, 12.32654, "poi"),
 ]
 
 

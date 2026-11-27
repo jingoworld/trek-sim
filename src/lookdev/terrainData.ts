@@ -16,26 +16,72 @@ export interface Landmark {
   z: number;
 }
 
+export interface Building {
+  name: string | null;
+  kind: string;
+  x: number;
+  y: number;
+  z: number;
+  length: number;
+  width: number;
+  angle: number;
+  height: number;
+}
+
+export interface RouteData {
+  name: string;
+  stats: { km: number; ascent: number; descent: number; hours: number; min: number; max: number };
+  checkpoints: { name: string; d: number; y: number }[];
+  points: [number, number, number][]; // x, y, z
+  profile: [number, number][]; // 거리(m), 고도(m)
+}
+
+export interface Features {
+  trailsRaster: { x0: number; z0: number; width: number; height: number; res: number };
+  route: RouteData;
+  buildings: Building[];
+}
+
 export interface TerrainData {
   near: { grid: Grid; h: Float32Array };
   far: { grid: Grid; h: Float32Array };
   landmarks: Landmark[];
+  features: Features;
+  trails: THREE.Texture;
 }
 
 // 정적 단일 페이지 빌드(standalone)에서는 window.TERRAIN_BASE = "terrain/" 로 상대 경로를 쓴다
 const BASE = (globalThis as { TERRAIN_BASE?: string }).TERRAIN_BASE ?? "/terrain/";
 
 export async function loadTerrain(): Promise<TerrainData> {
-  const [meta, nearBuf, farBuf] = await Promise.all([
+  const [meta, nearBuf, farBuf, features, trails] = await Promise.all([
     fetch(`${BASE}meta.json`).then((r) => r.json()),
     decodeHeightPng(`${BASE}near.png`),
     decodeHeightPng(`${BASE}far.png`),
+    fetch(`${BASE}features.json`).then((r) => r.json()),
+    loadDataTexture(`${BASE}trails.png`),
   ]);
   return {
+    features,
+    trails,
     near: { grid: meta.near, h: nearBuf },
     far: { grid: meta.far, h: farBuf },
     landmarks: meta.landmarks,
   };
+}
+
+/** 데이터용 PNG → 텍스처 (색 변환 없음, 1행 = 북쪽 = v 0) */
+async function loadDataTexture(url: string): Promise<THREE.Texture> {
+  const blob = await fetch(url).then((r) => r.blob());
+  const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const tex = new THREE.Texture(bmp);
+  tex.flipY = false;
+  tex.colorSpace = THREE.NoColorSpace;
+  tex.minFilter = THREE.LinearMipmapLinearFilter;
+  tex.magFilter = THREE.LinearFilter;
+  tex.anisotropy = 8;
+  tex.needsUpdate = true;
+  return tex;
 }
 
 /** 높이 PNG 디코딩: h = (R*256 + G) / 10 - 100 (m). 색 변환 없이 원본 바이트를 읽는다 */

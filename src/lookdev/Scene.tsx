@@ -1,13 +1,14 @@
 "use client";
 /* eslint-disable react-hooks/immutability -- R3F useFrame 루프에서 three.js 객체를 직접 갱신하는 것은 의도된 패턴 */
 
-import { OrbitControls } from "@react-three/drei";
+import { Line, OrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { atmo, makeRockMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
+import Huts from "./Huts";
 import { OutlineEffect } from "./OutlineEffect";
 import { PRESETS, type ViewId } from "./presets";
 import { useLookDev } from "./store";
@@ -15,8 +16,10 @@ import { buildGeometry, heightAt, type TerrainData } from "./terrainData";
 
 // ---------- 지형 ----------
 function Terrain({ data }: { data: TerrainData }) {
-  const { near, far } = data;
+  const { near, far, trails, features } = data;
   const [nearGeo, farGeo, nearMat, farMat] = useMemo(() => {
+    const tr = features.trailsRaster;
+    const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     const g = near.grid;
     const inset = g.cell * 2;
     const rect = new THREE.Vector4(
@@ -28,10 +31,10 @@ function Terrain({ data }: { data: TerrainData }) {
     return [
       buildGeometry(near.h, near.grid),
       buildGeometry(far.h, far.grid, -4),
-      makeTerrainMaterial(false, rect),
+      makeTerrainMaterial(false, rect, { tex: trails, rect: trailRect }),
       makeTerrainMaterial(true, rect),
     ];
-  }, [near, far]);
+  }, [near, far, trails, features]);
   return (
     <>
       <mesh geometry={nearGeo} material={nearMat} castShadow receiveShadow />
@@ -84,6 +87,17 @@ function Boulders({ data }: { data: TerrainData }) {
     ref.current!.computeBoundingSphere();
   }, [data]);
   return <instancedMesh ref={ref} args={[geo, mat, count]} castShadow receiveShadow frustumCulled={false} />;
+}
+
+// ---------- 일주 코스 선 ----------
+function RouteLine({ data }: { data: TerrainData }) {
+  const on = useLookDev((s) => s.route);
+  const pts = useMemo(
+    () => data.features.route.points.map(([x, y, z]) => new THREE.Vector3(x, y + 2.5, z)),
+    [data]
+  );
+  if (!on) return null;
+  return <Line points={pts} color="#ff6a3d" lineWidth={3.2} transparent opacity={0.95} />;
 }
 
 // ---------- 하늘 ----------
@@ -197,10 +211,10 @@ function useViewpoints(data: TerrainData) {
     const fl = L["Forcella Lavaredo"];
     const au = L["Rifugio Auronzo"];
     const v: Record<ViewId, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
-      locatelli: { pos: eye(loc.x - 40, loc.z + 30, 6), target: new THREE.Vector3(-150, 2600, 0) },
-      forcella: { pos: eye(fl.x + 60, fl.z - 90, 5), target: new THREE.Vector3(-200, 2700, -60) },
-      auronzo: { pos: eye(au.x + 40, au.z + 220, 12), target: new THREE.Vector3(-200, 2720, 0) },
-      aerial: { pos: new THREE.Vector3(2900, 3500, -3300), target: new THREE.Vector3(0, 2600, -200) },
+      locatelli: { pos: eye(loc.x - 75, loc.z + 45, 6), target: new THREE.Vector3(60, 2600, 90) },
+      forcella: { pos: eye(fl.x + 120, fl.z - 380, 8), target: new THREE.Vector3(-80, 2640, 20) },
+      auronzo: { pos: eye(au.x + 20, au.z + 210, 12), target: new THREE.Vector3(0, 2720, 90) },
+      aerial: { pos: new THREE.Vector3(3100, 3500, -3200), target: new THREE.Vector3(200, 2600, -100) },
     };
     return v;
   }, [data]);
@@ -256,11 +270,14 @@ function CameraRig({ data }: { data: TerrainData }) {
 // ---------- 지명 라벨 ----------
 const KO: Record<string, string> = {
   "Rifugio Auronzo": "아우론초 산장 2,320m",
-  "Cappella degli Alpini": "알피니 예배당",
+  "Maria Ausiliatrice": "마리아 아우실리아트리체 예배당",
   "Rifugio Lavaredo": "라바레도 산장 2,344m",
   "Forcella Lavaredo": "포르첼라 라바레도 2,454m",
   "Rifugio Locatelli": "로카텔리 산장 2,405m",
+  "Malga Langalm": "말가 랑알름",
+  "Forcella Col di Mezzo": "포르첼라 콜 디 메초 2,315m",
   "Monte Paterno": "몬테 파테르노 2,744m",
+  "Lago dei Piani": "피아니 호수",
   "Cima Ovest": "치마 오베스트 2,973m",
   "Cima Grande": "치마 그란데 2,999m",
   "Cima Piccola": "치마 피콜라 2,857m",
@@ -338,6 +355,8 @@ export default function Scene({ data }: { data: TerrainData }) {
       <Atmosphere outline={outline} />
       <Terrain data={data} />
       <Boulders data={data} />
+      <Huts buildings={data.features.buildings} />
+      <RouteLine data={data} />
       <Labels data={data} />
       <CameraRig data={data} />
       <Effects outline={outline} />
