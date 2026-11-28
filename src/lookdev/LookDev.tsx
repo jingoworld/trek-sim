@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { PRESETS, VIEW_LABELS, type PresetId, type ViewId } from "./presets";
 import CoursePanel from "./CoursePanel";
 import Scene from "./Scene";
+import WalkHud, { GuideToast } from "./WalkHud";
 import { useLookDev } from "./store";
 import { loadTerrain, type TerrainData } from "./terrainData";
 
@@ -38,31 +39,55 @@ export default function LookDev() {
       </header>
 
       {data && <CoursePanel route={data.features.route} />}
+      {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
+      <GuideToast />
 
-      <nav className="hud-panel">
-        <div className="row">
-          <span className="cap">시간대</span>
-          {(Object.keys(PRESETS) as PresetId[]).map((id) => (
-            <button key={id} className={s.preset === id ? "on" : ""} onClick={() => s.setPreset(id)}>
-              {PRESETS[id].label}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <span className="cap">시점</span>
-          {(Object.keys(VIEW_LABELS) as ViewId[]).map((id) => (
-            <button key={id} className={s.view === id ? "on" : ""} onClick={() => s.setView(id)}>
-              {VIEW_LABELS[id]}
-            </button>
-          ))}
-        </div>
-        <div className="row">
-          <span className="cap">표시</span>
-          <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
-          <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>코스</button>
-          <button className={s.outlines ? "on" : ""} onClick={s.toggleOutlines}>외곽선</button>
-        </div>
-      </nav>
+      {s.mode === "walk" ? (
+        // 걷기 모드: 한 줄로 접어서 캐릭터를 가리지 않게
+        <nav className="hud-panel compact">
+          <div className="row">
+            <button className="on" onClick={() => s.setMode("free")}>걷기 끝내기</button>
+            <span className="sep" />
+            {(Object.keys(PRESETS) as PresetId[]).map((id) => (
+              <button key={id} className={s.preset === id ? "on" : ""} onClick={() => s.setPreset(id)}>
+                {PRESETS[id].label}
+              </button>
+            ))}
+            <span className="sep" />
+            <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
+            <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>코스</button>
+          </div>
+        </nav>
+      ) : (
+        <nav className="hud-panel">
+          <div className="row">
+            <span className="cap">모드</span>
+            <button className="accent" onClick={() => s.setMode("walk")}>코스 걷기 시작</button>
+          </div>
+          <div className="row">
+            <span className="cap">시간대</span>
+            {(Object.keys(PRESETS) as PresetId[]).map((id) => (
+              <button key={id} className={s.preset === id ? "on" : ""} onClick={() => s.setPreset(id)}>
+                {PRESETS[id].label}
+              </button>
+            ))}
+          </div>
+          <div className="row">
+            <span className="cap">시점</span>
+            {(Object.keys(VIEW_LABELS) as ViewId[]).map((id) => (
+              <button key={id} className={s.view === id ? "on" : ""} onClick={() => s.setView(id)}>
+                {VIEW_LABELS[id]}
+              </button>
+            ))}
+          </div>
+          <div className="row">
+            <span className="cap">표시</span>
+            <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
+            <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>코스</button>
+            <button className={s.outlines ? "on" : ""} onClick={s.toggleOutlines}>외곽선</button>
+          </div>
+        </nav>
+      )}
 
       <footer className="hud-credit">
         지형: Copernicus GLO-30 DEM (© ESA) · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대

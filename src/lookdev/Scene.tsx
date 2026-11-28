@@ -9,6 +9,7 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { atmo, makeRockMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
 import Huts from "./Huts";
+import Walker from "./Walker";
 import { OutlineEffect } from "./OutlineEffect";
 import { PRESETS, type ViewId } from "./presets";
 import { useLookDev } from "./store";
@@ -60,6 +61,22 @@ function Boulders({ data }: { data: TerrainData }) {
     const e = new THREE.Euler();
     let rnd = 12345;
     const rand = () => ((rnd = (rnd * 16807) % 2147483647) / 2147483647);
+    // 코스 위에는 바위를 두지 않음 (20 m 격자 버킷으로 근처 코스 점만 검사)
+    const bucket = new Map<string, [number, number][]>();
+    for (const [px, , pz] of data.features.route.points) {
+      const k = `${Math.floor(px / 20)},${Math.floor(pz / 20)}`;
+      if (!bucket.has(k)) bucket.set(k, []);
+      bucket.get(k)!.push([px, pz]);
+    }
+    const nearRoute = (x: number, z: number) => {
+      const cx = Math.floor(x / 20);
+      const cz = Math.floor(z / 20);
+      for (let i = -1; i <= 1; i++)
+        for (let j = -1; j <= 1; j++)
+          for (const [px, pz] of bucket.get(`${cx + i},${cz + j}`) ?? [])
+            if ((px - x) ** 2 + (pz - z) ** 2 < 64) return true;
+      return false;
+    };
     let placed = 0;
     for (let tries = 0; tries < count * 12 && placed < count; tries++) {
       const c = centers[Math.floor(rand() * centers.length)];
@@ -71,7 +88,7 @@ function Boulders({ data }: { data: TerrainData }) {
       const dx = (heightAt(h, grid, x + 5, z) - heightAt(h, grid, x - 5, z)) / 10;
       const dz = (heightAt(h, grid, x, z + 5) - heightAt(h, grid, x, z - 5)) / 10;
       const slope = Math.hypot(dx, dz);
-      if (y < 2200 || slope < 0.25 || slope > 1.0) continue;
+      if (y < 2200 || slope < 0.25 || slope > 1.0 || nearRoute(x, z)) continue;
       const s = 0.4 + Math.pow(rand(), 3) * 4.5;
       e.set(rand() * 6.28, rand() * 6.28, rand() * 6.28);
       q.setFromEuler(e);
@@ -93,7 +110,7 @@ function Boulders({ data }: { data: TerrainData }) {
 function RouteLine({ data }: { data: TerrainData }) {
   const on = useLookDev((s) => s.route);
   const pts = useMemo(
-    () => data.features.route.points.map(([x, y, z]) => new THREE.Vector3(x, y + 2.5, z)),
+    () => data.features.route.points.map(([x, y, z]) => new THREE.Vector3(x, y + 1.2, z)),
     [data]
   );
   if (!on) return null;
@@ -222,6 +239,8 @@ function useViewpoints(data: TerrainData) {
 
 function CameraRig({ data }: { data: TerrainData }) {
   const view = useLookDev((s) => s.view);
+  const viewToken = useLookDev((s) => s.viewToken);
+  const mode = useLookDev((s) => s.mode);
   const views = useViewpoints(data);
   const controls = useRef<OrbitControlsImpl>(null);
   const { camera } = useThree();
@@ -239,7 +258,7 @@ function CameraRig({ data }: { data: TerrainData }) {
     }
     if (controls.current)
       anim.current = { t: 0, fromP: camera.position.clone(), fromT: controls.current.target.clone() };
-  }, [view, views, camera]);
+  }, [view, viewToken, views, camera]);
 
   useFrame((_, dt) => {
     const a = anim.current;
@@ -261,7 +280,7 @@ function CameraRig({ data }: { data: TerrainData }) {
       dampingFactor={0.08}
       rotateSpeed={0.5}
       zoomSpeed={0.8}
-      minDistance={30}
+      minDistance={mode === "walk" ? 4 : 30}
       maxDistance={25000}
     />
   );
@@ -359,6 +378,7 @@ export default function Scene({ data }: { data: TerrainData }) {
       <RouteLine data={data} />
       <Labels data={data} />
       <CameraRig data={data} />
+      <Walker data={data} />
       <Effects outline={outline} />
     </>
   );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { useLookDev } from "./store";
 import type { RouteData } from "./terrainData";
 
 const SHORT: Record<string, string> = {
@@ -24,6 +25,9 @@ function fmtHours(h: number) {
 
 export default function CoursePanel({ route }: { route: RouteData }) {
   const { stats, profile, checkpoints } = route;
+  const walking = useLookDev((s) => s.mode === "walk");
+  const hudD = useLookDev((s) => s.hud.d);
+  const hudY = useLookDev((s) => s.hud.y);
   const geo = useMemo(() => {
     const total = profile[profile.length - 1][0];
     const lo = Math.floor((stats.min - 20) / 50) * 50;
@@ -69,6 +73,12 @@ export default function CoursePanel({ route }: { route: RouteData }) {
             </text>
           </g>
         ))}
+        {walking && (
+          <g>
+            <line x1={geo.x(hudD)} x2={geo.x(hudD)} y1={PAD.t} y2={H - PAD.b} className="now" />
+            <circle cx={geo.x(hudD)} cy={geo.y(hudY)} r={4} className="nowdot" />
+          </g>
+        )}
       </svg>
       <p className="note">길·산장: OpenStreetMap · 고도: Copernicus DEM · 시간: DIN 33466 기준(휴식 제외)</p>
     </aside>

@@ -25,6 +25,11 @@ npm run build:standalone   # → standalone/dist/
   - 일주 코스는 체크포인트 사이 최단 경로 탐색 (아우론초 → 라바레도 → 포르첼라 라바레도 → 로카텔리 → 랑알름 → 콜 디 메초 → 아우론초)
   - 누적 상승은 5m 히스테리시스, 표준 시간은 DIN 33466
 - `src/lookdev/Huts.tsx`: OSM 건물 외곽선으로 만든 산장 3D 모델
+- `src/lookdev/Walker.tsx`, `walk.ts`: 코스 걷기 (P0)
+  - 보행 속도: Tobler 등산 함수 × 0.85 (평지 약 4.3 km/h), 경사에 따라 변함
+  - 배속 10·30·60·120배, WASD 자유 보행, 코스 복귀, 3인칭 추적 카메라(지형·건물 충돌)
+- `src/lookdev/Character.tsx`: 로우폴리 트레커 캐릭터 (걷기 애니메이션)
+- `src/lookdev/guideNotes.ts`: 체크포인트 가이드 노트 (직접 수정 가능)
 - `src/lookdev/CoursePanel.tsx`: 코스 정보와 고도 단면
 - `src/lookdev/materials.ts`: 툰 셰이딩 지형(경사·고도별 색, 지층, 물자국), 높이 안개, 하늘·구름 셰이더
 - `src/lookdev/OutlineEffect.ts`: 능선 외곽선 후처리
@@ -36,5 +41,6 @@ npm run build:standalone   # → standalone/dist/
 - 길·건물·지명: © OpenStreetMap 기여자 (ODbL), Overture Maps 경유
 
 ## 다음 과제
+- 캐릭터 커스터마이징, 레벨·장비 시스템
 - 남티롤 LiDAR DTM(2.5m)으로 지형 교체 (봉우리 재조형 대신 실측값 사용)
 - 근경 풀과 들꽃, 산장 디테일(실제 외관), 등산로 번호(101·105 등) 표시

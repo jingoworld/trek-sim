@@ -79,7 +79,7 @@ export default function Huts({ buildings }: { buildings: Building[] }) {
     return [
       { geo: make(stone), mat: makeFlatMaterial(0.6, 0.57, 0.52, "stone") },
       { geo: make(walls), mat: makeFlatMaterial(0.93, 0.9, 0.84, "plaster") },
-      { geo: make(roofs), mat: makeFlatMaterial(0.36, 0.3, 0.28, "roof") },
+      { geo: make(roofs), mat: makeFlatMaterial(0.5, 0.42, 0.37, "roof") },
       { geo: make(wins), mat: makeFlatMaterial(0.28, 0.2, 0.15, "window") },
     ];
   }, [buildings]);
