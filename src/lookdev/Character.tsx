@@ -2,6 +2,7 @@
 
 import { forwardRef, useImperativeHandle, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { GEAR_BY_ID, type Slot } from "../game/catalog";
 import { makeFlatMaterial } from "./materials";
 
 // 로우폴리 트레커 (키 약 1.75 m). 장비 색은 나중에 커스터마이징으로 바뀐다.
@@ -11,7 +12,12 @@ export interface CharacterHandle {
   pose: (phase: number, amount: number) => void;
 }
 
-const Character = forwardRef<CharacterHandle>(function Character(_, ref) {
+const hex = (h: string) => {
+  const c = new THREE.Color(h); // sRGB → three 내부 선형값으로 변환됨
+  return c.convertLinearToSRGB();
+};
+
+const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }>(function Character({ equipped }, ref) {
   const root = useRef<THREE.Group>(null);
   const legL = useRef<THREE.Group>(null);
   const legR = useRef<THREE.Group>(null);
@@ -19,17 +25,35 @@ const Character = forwardRef<CharacterHandle>(function Character(_, ref) {
   const armR = useRef<THREE.Group>(null);
   const body = useRef<THREE.Group>(null);
 
+  // 장비에 따라 색·모양이 바뀜
+  const look = useMemo(() => {
+    const col = (slot: Slot, fallback: string) => hex(GEAR_BY_ID[equipped[slot]]?.color ?? fallback);
+    const safety = GEAR_BY_ID[equipped.safety];
+    return {
+      jacket: col("jacket", "#d9473a"),
+      pack: col("pack", "#335c80"),
+      boot: col("shoes", "#e8e4dc"),
+      pole: col("poles", "#9aa0a6"),
+      poles: equipped.poles !== "poles_none",
+      helmet: !!safety?.tags?.includes("helmet"),
+      harness: !!safety?.tags?.includes("harness"),
+      packScale: equipped.pack === "pack30" ? 1.25 : equipped.pack === "pack25" ? 1.12 : 1,
+      key: Object.values(equipped).join("|"),
+    };
+  }, [equipped]);
   const m = useMemo(
     () => ({
-      jacket: makeFlatMaterial(0.86, 0.27, 0.2, "jacket"),
+      jacket: makeFlatMaterial(look.jacket.r, look.jacket.g, look.jacket.b, "jacket-" + look.key),
       pants: makeFlatMaterial(0.24, 0.27, 0.32, "pants"),
       skin: makeFlatMaterial(0.93, 0.76, 0.62, "skin"),
-      pack: makeFlatMaterial(0.2, 0.36, 0.5, "pack"),
+      pack: makeFlatMaterial(look.pack.r, look.pack.g, look.pack.b, "pack-" + look.key),
       hat: makeFlatMaterial(0.93, 0.88, 0.74, "hat"),
-      boot: makeFlatMaterial(0.32, 0.24, 0.18, "boot"),
-      pole: makeFlatMaterial(0.5, 0.52, 0.55, "pole"),
+      helmet: makeFlatMaterial(0.95, 0.76, 0.19, "helmet"),
+      harness: makeFlatMaterial(0.2, 0.2, 0.22, "harness"),
+      boot: makeFlatMaterial(look.boot.r, look.boot.g, look.boot.b, "boot-" + look.key),
+      pole: makeFlatMaterial(look.pole.r, look.pole.g, look.pole.b, "pole-" + look.key),
     }),
-    []
+    [look]
   );
 
   useImperativeHandle(ref, () => ({
@@ -75,23 +99,39 @@ const Character = forwardRef<CharacterHandle>(function Character(_, ref) {
         <mesh position-y={1.22} material={m.jacket} castShadow>
           {cap(0.2, 0.38)}
         </mesh>
-        {/* 배낭 */}
-        <mesh position={[0, 1.27, -0.24]} material={m.pack} castShadow>
-          <boxGeometry args={[0.34, 0.5, 0.2]} />
-        </mesh>
-        <mesh position={[0, 1.56, -0.22]} material={m.pack} castShadow>
-          <boxGeometry args={[0.28, 0.08, 0.16]} />
-        </mesh>
-        {/* 머리 + 모자 */}
+        {/* 배낭 (용량이 클수록 크게) */}
+        <group position={[0, 1.27, -0.24]} scale={look.packScale}>
+          <mesh material={m.pack} castShadow>
+            <boxGeometry args={[0.34, 0.5, 0.2]} />
+          </mesh>
+          <mesh position={[0, 0.29, 0.02]} material={m.pack} castShadow>
+            <boxGeometry args={[0.28, 0.08, 0.16]} />
+          </mesh>
+        </group>
+        {/* 하네스 (비아페라타 세트) */}
+        {look.harness && (
+          <mesh position-y={0.96} material={m.harness}>
+            <torusGeometry args={[0.19, 0.025, 6, 16]} />
+          </mesh>
+        )}
+        {/* 머리 + 모자 또는 헬멧 */}
         <mesh position-y={1.62} material={m.skin} castShadow>
           <sphereGeometry args={[0.13, 14, 10]} />
         </mesh>
-        <mesh position-y={1.72} material={m.hat} castShadow>
-          <cylinderGeometry args={[0.12, 0.135, 0.09, 14]} />
-        </mesh>
-        <mesh position-y={1.68} material={m.hat}>
-          <cylinderGeometry args={[0.22, 0.22, 0.015, 18]} />
-        </mesh>
+        {look.helmet ? (
+          <mesh position-y={1.66} material={m.helmet} castShadow>
+            <sphereGeometry args={[0.155, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+          </mesh>
+        ) : (
+          <>
+            <mesh position-y={1.72} material={m.hat} castShadow>
+              <cylinderGeometry args={[0.12, 0.135, 0.09, 14]} />
+            </mesh>
+            <mesh position-y={1.68} material={m.hat}>
+              <cylinderGeometry args={[0.22, 0.22, 0.015, 18]} />
+            </mesh>
+          </>
+        )}
         {/* 팔 (어깨 관절 기준) + 스틱 */}
         {[
           [armL, -0.27],
@@ -104,9 +144,11 @@ const Character = forwardRef<CharacterHandle>(function Character(_, ref) {
             <mesh position={[0, -0.55, 0.02]} material={m.skin}>
               <sphereGeometry args={[0.055, 8, 6]} />
             </mesh>
-            <mesh position={[0, -0.95, 0.16]} rotation-x={0.35} material={m.pole}>
-              <cylinderGeometry args={[0.012, 0.012, 0.95, 5]} />
-            </mesh>
+            {look.poles && (
+              <mesh position={[0, -0.95, 0.16]} rotation-x={0.35} material={m.pole}>
+                <cylinderGeometry args={[0.012, 0.012, 0.95, 5]} />
+              </mesh>
+            )}
           </group>
         ))}
       </group>

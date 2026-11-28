@@ -1,13 +1,13 @@
 import { create } from "zustand";
+import { DEV_MODE } from "../game/profile";
 import type { PresetId, ViewId } from "./presets";
 
 export type Mode = "free" | "walk";
 export const TIME_SCALES = [1, 3, 6, 12, 30, 60] as const;
 
-/** 자동 걷기는 게임의 '자동' 기능: 일정 레벨 이상에서 해금 (레벨 시스템 전까지는 개발용으로 모두 열어 둠) */
+/** 자동 걷기는 게임의 '자동' 기능: 레벨 5부터 해금 (주소에 ?dev 를 붙이면 개발용으로 항상 해금) */
 export const AUTO_UNLOCK_LEVEL = 5;
-export const DEV_UNLOCK_ALL = true;
-export const canUseAuto = (level: number) => DEV_UNLOCK_ALL || level >= AUTO_UNLOCK_LEVEL;
+export const canUseAuto = (level: number) => DEV_MODE || level >= AUTO_UNLOCK_LEVEL;
 
 export interface WalkHud {
   d: number; // 코스 위 거리 (m)
@@ -16,6 +16,8 @@ export interface WalkHud {
   speedKmh: number;
   manual: boolean; // 직접 조종 중 (자동 걷기 꺼짐)
   offRoute: number; // 코스에서 떨어진 거리 (m)
+  stamina: number; // 0~1
+  exhausted: boolean;
 }
 
 export interface Toast {
@@ -32,12 +34,12 @@ interface LookDevState {
   route: boolean;
   mode: Mode;
   playing: boolean; // 자동 걷기 켜짐
-  level: number;
   timeScale: number;
   hud: WalkHud;
   toast: Toast | null;
   restartToken: number;
   pointerLocked: boolean;
+  panel: null | "gear" | "courses";
   resumeToken: number;
   viewToken: number;
   setPreset: (p: PresetId) => void;
@@ -53,6 +55,7 @@ interface LookDevState {
   clearToast: (id: number) => void;
   restart: () => void;
   setPointerLocked: (v: boolean) => void;
+  setPanel: (p: null | "gear" | "courses") => void;
   resume: () => void;
 }
 
@@ -64,12 +67,12 @@ export const useLookDev = create<LookDevState>((set) => ({
   route: true,
   mode: "free",
   playing: false,
-  level: 1,
   timeScale: 6,
-  hud: { d: 0, y: 0, trekSeconds: 0, speedKmh: 0, manual: false, offRoute: 0 },
+  hud: { d: 0, y: 0, trekSeconds: 0, speedKmh: 0, manual: false, offRoute: 0, stamina: 1, exhausted: false },
   toast: null,
   restartToken: 0,
   pointerLocked: false,
+  panel: null,
   resumeToken: 0,
   viewToken: 0,
   setPreset: (preset) => set({ preset }),
@@ -84,6 +87,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),
   clearToast: (id) => set((s) => (s.toast?.id === id ? { toast: null } : {})),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
+  setPanel: (panel) => set({ panel }),
   restart: () => set((s) => ({ restartToken: s.restartToken + 1, playing: false })),
   resume: () => set((s) => ({ resumeToken: s.resumeToken + 1 })),
 }));

@@ -3,6 +3,7 @@
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useState } from "react";
 import { PRESETS, VIEW_LABELS, type PresetId, type ViewId } from "./presets";
+import { CoursePicker, GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
 import CoursePanel from "./CoursePanel";
 import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
@@ -16,6 +17,12 @@ export default function LookDev() {
   useEffect(() => {
     loadTerrain().then(setData);
   }, []);
+
+  // 패널을 열면 마우스 커서가 보이도록 포인터 잠금 해제
+  const openPanel = (p: "gear" | "courses") => {
+    if (document.pointerLockElement) document.exitPointerLock();
+    s.setPanel(p);
+  };
 
   return (
     <div className="stage">
@@ -41,6 +48,20 @@ export default function LookDev() {
       {data && <CoursePanel route={data.features.route} />}
       {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
       <GuideToast />
+      <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} />
+      <GainsFeed />
+      <LevelUpBanner />
+      {s.panel === "gear" && <GearPanel onClose={() => s.setPanel(null)} />}
+      {s.panel === "courses" && (
+        <CoursePicker
+          onClose={() => s.setPanel(null)}
+          onStart={() => {
+            s.setPanel(null);
+            if (s.mode === "walk") s.restart();
+            else s.setMode("walk");
+          }}
+        />
+      )}
 
       {s.mode === "walk" ? (
         // 걷기 모드: 한 줄로 접어서 캐릭터를 가리지 않게
@@ -62,7 +83,7 @@ export default function LookDev() {
         <nav className="hud-panel">
           <div className="row">
             <span className="cap">모드</span>
-            <button className="accent" onClick={() => s.setMode("walk")}>코스 걷기 시작</button>
+            <button className="accent" onClick={() => openPanel("courses")}>코스 걷기 시작</button>
           </div>
           <div className="row">
             <span className="cap">시간대</span>

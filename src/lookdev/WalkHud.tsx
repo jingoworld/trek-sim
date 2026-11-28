@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import { levelFromXp, useProfile } from "../game/profile";
 import { AUTO_UNLOCK_LEVEL, canUseAuto, TIME_SCALES, useLookDev } from "./store";
 import type { RouteData } from "./terrainData";
 import { formatClock } from "./walk";
@@ -37,11 +38,18 @@ export default function WalkHud({ route }: { route: RouteData }) {
   const total = route.profile[route.profile.length - 1][0];
   const pct = Math.min(100, (s.hud.d / total) * 100);
   const next = route.checkpoints.find((c) => c.d > s.hud.d + 1);
-  const autoOk = canUseAuto(s.level);
+  const level = useProfile((p) => levelFromXp(p.xp));
+  const autoOk = canUseAuto(level);
   const lost = s.hud.manual && s.hud.offRoute > 40;
 
   return (
     <>
+    {(s.hud.stamina < 0.995 || s.hud.exhausted) && (
+      <div className={s.hud.exhausted ? "stamina low" : "stamina"} aria-label="체력">
+        <div style={{ width: `${s.hud.stamina * 100}%` }} />
+        <span>{s.hud.exhausted ? "지침 · 잠시 쉬세요" : "체력"}</span>
+      </div>
+    )}
     <div className="camhint">
       {s.pointerLocked ? "마우스로 시점 회전 · 휠 줌 · Alt 커서 보이기" : "화면을 클릭하면 마우스로 시점 회전 (드래그도 가능) · 휠 줌"}
     </div>

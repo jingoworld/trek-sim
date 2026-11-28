@@ -8,16 +8,21 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import Character, { type CharacterHandle } from "./Character";
 import { FollowCamera } from "./followCamera";
 import { GUIDE_NOTES } from "./guideNotes";
+import { currentStats, REWARD, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
 import { heightTri, type TerrainData } from "./terrainData";
 import { buildRouteModel, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
 
 const STRIDE = 1.5; // m, 한 걸음 주기
 const MAX_ANIM_HZ = 3.0; // 배속이 커도 다리가 너무 빨리 돌지 않게
-const MAX_SLOPE = 1.0; // 오를 수 있는 최대 경사 (45°)
 const SPRINT = 2; // Shift
 const MIN_KMH = 1.2;
 const START_D = 30;
+// 체력 (원신처럼 달리기·급경사에서 줄고 쉬면 회복). 실제 초 기준
+const SPRINT_DRAIN = 10; // /s
+const UPHILL_DRAIN = 40; // 경사 0.15 초과분 × 이 값 /s
+const REGEN = 9; // /s (서 있으면 1.5배)
+const EXHAUSTED_SPEED = 0.7; // 탈진 시 속도 배율 (체력 30% 회복까지)
 const CHECKPOINT_RADIUS = 35; // m
 const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
@@ -40,6 +45,7 @@ function nearestWindowed(m: RouteModel, p: THREE.Vector3, d: number) {
 
 export default function Walker({ data }: { data: TerrainData }) {
   const mode = useLookDev((s) => s.mode);
+  const equipped = useProfile((s) => s.equipped);
   const restartToken = useLookDev((s) => s.restartToken);
   const resumeToken = useLookDev((s) => s.resumeToken);
   const model = useMemo(() => buildRouteModel(data.features.route), [data]);
@@ -64,6 +70,9 @@ export default function Walker({ data }: { data: TerrainData }) {
   const hudTimer = useRef(0);
   const finished = useRef(false);
   const offRoute = useRef(0);
+  const stamina = useRef(100);
+  const exhausted = useRef(false);
+  const walkAcc = useRef({ m: 0, up: 0, t: 0 });
   const ground = (x: number, z: number) => heightTri(data.near.h, data.near.grid, x, z);
 
   const buildings = data.features.buildings;
@@ -115,11 +124,17 @@ export default function Walker({ data }: { data: TerrainData }) {
     walkState.trekSeconds = 0;
     walkState.lastCheckpoint = 0;
     finished.current = false;
+    stamina.current = currentStats().staminaMax;
+    exhausted.current = false;
     // 캐릭터에 가까이 다가가도 잘리지 않게 (자유 시점은 2 m)
     camera.near = 0.5;
     cameraBehind();
     checkpointToast(0, " — 조작: W A S D 걷기 · Shift 빠르게 · 화면을 클릭하면 마우스로 시점 회전, 휠로 줌 · Alt 커서 보이기 · C 카메라 뒤로 · 초록 화살표를 따라가세요.");
     return () => {
+      // 아직 반영 안 된 걸음은 저장
+      const acc = walkAcc.current;
+      if (acc.m > 0) useProfile.getState().addWalk(acc.m, acc.up);
+      walkAcc.current = { m: 0, up: 0, t: 0 };
       camera.fov = 45;
       camera.near = 2;
       camera.updateProjectionMatrix();
@@ -146,7 +161,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       if (e.code === "Space") {
         e.preventDefault();
         const s = useLookDev.getState();
-        if (canUseAuto(s.level)) s.setPlaying(!s.playing);
+        if (canUseAuto(currentStats().level)) s.setPlaying(!s.playing);
         return;
       }
       if (e.code === "KeyC") {
@@ -255,8 +270,15 @@ export default function Walker({ data }: { data: TerrainData }) {
     const k = keys.current;
     const ax = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
     const az = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
-    const sprint = k.has("ShiftLeft") || k.has("ShiftRight") ? SPRINT : 1;
-    const auto = st.playing && canUseAuto(st.level);
+    const stats = currentStats();
+    const wantSprint = k.has("ShiftLeft") || k.has("ShiftRight");
+    const sprint = wantSprint && !exhausted.current ? SPRINT : 1;
+    const gearSpeed = stats.speed * (exhausted.current ? EXHAUSTED_SPEED : 1);
+    const auto = st.playing && canUseAuto(stats.level);
+    const yBefore = ws.pos.y;
+    const xBefore = ws.pos.x;
+    const zBefore = ws.pos.z;
+    let slopeNow = 0;
 
     if (auto && ws.d < model.total) {
       // 자동 걷기: 코스를 따라감 (멀리 벗어나 있었으면 먼저 코스로)
@@ -267,7 +289,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       const { i } = locate(model, ws.d);
       const j = Math.min(i + 1, model.pts.length - 1);
       const segT = model.time[j] - model.time[i];
-      speed = segT > 0 ? (model.cum[j] - model.cum[i]) / segT : 1.2;
+      speed = (segT > 0 ? (model.cum[j] - model.cum[i]) / segT : 1.2) * stats.speed;
       ws.d = Math.min(model.total, ws.d + speed * st.timeScale * dt);
       const r = routeAt(ws.d);
       ws.pos.copy(r.p);
@@ -280,9 +302,12 @@ export default function Walker({ data }: { data: TerrainData }) {
       const h0 = ground(ws.pos.x, ws.pos.z);
       const h1 = ground(ws.pos.x + mv.x * 2, ws.pos.z + mv.z * 2);
       const slope = (h1 - h0) / 2;
-      if (slope < MAX_SLOPE) {
-        // 급한 내리막에서 거의 멈춘 듯 느려지지 않게 최저 1.2 km/h
-        speed = ((Math.max(toblerKmh(slope), MIN_KMH) * 1000) / 3600) * sprint;
+      slopeNow = slope;
+      // 오를 수 있는 경사는 신발에 따라 다름 (운동화 0.8 ~ 어프로치화 1.1)
+      if (slope < stats.slopeLimit) {
+        // 급한 내리막에서 거의 멈춘 듯 느려지지 않게 최저 1.2 km/h. 내리막은 신발·스틱 효과
+        const down = slope < -0.05 ? stats.downhill : 1;
+        speed = ((Math.max(toblerKmh(slope), MIN_KMH) * 1000) / 3600) * sprint * gearSpeed * down;
         const step = speed * st.timeScale * dt;
         const nx = ws.pos.x + mv.x * step;
         const nz = ws.pos.z + mv.z * step;
@@ -302,6 +327,28 @@ export default function Walker({ data }: { data: TerrainData }) {
     ws.moving = speed > 0;
     ws.speedKmh = speed * 3.6;
 
+    // 체력
+    if (auto) slopeNow = (ws.pos.y - yBefore) / Math.max(0.01, Math.hypot(ws.pos.x - xBefore, ws.pos.z - zBefore));
+    let drain = 0;
+    if (ws.moving && sprint > 1) drain += SPRINT_DRAIN;
+    if (ws.moving && slopeNow > 0.15) drain += (slopeNow - 0.15) * UPHILL_DRAIN * stats.uphillStamina;
+    if (drain > 0) stamina.current -= drain * dt;
+    else stamina.current += REGEN * stats.regen * (ws.moving ? 1 : 1.5) * dt;
+    stamina.current = THREE.MathUtils.clamp(stamina.current, 0, stats.staminaMax);
+    if (stamina.current <= 0) exhausted.current = true;
+    else if (exhausted.current && stamina.current > stats.staminaMax * 0.3) exhausted.current = false;
+
+    // 걸은 거리·오른 고도 → 경험치·포인트 (1초마다 모아서 반영)
+    if (ws.moving) {
+      walkAcc.current.m += Math.hypot(ws.pos.x - xBefore, ws.pos.z - zBefore);
+      walkAcc.current.up += Math.max(0, ws.pos.y - yBefore);
+    }
+    walkAcc.current.t += dtRaw;
+    if (walkAcc.current.t > 1 && walkAcc.current.m > 0) {
+      useProfile.getState().addWalk(walkAcc.current.m, walkAcc.current.up);
+      walkAcc.current = { m: 0, up: 0, t: 0 };
+    }
+
     // 코스 진행도 (직접 조종 시 근처 코스 지점으로)
     if (!auto && ws.moving) {
       const n = nearestWindowed(model, ws.pos, ws.d);
@@ -318,10 +365,14 @@ export default function Walker({ data }: { data: TerrainData }) {
       if ((c.x - ws.pos.x) ** 2 + (c.z - ws.pos.z) ** 2 < CHECKPOINT_RADIUS ** 2) {
         ws.lastCheckpoint = next;
         checkpointToast(next);
+        useProfile.getState().award(REWARD.checkpoint.xp, REWARD.checkpoint.pt, "체크포인트");
       }
     } else if (!finished.current && ws.d > model.total - 40) {
       finished.current = true;
       st.setPlaying(false);
+      const pr = useProfile.getState();
+      pr.award(REWARD.finish.xp, REWARD.finish.pt, "완주");
+      pr.completeCourse("trecime", ws.trekSeconds);
       const r = data.features.route.stats;
       st.showToast({
         title: "완주! 아우론초 산장 도착",
@@ -361,10 +412,12 @@ export default function Walker({ data }: { data: TerrainData }) {
         speedKmh: ws.speedKmh,
         manual: !auto,
         offRoute: offRoute.current,
+        stamina: stamina.current / stats.staminaMax,
+        exhausted: exhausted.current,
       });
     }
   });
 
   if (mode !== "walk") return null;
-  return <Character ref={char} />;
+  return <Character ref={char} equipped={equipped} />;
 }
