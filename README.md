@@ -29,7 +29,11 @@ npm run build:standalone   # → standalone/dist/
   - 직접 조종: W A S D(카메라 기준) · Shift 빠르게 · 마우스 드래그로 둘러보기
   - 보행 속도: Tobler 등산 함수 × 0.85 (평지 약 4.3 km/h, 최저 1.2 km/h), 게임 속도 1~60배
   - 자동 걷기는 게임의 '자동' 기능 (`store.ts`의 `AUTO_UNLOCK_LEVEL`, 레벨 시스템 전까지 `DEV_UNLOCK_ALL`로 개방)
-  - 풍경 위주 3인칭 카메라 (눈높이, 시야 55°, 지형·건물 충돌)
+  - 풍경 위주 3인칭 카메라 `followCamera.ts` (다른 게임 관례 적용)
+    - 걷는 방향 뒤로 천천히 회전, 옆걸음은 완만한 궤도, 카메라 쪽으로 걸으면 회전 안 함 (젤다 BotW, 원신)
+    - 마우스 조작 1.2초 뒤 자동 추적이 1초에 걸쳐 서서히 복귀, C 키로 즉시 뒤로
+    - 진행 방향 앞당김(Journey), 경사에 따라 위·아래 보기, 달리기 때 뒤로 빠지고 시야각 확대(Horizon)
+    - 지형이 가리면 먼저 카메라를 올리고, 그래도 가리면 당김(최소 4 m). 캐릭터·카메라 건물 충돌
 - `src/lookdev/RouteMarkers.tsx`: 코스 흙길(지면 리본), 머리 위 초록 화살표 이정표(앞쪽 300 m), 체크포인트 안내판
 - `src/lookdev/Character.tsx`: 로우폴리 트레커 캐릭터 (걷기 애니메이션)
 - `src/lookdev/guideNotes.ts`: 체크포인트 가이드 노트 (직접 수정 가능)

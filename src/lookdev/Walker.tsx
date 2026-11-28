@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import Character, { type CharacterHandle } from "./Character";
+import { FollowCamera } from "./followCamera";
 import { GUIDE_NOTES } from "./guideNotes";
 import { canUseAuto, useLookDev } from "./store";
 import { heightTri, type TerrainData } from "./terrainData";
@@ -16,14 +17,10 @@ const MAX_ANIM_HZ = 3.0; // 배속이 커도 다리가 너무 빨리 돌지 않�
 const MAX_SLOPE = 1.0; // 오를 수 있는 최대 경사 (45°)
 const SPRINT = 2; // Shift
 const MIN_KMH = 1.2;
+const START_D = 30;
 const CHECKPOINT_RADIUS = 35; // m
 const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
-// 풍경 위주 3인칭 카메라: 거의 눈높이에서 앞을 보고, 캐릭터는 화면 아래쪽
-const CAM_FOV = 55;
-const CAM_RADIUS = 9;
-const CAM_PHI = THREE.MathUtils.degToRad(83); // 수평선 위 7°
-const LOOK_HEIGHT = 2.6; // 바라보는 점 = 캐릭터 발 + 2.6 m
 
 /** 현재 진행 거리 근처(-150 ~ +300 m)에서만 가장 가까운 코스 지점을 찾는다 (출발·도착이 겹치는 일주 코스 대비) */
 function nearestWindowed(m: RouteModel, p: THREE.Vector3, d: number) {
@@ -71,6 +68,21 @@ export default function Walker({ data }: { data: TerrainData }) {
   const ground = (x: number, z: number) => heightTri(data.near.h, data.near.grid, x, z);
 
   const buildings = data.features.buildings;
+  /** 점이 건물 상자(+여유 pad) 안인가 */
+  const insideBuilding = (p: THREE.Vector3, pad: number, checkHeight: boolean) => {
+    for (const b of buildings) {
+      const dx = p.x - b.x;
+      const dz = p.z - b.z;
+      if (dx * dx + dz * dz > (b.length + 4) ** 2) continue;
+      const c = Math.cos(b.angle);
+      const sn = Math.sin(b.angle);
+      const u = dx * c + dz * sn;
+      const v = -dx * sn + dz * c;
+      if (Math.abs(u) < b.length / 2 + pad && Math.abs(v) < b.width / 2 + pad && (!checkHeight || p.y < b.y + b.height + b.width * 0.4 + pad))
+        return true;
+    }
+    return false;
+  };
   /** 카메라가 건물 상자 안이면 캐릭터 쪽으로 당겨서 밖으로 뺀다 */
   const pushOutOfBuildings = (cam: THREE.Vector3, target: THREE.Vector3) => {
     const inside = (p: THREE.Vector3) => {
@@ -101,14 +113,12 @@ export default function Walker({ data }: { data: TerrainData }) {
     return { p, heading: Math.atan2(c.x - p.x, c.z - p.z) };
   };
 
+  const follow = useMemo(() => new FollowCamera(), []);
   const cameraBehind = () => {
-    const p = walkState.pos;
-    const target = new THREE.Vector3(p.x, p.y + LOOK_HEIGHT, p.z);
-    const off = new THREE.Vector3().setFromSpherical(new THREE.Spherical(CAM_RADIUS, CAM_PHI, walkState.heading + Math.PI));
-    camera.position.copy(target).add(off);
-    pushOutOfBuildings(camera.position, target);
+    follow.snapBehind(camera, walkState.pos, walkState.heading);
+    pushOutOfBuildings(camera.position, follow.lookTarget);
     if (controls) {
-      controls.target.copy(target);
+      controls.target.copy(follow.lookTarget);
       controls.update();
     }
   };
@@ -122,17 +132,16 @@ export default function Walker({ data }: { data: TerrainData }) {
   // 걷기 모드 시작 / 처음부터
   useEffect(() => {
     if (mode !== "walk") return;
-    const r = routeAt(0);
+    // 출발: 산장 건물을 벗어난 코스 30 m 지점, 진행 방향을 보고 선다
+    const r = routeAt(START_D);
     walkState.pos.copy(r.p);
     walkState.heading = r.heading;
-    walkState.d = 0;
+    walkState.d = START_D;
     walkState.trekSeconds = 0;
     walkState.lastCheckpoint = 0;
     finished.current = false;
-    camera.fov = CAM_FOV;
-    camera.updateProjectionMatrix();
     cameraBehind();
-    checkpointToast(0, " — 조작: W A S D로 걷기 · Shift 빠르게 · 마우스 드래그로 둘러보기 · 초록 화살표를 따라가세요.");
+    checkpointToast(0, " — 조작: W A S D로 걷기 · Shift 빠르게 · 마우스 드래그로 둘러보기 · C 카메라 뒤로 · 초록 화살표를 따라가세요.");
     return () => {
       camera.fov = 45;
       camera.updateProjectionMatrix();
@@ -162,6 +171,10 @@ export default function Walker({ data }: { data: TerrainData }) {
         if (canUseAuto(s.level)) s.setPlaying(!s.playing);
         return;
       }
+      if (e.code === "KeyC") {
+        cameraBehind();
+        return;
+      }
       if (MOVE_KEYS.has(e.code) || e.code === "ShiftLeft" || e.code === "ShiftRight") {
         if (MOVE_KEYS.has(e.code)) e.preventDefault();
         keys.current.add(e.code);
@@ -181,6 +194,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       window.removeEventListener("blur", blur);
       k.clear();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- cameraBehind 는 매 렌더 새로 만들어지지만 참조하는 값은 ref/stable
   }, [mode]);
 
   // 사용자가 카메라를 돌리는 동안은 자동 추적을 멈춤
@@ -198,9 +212,8 @@ export default function Walker({ data }: { data: TerrainData }) {
   const fwd = useMemo(() => new THREE.Vector3(), []);
   const right = useMemo(() => new THREE.Vector3(), []);
   const mv = useMemo(() => new THREE.Vector3(), []);
-  const prev = useMemo(() => new THREE.Vector3(), []);
-  const sph = useMemo(() => new THREE.Spherical(), []);
-  const tmp = useMemo(() => new THREE.Vector3(), []);
+  const moveDir = useMemo(() => new THREE.Vector3(), []);
+  const tmpP = useMemo(() => new THREE.Vector3(), []);
 
   const turnTo = (target: number, rate: number) => {
     walkState.heading += (((target - walkState.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * rate;
@@ -211,7 +224,6 @@ export default function Walker({ data }: { data: TerrainData }) {
     const dt = Math.min(dtRaw, 0.1);
     const st = useLookDev.getState();
     const ws = walkState;
-    prev.copy(ws.pos);
     let speed = 0; // 실제 보행 속도 m/s
 
     const k = keys.current;
@@ -248,8 +260,16 @@ export default function Walker({ data }: { data: TerrainData }) {
         // 급한 내리막에서 거의 멈춘 듯 느려지지 않게 최저 1.2 km/h
         speed = ((Math.max(toblerKmh(slope), MIN_KMH) * 1000) / 3600) * sprint;
         const step = speed * st.timeScale * dt;
-        ws.pos.x += mv.x * step;
-        ws.pos.z += mv.z * step;
+        const nx = ws.pos.x + mv.x * step;
+        const nz = ws.pos.z + mv.z * step;
+        // 건물에 막히면 벽을 따라 미끄러지도록 축별로 시도
+        const probe = (x: number, z: number) => insideBuilding(tmpP.set(x, 0, z), 0.6, false);
+        if (!probe(nx, nz)) {
+          ws.pos.x = nx;
+          ws.pos.z = nz;
+        } else if (!probe(nx, ws.pos.z)) ws.pos.x = nx;
+        else if (!probe(ws.pos.x, nz)) ws.pos.z = nz;
+        else speed = 0;
         ws.pos.y = ground(ws.pos.x, ws.pos.z);
       }
       turnTo(Math.atan2(mv.x, mv.z), Math.min(1, dt * 10));
@@ -294,24 +314,26 @@ export default function Walker({ data }: { data: TerrainData }) {
     amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * 8);
     char.current.pose(phase.current, amount.current);
 
-    // 카메라: 이동량만큼 함께 옮겨 사용자가 돌려놓은 각도 유지
+    // 카메라 (followCamera.ts: 걷는 방향 뒤로 자연스럽게 전환)
     if (controls) {
-      camera.position.add(tmp.copy(ws.pos).sub(prev));
-      controls.target.set(ws.pos.x, ws.pos.y + LOOK_HEIGHT, ws.pos.z);
-      // 앞으로 걷는 중이고 잠시 마우스 조작이 없으면 천천히 캐릭터 뒤·기본 높이로
-      const forwardish = auto || (az > 0 && ax === 0);
-      if (ws.moving && forwardish && performance.now() - lastInteract.current > 2000) {
-        sph.setFromVector3(tmp.copy(camera.position).sub(controls.target));
-        const want = ws.heading + Math.PI;
-        const kk = Math.min(1, dt * 1.2);
-        sph.theta += (((want - sph.theta + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * kk;
-        sph.phi += (CAM_PHI - sph.phi) * kk;
-        sph.radius += (THREE.MathUtils.clamp(sph.radius, 6, 40) - sph.radius) * kk;
-        camera.position.copy(controls.target).add(tmp.setFromSpherical(sph));
-      }
-      const gy = ground(camera.position.x, camera.position.z) + 1.2;
-      if (camera.position.y < gy) camera.position.y = gy;
-      pushOutOfBuildings(camera.position, controls.target);
+      const dir = ws.moving ? moveDir.set(Math.sin(ws.heading), 0, Math.cos(ws.heading)) : null;
+      let slopeAhead = 0;
+      if (dir) slopeAhead = (ground(ws.pos.x + dir.x * 15, ws.pos.z + dir.z * 15) - ws.pos.y) / 15;
+      let followYaw: number | null = null;
+      if (auto) followYaw = routeAt(ws.d + 25).heading; // 자동 걷기: 굽은 길을 미리 보고 돌기
+      follow.update(camera, controls.target, {
+        dt,
+        pos: ws.pos,
+        moving: ws.moving,
+        moveDir: dir,
+        followYaw,
+        sprint: sprint > 1,
+        slopeAhead,
+        sinceInput: (performance.now() - lastInteract.current) / 1000,
+        ground,
+      });
+      pushOutOfBuildings(camera.position, follow.lookTarget);
+      controls.target.copy(follow.lookTarget);
       controls.update();
     }
 
