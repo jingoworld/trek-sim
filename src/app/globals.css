@@ -334,3 +334,11 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .globe-badge .badge { transform: scale(.82); transform-origin: left top; }
   .globe-hint { display: block; font-size: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
 }
+
+/* 휴대폰: 걷기 전 메뉴도 작게 (시점 목록은 숨기고 드래그로 둘러보기) */
+@media (pointer: coarse) {
+  .hud-panel:not(.compact) { padding: 8px 10px; gap: 6px; bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .hud-panel:not(.compact) .views { display: none; }
+  .hud-panel:not(.compact) button { font-size: 12px; padding: 5px 9px; }
+  .hud-panel .cap { width: 36px; font-size: 11px; }
+}

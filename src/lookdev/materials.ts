@@ -4,6 +4,13 @@ import * as THREE from "three";
  * 공유 대기(atmosphere) 유니폼. 지형·바위·하늘이 같은 값을 써서 지평선이 이어진다.
  * 값은 Atmosphere 컴포넌트가 매 프레임 프리셋 쪽으로 보간한다.
  */
+/** 셰이더 노이즈 겹 수 (화질 'low' 에서 2). 재질을 만들기 전에 정한다 */
+let FBM_OCTAVES = 4;
+export function setShaderOctaves(n: number) {
+  FBM_OCTAVES = n;
+}
+const octDefine = () => `#define FBM_OCT ${FBM_OCTAVES}\n`;
+
 export const atmo = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uZenith: { value: new THREE.Color() },
@@ -29,7 +36,10 @@ float vnoise(vec3 x){
              mix(mix(hash3(i+vec3(0,0,1)),hash3(i+vec3(1,0,1)),f.x),
                  mix(hash3(i+vec3(0,1,1)),hash3(i+vec3(1,1,1)),f.x),f.y),f.z);
 }
-float fbm(vec3 p){ float a=0.5, s=0.0; for(int i=0;i<4;i++){ s+=a*vnoise(p); p=p*2.03+17.1; a*=0.5; } return s; }
+#ifndef FBM_OCT
+#define FBM_OCT 4
+#endif
+float fbm(vec3 p){ float a=0.5, s=0.0; for(int i=0;i<FBM_OCT;i++){ s+=a*vnoise(p); p=p*2.03+17.1; a*=0.5; } return s; }
 `;
 
 const ATMO = /* glsl */ `
@@ -141,6 +151,7 @@ function injectAtmosphere(
     );
 
   let frag =
+    octDefine() +
     "varying vec3 vWPos;\nvarying vec3 vWNor;\nuniform vec4 uNearRect;\n" +
     NOISE +
     ATMO +
@@ -238,7 +249,7 @@ export function makeTerrainMaterial(
     }
     injectAtmosphere(s, { terrain: true, far, nearRect });
   };
-  m.customProgramCacheKey = () => (far ? "terrain-far" : "terrain-near");
+  m.customProgramCacheKey = () => (far ? "terrain-far" : "terrain-near") + FBM_OCTAVES;
   return m;
 }
 
@@ -246,7 +257,7 @@ export function makeTerrainMaterial(
 export function makeFlatMaterial(r: number, g: number, b: number, key: string) {
   const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap() });
   m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: `srgb(${r.toFixed(3)},${g.toFixed(3)},${b.toFixed(3)})` });
-  m.customProgramCacheKey = () => "flat-" + key;
+  m.customProgramCacheKey = () => "flat-" + key + FBM_OCTAVES;
   return m;
 }
 
@@ -271,7 +282,7 @@ export function makeTrailMaterial() {
           srgb(0.62, 0.60, 0.56),
           smoothstep(0.82, 0.9, hash3(floor(vWPos * 2.2))) * smoothstep(0.3, 0.6, across))`,
     });
-  m.customProgramCacheKey = () => "trail";
+  m.customProgramCacheKey = () => "trail" + FBM_OCTAVES;
   return m;
 }
 
@@ -281,7 +292,7 @@ export function makeRockMaterial() {
     injectAtmosphere(s, {
       albedo: "srgb(0.78,0.75,0.68) * mix(0.8, 1.05, hash3(floor(vWPos * 0.3)))",
     });
-  m.customProgramCacheKey = () => "rock";
+  m.customProgramCacheKey = () => "rock" + FBM_OCTAVES;
   return m;
 }
 

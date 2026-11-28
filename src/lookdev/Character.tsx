@@ -87,24 +87,24 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
           [legR, 0.11],
         ].map(([r, x], i) => (
           <group key={i} ref={r as React.RefObject<THREE.Group>} position={[x as number, 0.92, 0]}>
-            <mesh position-y={-0.4} material={m.pants} castShadow>
+            <mesh position-y={-0.4} material={m.pants}>
               {cap(0.085, 0.62)}
             </mesh>
-            <mesh position={[0, -0.86, 0.05]} material={m.boot} castShadow>
+            <mesh position={[0, -0.86, 0.05]} material={m.boot}>
               <boxGeometry args={[0.14, 0.12, 0.28]} />
             </mesh>
           </group>
         ))}
         {/* 몸통 */}
-        <mesh position-y={1.22} material={m.jacket} castShadow>
+        <mesh position-y={1.22} material={m.jacket}>
           {cap(0.2, 0.38)}
         </mesh>
         {/* 배낭 (용량이 클수록 크게) */}
         <group position={[0, 1.27, -0.24]} scale={look.packScale}>
-          <mesh material={m.pack} castShadow>
+          <mesh material={m.pack}>
             <boxGeometry args={[0.34, 0.5, 0.2]} />
           </mesh>
-          <mesh position={[0, 0.29, 0.02]} material={m.pack} castShadow>
+          <mesh position={[0, 0.29, 0.02]} material={m.pack}>
             <boxGeometry args={[0.28, 0.08, 0.16]} />
           </mesh>
         </group>
@@ -115,16 +115,16 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
           </mesh>
         )}
         {/* 머리 + 모자 또는 헬멧 */}
-        <mesh position-y={1.62} material={m.skin} castShadow>
+        <mesh position-y={1.62} material={m.skin}>
           <sphereGeometry args={[0.13, 14, 10]} />
         </mesh>
         {look.helmet ? (
-          <mesh position-y={1.66} material={m.helmet} castShadow>
+          <mesh position-y={1.66} material={m.helmet}>
             <sphereGeometry args={[0.155, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
           </mesh>
         ) : (
           <>
-            <mesh position-y={1.72} material={m.hat} castShadow>
+            <mesh position-y={1.72} material={m.hat}>
               <cylinderGeometry args={[0.12, 0.135, 0.09, 14]} />
             </mesh>
             <mesh position-y={1.68} material={m.hat}>
@@ -138,7 +138,7 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
           [armR, 0.27],
         ].map(([r, x], i) => (
           <group key={i} ref={r as React.RefObject<THREE.Group>} position={[x as number, 1.42, 0]}>
-            <mesh position-y={-0.27} material={m.jacket} castShadow>
+            <mesh position-y={-0.27} material={m.jacket}>
               {cap(0.06, 0.42)}
             </mesh>
             <mesh position={[0, -0.55, 0.02]} material={m.skin}>

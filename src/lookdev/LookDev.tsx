@@ -1,5 +1,6 @@
 "use client";
 
+import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useState } from "react";
 import { PRESETS, VIEW_LABELS, type PresetId, type ViewId } from "./presets";
@@ -11,15 +12,32 @@ import MobileControls from "./MobileControls";
 import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
 import { loadTerrain, type TerrainData } from "./terrainData";
+import { setShaderOctaves } from "./materials";
+import { initialQuality, QUALITY, saveQuality, type Quality } from "./quality";
 
 export default function LookDev() {
   const [data, setData] = useState<TerrainData | null>(null);
+  const [quality, setQuality] = useState<Quality>(initialQuality);
+  const q = QUALITY[quality];
+  const [dpr, setDpr] = useState(() => Math.min(q.dprMax, typeof window !== "undefined" ? window.devicePixelRatio : 1));
+  const changeQuality = (nq: Quality) => {
+    saveQuality(nq);
+    setData(null);
+    setDpr(Math.min(QUALITY[nq].dprMax, window.devicePixelRatio));
+    setQuality(nq);
+  };
   const [touch] = useState(isTouchDevice);
   const s = useLookDev();
 
   useEffect(() => {
-    loadTerrain().then(setData);
-  }, []);
+    // 화질에 따라 지형 격자를 솎아서 불러옴 (바뀌면 다시 불러옴)
+    let alive = true;
+    setShaderOctaves(QUALITY[quality].fbmOctaves);
+    loadTerrain(QUALITY[quality].decimate).then((d) => alive && setData(d));
+    return () => {
+      alive = false;
+    };
+  }, [quality]);
 
   // 패널을 열면 마우스 커서가 보이도록 포인터 잠금 해제
   const openPanel = (p: "gear" | "courses") => {
@@ -31,13 +49,19 @@ export default function LookDev() {
     <div className="stage">
       {data ? (
         <Canvas
+          key={quality}
           shadows="percentage"
           flat
-          dpr={[1, 2]}
-          gl={{ antialias: false, powerPreference: "high-performance" }}
+          dpr={dpr}
+          gl={{ antialias: q.antialias, powerPreference: "high-performance" }}
           camera={{ fov: 45, near: 2, far: 160000, position: [0, 3000, -3000] }}
         >
-          <Scene data={data} />
+          {/* 프레임이 떨어지면 렌더링 해상도를 단계적으로 낮추고, 여유가 생기면 올림 */}
+          <PerformanceMonitor
+            onDecline={() => setDpr((d) => Math.max(q.dprMin, +(d - 0.15).toFixed(2)))}
+            onIncline={() => setDpr((d) => Math.min(q.dprMax, window.devicePixelRatio, +(d + 0.1).toFixed(2)))}
+          />
+          <Scene data={data} q={q} />
         </Canvas>
       ) : (
         <div className="loading">지형 데이터 불러오는 중…</div>
@@ -98,7 +122,7 @@ export default function LookDev() {
               </button>
             ))}
           </div>
-          <div className="row">
+          <div className="row views">
             <span className="cap">시점</span>
             {(Object.keys(VIEW_LABELS) as ViewId[]).map((id) => (
               <button key={id} className={s.view === id ? "on" : ""} onClick={() => s.setView(id)}>
@@ -110,7 +134,12 @@ export default function LookDev() {
             <span className="cap">표시</span>
             <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
             <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
-            <button className={s.outlines ? "on" : ""} onClick={s.toggleOutlines}>외곽선</button>
+            {q.postFx && (
+              <button className={s.outlines ? "on" : ""} onClick={s.toggleOutlines}>외곽선</button>
+            )}
+            <button onClick={() => changeQuality(quality === "high" ? "low" : "high")} title="휴대폰은 자동으로 '가볍게'">
+              화질: {q.label}
+            </button>
           </div>
         </nav>
       )}

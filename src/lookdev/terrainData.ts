@@ -53,7 +53,17 @@ export interface TerrainData {
 // 정적 단일 페이지 빌드(standalone)에서는 window.TERRAIN_BASE = "terrain/" 로 상대 경로를 쓴다
 const BASE = (globalThis as { TERRAIN_BASE?: string }).TERRAIN_BASE ?? "/terrain/";
 
-export async function loadTerrain(): Promise<TerrainData> {
+/** 격자 솎기: f 칸마다 한 점 (모바일용, 삼각형 1/f²). 캐릭터·흙길도 같은 격자를 쓰므로 지면과 어긋나지 않음 */
+function decimate(h: Float32Array, g: Grid, f: number): { h: Float32Array; grid: Grid } {
+  if (f <= 1) return { h, grid: g };
+  const w = Math.floor((g.width - 1) / f) + 1;
+  const ht = Math.floor((g.height - 1) / f) + 1;
+  const out = new Float32Array(w * ht);
+  for (let r = 0; r < ht; r++) for (let c = 0; c < w; c++) out[r * w + c] = h[r * f * g.width + c * f];
+  return { h: out, grid: { ...g, width: w, height: ht, cell: g.cell * f } };
+}
+
+export async function loadTerrain(decimateBy = 1): Promise<TerrainData> {
   const [meta, nearBuf, farBuf, features, trails] = await Promise.all([
     fetch(`${BASE}meta.json`).then((r) => r.json()),
     decodeHeightPng(`${BASE}near.png`),
@@ -64,8 +74,8 @@ export async function loadTerrain(): Promise<TerrainData> {
   return {
     features,
     trails,
-    near: { grid: meta.near, h: nearBuf },
-    far: { grid: meta.far, h: farBuf },
+    near: decimate(nearBuf, meta.near, decimateBy),
+    far: decimate(farBuf, meta.far, decimateBy),
     landmarks: meta.landmarks,
   };
 }

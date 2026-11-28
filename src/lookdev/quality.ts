@@ -1,0 +1,44 @@
+import { isTouchDevice } from "./touchInput";
+
+/**
+ * 화질 단계. 휴대폰·태블릿은 자동으로 'low'(가볍게), PC는 'high'(보통).
+ * 메뉴에서 바꿀 수 있고 브라우저에 기억된다.
+ */
+export type Quality = "high" | "low";
+
+export interface QualitySpec {
+  label: string;
+  dprMax: number; // 렌더링 해상도 상한 (기기 픽셀 배율)
+  dprMin: number; // 프레임이 떨어질 때 내려갈 수 있는 하한
+  decimate: number; // 지형 격자 솎기 (2 = 20 m 간격, 삼각형 1/4)
+  shadowMap: number;
+  postFx: boolean; // 외곽선·비네트·MSAA 후처리
+  antialias: boolean; // 후처리를 안 쓸 때 기본 안티앨리어싱
+  boulders: number;
+  fbmOctaves: number; // 지형·하늘 셰이더 노이즈 겹 수
+}
+
+export const QUALITY: Record<Quality, QualitySpec> = {
+  high: { label: "보통", dprMax: 2, dprMin: 1, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 7000, fbmOctaves: 4 },
+  low: { label: "가볍게", dprMax: 1, dprMin: 0.7, decimate: 2, shadowMap: 2048, postFx: false, antialias: true, boulders: 2500, fbmOctaves: 2 },
+};
+
+const KEY = "trek-sim-quality";
+
+export function initialQuality(): Quality {
+  try {
+    const v = localStorage.getItem(KEY);
+    if (v === "high" || v === "low") return v;
+  } catch {
+    /* 저장소가 막혀 있으면 기기 기준 */
+  }
+  return isTouchDevice() ? "low" : "high";
+}
+
+export function saveQuality(q: Quality) {
+  try {
+    localStorage.setItem(KEY, q);
+  } catch {
+    /* 무시 */
+  }
+}

@@ -311,7 +311,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
 
   return (
     <div className="globe-stage">
-      <Canvas camera={{ fov: 35, near: 0.01, far: 200 }} dpr={[1, 2]} gl={{ antialias: true, alpha: true }} onPointerMissed={() => setSel(null)}>
+      <Canvas camera={{ fov: 35, near: 0.01, far: 200 }} dpr={isTouchDevice() ? 1 : [1, 2]} gl={{ antialias: true, alpha: true }} onPointerMissed={() => setSel(null)}>
         <Stars />
         <Suspense fallback={null}>
           <Earth />

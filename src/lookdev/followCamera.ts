@@ -68,6 +68,8 @@ export class FollowCamera {
   pitch: number;
   dist: number;
   private distNow: number;
+  /** 가림 때문에 임시로 들어 올린 각도 (라디안) */
+  private lift = 0;
   /** 실제 카메라–바라보는 점 거리 (가림으로 줄어든 값) */
   camDist = 8;
   private collide = Infinity;
@@ -153,21 +155,33 @@ export class FollowCamera {
     this.distNow += (this.dist - this.distNow) * damp(10, dt);
 
     // 방향 벡터 (바라보는 점 → 카메라)
-    const cp = Math.cos(this.pitch);
-    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
-
-    // 가림: 지형·건물에 닿는 거리까지
+    // 가림 검사: 바라보는 점 → 카메라 방향으로 지형·건물에 닿는 거리
     const full = this.distNow;
-    let hit = full;
     const steps = 24;
-    for (let i = 1; i <= steps; i++) {
-      const r = (full * i) / steps;
-      this.p.copy(this.target).addScaledVector(this.dir, r);
-      if (this.groundUnder(f, this.p.x, this.p.z) + CLEARANCE > this.p.y || (f.blocked && f.blocked(this.p))) {
-        hit = Math.max(0.6, r - full / steps);
-        break;
+    const hitAt = (pitch: number) => {
+      const cp = Math.cos(pitch);
+      this.dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
+      for (let i = 1; i <= steps; i++) {
+        const r = (full * i) / steps;
+        this.p.copy(this.target).addScaledVector(this.dir, r);
+        if (this.groundUnder(f, this.p.x, this.p.z) + CLEARANCE > this.p.y || (f.blocked && f.blocked(this.p)))
+          return Math.max(0.6, r - full / steps);
+      }
+      return full;
+    };
+    // 뒤쪽 오르막에 가리면 원신처럼 먼저 카메라를 위로 들어 올리고(최대 +30°), 그래도 가리면 당긴다.
+    // 들어 올린 각도는 사용자가 정한 각도와 별개로, 가림이 풀리면 천천히 원래대로
+    let wantLift = 0;
+    if (hitAt(this.pitch + this.lift) < full * 0.85) {
+      for (let k = 1; k <= 6; k++) {
+        const l = k * 0.09;
+        if (this.pitch + l > t.maxPitch) break;
+        wantLift = l;
+        if (hitAt(this.pitch + l) >= full * 0.85) break;
       }
     }
+    this.lift += (wantLift - this.lift) * damp(wantLift > this.lift ? 6 : 1.5, dt);
+    const hit = hitAt(this.pitch + this.lift); // this.dir 도 이 각도로 설정됨
     this.collide = hit < this.collide ? hit : this.collide + (hit - this.collide) * damp(3, dt);
     const r = Math.min(full, this.collide);
     this.camDist = r;

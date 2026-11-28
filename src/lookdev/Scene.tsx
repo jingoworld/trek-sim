@@ -12,6 +12,7 @@ import Huts from "./Huts";
 import RouteMarkers from "./RouteMarkers";
 import Walker from "./Walker";
 import { OutlineEffect } from "./OutlineEffect";
+import type { QualitySpec } from "./quality";
 import { PRESETS, type ViewId } from "./presets";
 import { useLookDev } from "./store";
 import { buildGeometry, heightAt, type TerrainData } from "./terrainData";
@@ -46,9 +47,8 @@ function Terrain({ data }: { data: TerrainData }) {
 }
 
 // ---------- 너덜 바위 (스케일감) ----------
-function Boulders({ data }: { data: TerrainData }) {
+function Boulders({ data, count }: { data: TerrainData; count: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
-  const count = 7000;
   const [geo, mat] = useMemo(() => {
     const g = new THREE.IcosahedronGeometry(1, 0);
     g.computeVertexNormals(); // 비인덱스 -> 면 노멀 (각진 바위)
@@ -103,23 +103,23 @@ function Boulders({ data }: { data: TerrainData }) {
     ref.current!.count = placed;
     ref.current!.instanceMatrix.needsUpdate = true;
     ref.current!.computeBoundingSphere();
-  }, [data]);
+  }, [data, count]);
   return <instancedMesh ref={ref} args={[geo, mat, count]} castShadow receiveShadow frustumCulled={false} />;
 }
 
 // ---------- 하늘 ----------
-function Sky() {
+function Sky({ octaves }: { octaves: number }) {
   const ref = useRef<THREE.Mesh>(null);
   const mat = useMemo(
     () =>
       new THREE.ShaderMaterial({
         vertexShader: skyVertex,
-        fragmentShader: skyFragment,
+        fragmentShader: `#define FBM_OCT ${octaves}\n` + skyFragment,
         uniforms: atmo,
         side: THREE.BackSide,
         depthWrite: false,
       }),
-    []
+    [octaves]
   );
   useFrame(({ camera }) => ref.current?.position.copy(camera.position));
   return (
@@ -138,7 +138,8 @@ function sunDir(azDeg: number, elDeg: number, out = new THREE.Vector3()) {
   return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 }
 
-function Atmosphere({ outline }: { outline: OutlineEffect }) {
+function Atmosphere({ outline, shadowMap }: { outline: OutlineEffect; shadowMap: number }) {
+  const gl = useThree((s) => s.gl);
   const preset = useLookDev((s) => s.preset);
   const outlines = useLookDev((s) => s.outlines);
   const sun = useRef<THREE.DirectionalLight>(null);
@@ -149,6 +150,16 @@ function Atmosphere({ outline }: { outline: OutlineEffect }) {
     return o;
   }, []);
   const cur = useRef<{ az: number; el: number; inited: boolean }>({ az: 0, el: 0, inited: false });
+  // 그림자를 만드는 지형·산장·바위는 움직이지 않으므로 그림자는 해가 움직일 때만 다시 그린다
+  const lastSun = useRef(new THREE.Vector3());
+  const warmup = useRef(30); // 처음 몇 프레임은 (모든 물체가 올라올 때까지) 갱신
+  useEffect(() => {
+    gl.shadowMap.autoUpdate = false;
+    gl.shadowMap.needsUpdate = true;
+    return () => {
+      gl.shadowMap.autoUpdate = true;
+    };
+  }, [gl]);
   const tmpC = useMemo(() => new THREE.Color(), []);
 
   useFrame((_, dt) => {
@@ -184,6 +195,12 @@ function Atmosphere({ outline }: { outline: OutlineEffect }) {
       hemi.current.intensity += (p.hemiIntensity - hemi.current.intensity) * k;
     }
     outline.darken = outlines ? p.outlineDarken : 1;
+
+    if (warmup.current > 0 || lastSun.current.distanceToSquared(atmo.uSunDir.value) > 1e-7) {
+      gl.shadowMap.needsUpdate = true;
+      lastSun.current.copy(atmo.uSunDir.value);
+      if (warmup.current > 0) warmup.current--;
+    }
   });
 
   return (
@@ -194,7 +211,7 @@ function Atmosphere({ outline }: { outline: OutlineEffect }) {
         ref={sun}
         target={target}
         castShadow
-        shadow-mapSize={[4096, 4096]}
+        shadow-mapSize={[shadowMap, shadowMap]}
         shadow-bias={-0.0004}
         shadow-normalBias={1.5}
         shadow-camera-left={-4600}
@@ -363,20 +380,20 @@ function Effects({ outline }: { outline: OutlineEffect }) {
   );
 }
 
-export default function Scene({ data }: { data: TerrainData }) {
+export default function Scene({ data, q }: { data: TerrainData; q: QualitySpec }) {
   const outline = useMemo(() => new OutlineEffect(), []);
   return (
     <>
-      <Sky />
-      <Atmosphere outline={outline} />
+      <Sky octaves={q.fbmOctaves} />
+      <Atmosphere outline={outline} shadowMap={q.shadowMap} />
       <Terrain data={data} />
-      <Boulders data={data} />
+      <Boulders data={data} count={q.boulders} />
       <Huts buildings={data.features.buildings} />
       <RouteMarkers data={data} />
       <Labels data={data} />
       <CameraRig data={data} />
       <Walker data={data} />
-      <Effects outline={outline} />
+      {q.postFx && <Effects outline={outline} />}
     </>
   );
 }
