@@ -1,0 +1,13 @@
+"use client";
+
+import GlobeScreen from "./globe/GlobeScreen";
+import LookDev from "./lookdev/LookDev";
+import { useLookDev } from "./lookdev/store";
+
+/** 첫 화면(지구본) → 지역(트레킹 장면) 전환 */
+export default function GameApp() {
+  const screen = useLookDev((s) => s.screen);
+  const setScreen = useLookDev((s) => s.setScreen);
+  if (screen === "globe") return <GlobeScreen onEnter={() => setScreen("region")} />;
+  return <LookDev />;
+}

@@ -41,8 +41,9 @@ export default function LookDev() {
       )}
 
       <header className="hud-title">
+        <button className="back" onClick={() => s.setScreen("globe")}>← 지구본</button>
         <h1>트레치메 디 라바레도</h1>
-        <p>룩 개발 장면 · Tre Cime di Lavaredo</p>
+        <p>돌로미티 · Tre Cime di Lavaredo</p>
       </header>
 
       {data && <CoursePanel route={data.features.route} />}

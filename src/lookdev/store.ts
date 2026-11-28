@@ -39,6 +39,7 @@ interface LookDevState {
   toast: Toast | null;
   restartToken: number;
   pointerLocked: boolean;
+  screen: "globe" | "region";
   panel: null | "gear" | "courses";
   resumeToken: number;
   viewToken: number;
@@ -55,6 +56,7 @@ interface LookDevState {
   clearToast: (id: number) => void;
   restart: () => void;
   setPointerLocked: (v: boolean) => void;
+  setScreen: (s: "globe" | "region") => void;
   setPanel: (p: null | "gear" | "courses") => void;
   resume: () => void;
 }
@@ -72,6 +74,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   toast: null,
   restartToken: 0,
   pointerLocked: false,
+  screen: "globe",
   panel: null,
   resumeToken: 0,
   viewToken: 0,
@@ -87,6 +90,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),
   clearToast: (id) => set((s) => (s.toast?.id === id ? { toast: null } : {})),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
+  setScreen: (screen) => set({ screen, mode: "free", panel: null, playing: false }),
   setPanel: (panel) => set({ panel }),
   restart: () => set((s) => ({ restartToken: s.restartToken + 1, playing: false })),
   resume: () => set((s) => ({ resumeToken: s.resumeToken + 1 })),

@@ -2,8 +2,8 @@
 
 import dynamic from "next/dynamic";
 
-const LookDev = dynamic(() => import("./LookDev"), { ssr: false });
+const GameApp = dynamic(() => import("../GameApp"), { ssr: false });
 
 export default function LookDevClient() {
-  return <LookDev />;
+  return <GameApp />;
 }

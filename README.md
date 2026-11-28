@@ -43,6 +43,12 @@ npm run build:standalone   # → standalone/dist/
 - `src/lookdev/presets.ts`: 시간대 프리셋 (아침 / 한낮 / 엔로사디라)
 - `src/lookdev/Scene.tsx`: 지형, 바위, 빛, 카메라 시점, 지명 라벨
 
+## 첫 화면: 지구본 (`src/globe/`)
+- `GlobeScreen.tsx`: Cairn풍 지구본(셀 셰이딩·대기 테두리·별), 트레킹 지역 핀, 지역 카드, 입장 시 줌인 전환
+- `regions.ts`: 지역 10곳 (지금 입장 가능: 돌로미티). 지역 추가는 이 파일에
+- `tools/build_globe.py`: AWS Terrain Tiles(zoom 3)로 지구본 텍스처 생성 (`public/globe/earth.jpg`)
+- 흐름: 지구본 → 돌로미티 → 트레치메 장면 (왼쪽 위 "← 지구본"으로 복귀)
+
 ## 레벨·장비 시스템 (`src/game/`)
 - `catalog.ts`: 장비 15종(신발·스틱·배낭·재킷·안전장비)과 코스 4개(CAI T·E·EE·EEA). 기획 수치는 이 파일만 고치면 됨
 - `profile.ts`: 레벨·경험치·포인트·장비·숙련도·완주 기록, 브라우저(localStorage)에 저장

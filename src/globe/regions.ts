@@ -1,0 +1,42 @@
+// 지구본 트레킹 지역. 좌표는 대표 지점(코스 중심부) 근사값.
+export interface Region {
+  id: string;
+  name: string;
+  country: string;
+  lat: number;
+  lon: number;
+  active: boolean; // 지금 들어갈 수 있는가
+  desc: string;
+  highlight: string; // 대표 코스
+}
+
+export const REGIONS: Region[] = [
+  { id: "dolomiti", name: "돌로미티", country: "이탈리아", lat: 46.62, lon: 12.3, active: true,
+    desc: "수직 석회암 탑과 초원이 어우러진 알프스 동쪽의 산군. 유네스코 세계자연유산.",
+    highlight: "트레치메 디 라바레도 일주" },
+  { id: "tmb", name: "투르 드 몽블랑", country: "프랑스·이탈리아·스위스", lat: 45.83, lon: 6.86, active: false,
+    desc: "몽블랑 산군을 한 바퀴 도는 알프스 대표 장거리 트레일.", highlight: "TMB 일주" },
+  { id: "jungfrau", name: "융프라우 지역", country: "스위스", lat: 46.54, lon: 7.96, active: false,
+    desc: "아이거·묀히·융프라우 북벽 아래를 걷는 스위스 알프스의 고전.", highlight: "아이거 트레일" },
+  { id: "annapurna", name: "안나푸르나", country: "네팔", lat: 28.53, lon: 83.88, active: false,
+    desc: "히말라야 8000 m 봉우리에 둘러싸인 성역으로 오르는 코스.", highlight: "안나푸르나 베이스캠프" },
+  { id: "everest", name: "에베레스트", country: "네팔", lat: 28.0, lon: 86.85, active: false,
+    desc: "셰르파 마을과 빙하를 지나 세계 최고봉 아래까지.", highlight: "에베레스트 베이스캠프" },
+  { id: "hutiao", name: "호도협", country: "중국 윈난", lat: 27.19, lon: 100.1, active: false,
+    desc: "옥룡설산과 하바설산 사이 깊은 협곡 위 하이 트레일.", highlight: "호도협 하이 트레일" },
+  { id: "lenin", name: "레닌봉", country: "키르기스스탄", lat: 39.4, lon: 72.88, active: false,
+    desc: "파미르 알라이 산맥의 7000 m 봉우리 아래 초원과 빙하.", highlight: "레닌봉 베이스캠프" },
+  { id: "issykkul", name: "이식쿨·알라쿨", country: "키르기스스탄", lat: 42.48, lon: 78.55, active: false,
+    desc: "천산 산맥의 에메랄드빛 고산 호수를 넘는 코스.", highlight: "알라쿨 호수" },
+  { id: "kilimanjaro", name: "킬리만자로", country: "탄자니아", lat: -3.07, lon: 37.35, active: false,
+    desc: "열대 우림에서 빙하까지, 아프리카 최고봉.", highlight: "마랑구 루트" },
+  { id: "torres", name: "토레스 델 파이네", country: "칠레 파타고니아", lat: -50.94, lon: -72.98, active: false,
+    desc: "화강암 첨봉과 빙하호, 파타고니아의 바람 속을 걷는 W 트레일.", highlight: "W 트레일" },
+];
+
+/** 위도·경도 → 반지름 1 구 위의 점 (three.js SphereGeometry 의 UV 와 같은 방향) */
+export function latLonToVec(lat: number, lon: number, r = 1): [number, number, number] {
+  const phi = ((lon + 180) * Math.PI) / 180;
+  const theta = ((90 - lat) * Math.PI) / 180;
+  return [-Math.cos(phi) * Math.sin(theta) * r, Math.cos(theta) * r, Math.sin(phi) * Math.sin(theta) * r];
+}
