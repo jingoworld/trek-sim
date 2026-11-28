@@ -6,8 +6,11 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { DEV_MODE } from "../game/profile";
+import { walkState } from "./walk";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { atmo, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
+import { atmo, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
 import Huts from "./Huts";
 import RouteMarkers from "./RouteMarkers";
 import Walker from "./Walker";
@@ -109,6 +112,30 @@ function Boulders({ data, count }: { data: TerrainData; count: number }) {
   return <instancedMesh ref={ref} args={[geo, mat, count]} castShadow receiveShadow frustumCulled={false} />;
 }
 
+// ---------- 호수 (평평한 수면) ----------
+function Lakes({ data }: { data: TerrainData }) {
+  const geo = useMemo(() => {
+    const parts: THREE.BufferGeometry[] = [];
+    for (const l of data.features.lakes ?? []) {
+      // Shape 는 xy 평면 → x, -z 로 그린 뒤 눕힘
+      const shape = new THREE.Shape(l.ring.map(([x, z]) => new THREE.Vector2(x, -z)));
+      const g = new THREE.ShapeGeometry(shape);
+      g.rotateX(-Math.PI / 2);
+      g.translate(0, l.y + 0.4, 0);
+      parts.push(g.toNonIndexed());
+    }
+    return parts.length ? mergeGeometries(parts) : null;
+  }, [data]);
+  const mat = useMemo(() => {
+    const m = makeFlatMaterial(0.42, 0.62, 0.66, "lake");
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -1;
+    return m;
+  }, []);
+  if (!geo) return null;
+  return <mesh geometry={geo} material={mat} receiveShadow />;
+}
+
 // ---------- 하늘 ----------
 function Sky({ octaves }: { octaves: number }) {
   const ref = useRef<THREE.Mesh>(null);
@@ -132,7 +159,9 @@ function Sky({ octaves }: { octaves: number }) {
 }
 
 // ---------- 빛과 대기: 프리셋 사이를 부드럽게 보간 ----------
+// 그림자 범위(±4.6 km)의 중심: 지도가 넓어져 플레이어(또는 카메라가 보는 곳) 근처로 1 km 단위로 따라감
 const SHADOW_CENTER = new THREE.Vector3(0, 2500, -700);
+const shadowWant = new THREE.Vector3();
 
 function sunDir(azDeg: number, elDeg: number, out = new THREE.Vector3()) {
   const az = THREE.MathUtils.degToRad(azDeg);
@@ -142,6 +171,7 @@ function sunDir(azDeg: number, elDeg: number, out = new THREE.Vector3()) {
 
 function Atmosphere({ outline, shadowMap }: { outline: OutlineEffect; shadowMap: number }) {
   const gl = useThree((s) => s.gl);
+  const controls = useThree((s) => s.controls);
   const outlines = useLookDev((s) => s.outlines);
   const sun = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
@@ -195,6 +225,17 @@ function Atmosphere({ outline, shadowMap }: { outline: OutlineEffect; shadowMap:
     atmo.uNight.value += (p.night - atmo.uNight.value) * k;
     atmo.uTime.value += dt;
 
+    // 그림자 중심 갱신 (1 km 이상 벗어나면 옮기고 그림자 다시 그림)
+    const focus = useLookDev.getState().mode === "walk" ? walkState.pos : (controls as unknown as { target?: THREE.Vector3 })?.target;
+    if (focus) {
+      shadowWant.set(Math.round(focus.x / 1000) * 1000, Math.round(focus.y / 500) * 500, Math.round(focus.z / 1000) * 1000);
+      if (shadowWant.distanceToSquared(SHADOW_CENTER) > 1) {
+        SHADOW_CENTER.copy(shadowWant);
+        target.position.copy(SHADOW_CENTER);
+        target.updateMatrixWorld();
+        warmup.current = Math.max(warmup.current, 2);
+      }
+    }
     if (sun.current) {
       sun.current.position.copy(SHADOW_CENTER).addScaledVector(atmo.uSunDir.value, 20000);
       lerpC(sun.current.color, pc.sunColor);
@@ -332,6 +373,8 @@ const KO: Record<string, string> = {
   "Cadini Viewpoint": "카디니 전망대",
   "Rifugio Fonda Savio": "폰다 사비오 산장",
   "Cima Cadin di Misurina": "치마 카딘 디 미수리나 2,670m",
+  "Lago di Misurina": "미수리나 호수 1,754m",
+  "Auronzo di Cadore": "아우론초 디 카도레",
 };
 
 function Labels({ data }: { data: TerrainData }) {
@@ -398,16 +441,26 @@ function Effects({ outline }: { outline: OutlineEffect }) {
   );
 }
 
+function DevHook() {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    if (DEV_MODE) Object.assign(globalThis, { __gl: gl, __scene: scene });
+  }, [gl, scene]);
+  return null;
+}
+
 export default function Scene({ data, q }: { data: TerrainData; q: QualitySpec }) {
   const outline = useMemo(() => new OutlineEffect(), []);
   return (
     <>
+      <DevHook />
       <Sky octaves={q.fbmOctaves} />
       <Atmosphere outline={outline} shadowMap={q.shadowMap} />
       <Terrain data={data} />
       <Boulders data={data} count={q.boulders} />
       <Huts buildings={data.features.buildings} />
-      <RouteMarkers data={data} />
+      <Lakes data={data} />
+      <RouteMarkers data={data} stride={q.corridorStride} />
       <Labels data={data} />
       <CameraRig data={data} />
       <Walker data={data} />

@@ -64,8 +64,10 @@ export default function Huts({ buildings }: { buildings: Building[] }) {
         for (let i = 0; i < n; i++) {
           const x = -b.length / 2 + (i + 0.5) * (b.length / n);
           for (const side of [-1, 1]) {
-            const w = new THREE.BoxGeometry(1.0, 1.2, 0.2).toNonIndexed();
-            w.translate(x, plinth + 1.6 + f * 3, side * (b.width / 2 + 0.02));
+            // 창문은 벽에 붙인 평면 한 장 (삼각형 2개) — 마을 건물이 많아져 상자 대신
+            const w = new THREE.PlaneGeometry(1.0, 1.2).toNonIndexed();
+            if (side < 0) w.rotateY(Math.PI);
+            w.translate(x, plinth + 1.6 + f * 3, side * (b.width / 2 + 0.06));
             wins.push(place(w, b, 0));
           }
         }

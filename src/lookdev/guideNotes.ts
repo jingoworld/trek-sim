@@ -2,7 +2,7 @@
 export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
   "Rifugio Auronzo": {
     title: "아우론초 산장 · 2,320m",
-    note: "출발점. 미수리나에서 유료 도로로 올라오는 주차장 바로 옆 산장입니다.",
+    note: "미수리나에서 유료 도로로 올라오는 주차장 바로 옆 산장입니다.",
   },
   "Rifugio Lavaredo": {
     title: "라바레도 산장 · 2,344m",
@@ -24,6 +24,26 @@ export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
     title: "포르첼라 콜 디 메초 · 2,315m",
     note: "마지막 고개. 넘으면 치마 오베스트 남쪽 아래를 지나 아우론초 산장으로 돌아가는 길입니다.",
   },
+  "Lago di Misurina": {
+    title: "미수리나 호수 · 1,754m",
+    note: "출발점. 소라피스와 크리스탈로가 비치는 호숫가 마을입니다. 호숫가 산책로를 따라 북쪽으로 출발합니다.",
+  },
+  "Lago d'Antorno": {
+    title: "안토르노 호수 · 1,866m",
+    note: "작고 조용한 숲속 호수. 여기서부터 숲길과 초원을 지나 아우론초 산장까지 꾸준한 오르막입니다.",
+  },
+  "Auronzo di Cadore": {
+    title: "아우론초 디 카도레 · 약 870m",
+    note: "출발점. 산타 카테리나 호숫가 마을입니다. 안시에이 계곡을 따라 서쪽으로 올라갑니다. 긴 코스이니 물과 행동식을 충분히 챙기세요.",
+  },
+  "Val Marzon": {
+    title: "마르촌 계곡 입구",
+    note: "안시에이 계곡을 벗어나 마르촌 계곡으로 들어섭니다. 여기서부터 본격적인 오르막입니다.",
+  },
+  "Sentiero Val Marzon": {
+    title: "마르촌 계곡 등산로 · 약 1,400m",
+    note: "임도가 끝나고 등산로가 시작됩니다. 산장까지 약 900 m를 더 오릅니다. 페이스를 조절하세요.",
+  },
   "Cadini Viewpoint": {
     title: "카디니 디 미수리나 전망대",
     note: "카디니 디 미수리나의 뾰족한 암봉들이 남쪽으로 펼쳐지는 능선 전망대입니다. 좁고 가파른 곳이 있으니 발밑을 조심하세요. 같은 길로 아우론초 산장에 돌아갑니다.",
@@ -32,8 +52,10 @@ export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
 
 /** 코스별로 덧붙이는 안내 (같은 지점이라도 코스마다 다른 말) */
 const COURSE_EXTRA: Record<string, string> = {
-  "trecime:Rifugio Auronzo": " 반시계 방향으로 동쪽 넓은 길을 따라 출발합니다.",
-  "cadini:Rifugio Auronzo": " 남쪽 117번 길(폰다 사비오 산장 방향)로 출발합니다.",
+  "trecime:Rifugio Auronzo": " 출발점입니다. 반시계 방향으로 동쪽 넓은 길을 따라 출발합니다.",
+  "cadini:Rifugio Auronzo": " 출발점입니다. 남쪽 117번 길(폰다 사비오 산장 방향)로 출발합니다.",
+  "misurina:Rifugio Auronzo": " 도착! 미수리나에서 이어진 길의 끝입니다. 여기서 트레치메 일주를 시작할 수 있습니다.",
+  "auronzo:Rifugio Auronzo": " 도착! 마을에서 약 1,450 m를 올라왔습니다. 여기서 트레치메 일주를 시작할 수 있습니다.",
 };
 
 export function guideNote(course: string, name: string) {

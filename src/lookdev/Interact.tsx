@@ -80,7 +80,9 @@ export function InteractPanel({ data }: { data: TerrainData }) {
     .filter((c) => c.d > d + 15)
     .slice(0, 3);
   const finish = { name: route.checkpoints[0].name, d: model.total };
-  const rows = [...ahead, ...(ahead.length < 3 ? [{ ...finish, i: -1 }] : [])];
+  // 일주·왕복 코스만 출발점이 곧 도착점 (편도 코스는 마지막 체크포인트가 도착점)
+  const returnsToStart = route.checkpoints[route.checkpoints.length - 1].d < model.total - 50;
+  const rows = [...ahead, ...(ahead.length < 3 && returnsToStart ? [{ ...finish, i: -1 }] : [])];
   const behind = [...route.checkpoints].reverse().find((c) => c.d < d - 15);
   const j = it.junction !== undefined ? data.features.junctions[it.junction] : null;
 

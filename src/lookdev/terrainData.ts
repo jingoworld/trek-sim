@@ -56,6 +56,7 @@ export interface Features {
   route: RouteData;
   buildings: Building[];
   junctions: Junction[];
+  lakes?: { name: string; y: number; ring: [number, number][] }[];
   corridorHalfWidth: number;
 }
 

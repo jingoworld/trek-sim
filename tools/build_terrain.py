@@ -32,7 +32,7 @@ M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radi
 OUT = os.path.join(os.path.dirname(__file__), "..", "public", "terrain")
 
 # near: walkable / hero area (includes Cadini di Misurina, Paterno, Locatelli)
-NEAR = dict(lat=(46.572, 46.648), lon=(12.255, 12.350), cell=10.0)
+NEAR = dict(lat=(46.535, 46.648), lon=(12.235, 12.460), cell=12.5)
 # far: horizon ranges (Cristallo, Sorapiss, Antelao, Sesto Dolomites, Croda Rossa)
 FAR = dict(lat=(46.40, 46.84), lon=(12.0, 12.66), n=640)
 
@@ -66,6 +66,8 @@ LANDMARKS = [
     ("Cadini Viewpoint", 46.60180, 12.29565, "poi"),
     ("Rifugio Fonda Savio", 46.58541, 12.28750, "hut"),
     ("Cima Cadin di Misurina", 46.57441, 12.27600, "peak"),
+    ("Lago di Misurina", 46.58211, 12.25482, "poi"),
+    ("Auronzo di Cadore", 46.55400, 12.43300, "poi"),
 ]
 
 

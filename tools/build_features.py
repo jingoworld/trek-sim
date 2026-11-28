@@ -16,11 +16,11 @@ import networkx as nx
 import numpy as np
 from PIL import Image, ImageDraw
 from scipy.ndimage import map_coordinates
-from shapely.geometry import LineString, Point, shape
+from shapely.geometry import LineString, Point, box, shape
 
 HERE = os.path.dirname(__file__)
 TERRAIN = os.path.join(HERE, "..", "public", "terrain")
-RES = 2.5  # m/px
+RES = 5.0  # m/px (넓어진 지도: 텍스처 한 변 4096 px 이하)
 HYST = 5.0  # m, 누적 상승 계산 임계값
 
 # 트레치메 일주 (반시계 방향, 일반적인 코스). 좌표: OSM
@@ -39,8 +39,37 @@ CADINI = [
     ("Rifugio Auronzo", 46.61220, 12.29610),
     ("Cadini Viewpoint", 46.60180, 12.29565),
 ]
-COURSES = {"trecime": (ROUTE, False), "cadini": (CADINI, True)}
-COURSE_NAMES = {"trecime": "Giro delle Tre Cime", "cadini": "Cadini di Misurina viewpoint"}
+# 미수리나 호수 → 아우론초 산장 (안토르노 호수, 린 비앙코 계곡, 보나코사 길)
+MISURINA = [
+    ("Lago di Misurina", 46.58200, 12.25600),
+    ("Lago d'Antorno", 46.59500, 12.26650),
+    ("Rifugio Auronzo", 46.61220, 12.29610),
+]
+# 아우론초 마을 → 아우론초 산장 (안시에이 계곡 로얄레 길, 마르촌 계곡)
+AURONZO_VILLAGE = [
+    ("Auronzo di Cadore", 46.55400, 12.43300),
+    ("Val Marzon", 46.58362, 12.35398),
+    ("Sentiero Val Marzon", 46.59927, 12.32206),
+    ("Rifugio Auronzo", 46.61220, 12.29610),
+]
+# 모드: loop(일주) / outback(왕복) / oneway(편도)
+COURSES = {
+    "trecime": (ROUTE, "loop"),
+    "cadini": (CADINI, "outback"),
+    "misurina": (MISURINA, "oneway", "wpen"),
+    "auronzo": (AURONZO_VILLAGE, "oneway", "wpen"),
+}
+COURSE_NAMES = {
+    "trecime": "Giro delle Tre Cime",
+    "cadini": "Cadini di Misurina viewpoint",
+    "misurina": "Lago di Misurina - Rifugio Auronzo",
+    "auronzo": "Auronzo di Cadore - Rifugio Auronzo",
+}
+# 경로 탐색 가중치: 등산객이 걷는 길 우선, 차도는 불리하게
+PEN = {"path": 1, "footway": 1, "bridleway": 1.2, "steps": 1.2, "track": 1.4, "unknown": 1.5, "pedestrian": 1.5,
+       "cycleway": 2, "living_street": 2, "residential": 2.5, "service": 3, "unclassified": 3,
+       "tertiary": 6, "secondary": 8, "primary": 10}
+TRAIL_CLASSES = {"path", "footway", "bridleway", "steps", "track"}
 
 WIDTH = {"path": 2.2, "footway": 2.0, "steps": 2.0, "track": 3.5, "service": 5.0, "unclassified": 5.5,
          "residential": 5.0, "pedestrian": 4.0, "unknown": 2.2}
@@ -81,11 +110,13 @@ def main():
             for a, b in zip(pts[:-1], pts[1:]):
                 ka = (round(a[0], 1), round(a[1], 1))
                 kb = (round(b[0], 1), round(b[1], 1))
-                w = math.dist(a, b)
-                # 일반 등산객이 가는 길 우선: 계단·차도는 약간 불리하게
-                if cls in ("service", "unclassified", "residential"):
-                    w *= 1.15
-                g.add_edge(ka, kb, weight=w)
+                d = math.dist(a, b)
+                # weight: 기존 코스(트레치메·카디니)용 — 경로가 바뀌지 않도록 그대로
+                # wpen: 새 코스용 — 등산로 우선, 차도 불리
+                w = d * (1.15 if cls in ("service", "unclassified", "residential") else 1)
+                wp = d * PEN.get(cls, 2)
+                if not g.has_edge(ka, kb) or g[ka][kb]["wpen"] > wp:
+                    g.add_edge(ka, kb, weight=w, wpen=wp, c=cls)
     nodes = np.array(list(g.nodes))
 
     def snap(lat, lon):
@@ -93,13 +124,14 @@ def main():
         i = np.argmin(((nodes - (x, z)) ** 2).sum(1))
         return tuple(nodes[i]), math.dist(nodes[i], (x, z))
 
-    def build_course(waypoints, out_and_back=False):
+    def build_course(waypoints, mode="loop", wkey="weight"):
+        out_and_back = mode == "outback"
         path = []
         for (n0, la0, lo0), (n1, la1, lo1) in zip(waypoints[:-1], waypoints[1:]):
             a, da = snap(la0, lo0)
             b, db = snap(la1, lo1)
-            p = nx.shortest_path(g, a, b, weight="weight")
-            print(f"  {n0} -> {n1}: snap {da:.0f}/{db:.0f} m, {nx.path_weight(g, p, 'weight'):.0f} m")
+            p = nx.shortest_path(g, a, b, weight=wkey)
+            print(f"  {n0} -> {n1}: snap {da:.0f}/{db:.0f} m")
             path += p if not path else p[1:]
         if out_and_back:
             path = path + path[-2::-1]  # 같은 길로 되돌아옴
@@ -130,7 +162,7 @@ def main():
 
         # 체크포인트: 코스 위 거리
         checkpoints = []
-        for j, (name, la, lo) in enumerate(waypoints if out_and_back else waypoints[:-1]):
+        for j, (name, la, lo) in enumerate(waypoints[:-1] if mode == "loop" else waypoints):
             x, z = loc(lo, la)
             i = 0 if j == 0 else int(np.argmin(((pts - (x, z)) ** 2).sum(1)))
             checkpoints.append(dict(name=name, d=round(float(cum[i]), 1), y=round(float(ys[i]), 1)))
@@ -149,8 +181,8 @@ def main():
                 continue
             branches = []
             for nb in g.neighbors(node):
-                if nb in on_path:
-                    continue
+                if nb in on_path or g[node][nb].get("c") not in TRAIL_CLASSES:
+                    continue  # 마을 골목·차도 교차로는 갈림길 이정표를 세우지 않음
                 v = np.array(nb) - np.array(node)
                 n_ = np.linalg.norm(v)
                 if n_ > 0.5:
@@ -233,6 +265,36 @@ def main():
                         y=round(ground, 1), length=round(length, 1), width=round(width, 1),
                         angle=round(ang, 4), height=height))
 
+    # ---- 호수: 수면 높이 = 둘레 지형의 낮은 쪽(20%) ----
+    lakes = []
+    wpath = os.path.join(src, "water.geojson")
+    if os.path.exists(wpath):
+        for f in json.load(open(wpath))["features"]:
+            pr = f["properties"]
+            nm = (pr.get("names") or {}).get("primary") or ""
+            if pr.get("class") not in ("lake", "reservoir", "pond") and "lag" not in nm.lower():
+                continue
+            geom = shape(f["geometry"])
+            for poly in ([geom] if geom.geom_type == "Polygon" else list(getattr(geom, "geoms", []))):
+                if poly.geom_type != "Polygon":
+                    continue
+                lp = shape({"type": "Polygon", "coordinates": [[loc(x, y) for x, y in poly.simplify(0.00003).exterior.coords]]})
+                # 지도 가장자리에 걸친 호수(산타 카테리나 등)는 지도 안쪽만 잘라서 사용
+                rect = box(G["x0"], G["z0"], G["x0"] + (G["width"] - 1) * G["cell"], G["z0"] + (G["height"] - 1) * G["cell"])
+                lp = lp.intersection(rect)
+                if lp.is_empty or lp.area < 200:
+                    continue
+                if lp.geom_type != "Polygon":
+                    lp = max(lp.geoms, key=lambda q: q.area)
+                ring = list(lp.exterior.coords)
+                xs = np.array([p[0] for p in ring])
+                zs = np.array([p[1] for p in ring])
+                if len(ring) < 4:
+                    continue
+                y = float(np.percentile(elev(xs, zs), 20))
+                lakes.append(dict(name=nm, y=round(y, 1), ring=[[round(float(a), 1), round(float(b), 1)] for a, b in ring]))
+    print(f"  lakes: {len(lakes)}")
+
     def course_json(c, name):
         n, pts, ys, ys_s, cum = c["n"], c["pts"], c["ys"], c["ys_s"], c["cum"]
         return dict(name=name, stats=c["stats"], checkpoints=c["checkpoints"], junctions=c["junctions"],
@@ -247,6 +309,7 @@ def main():
         route=cj["trecime"],
         junctions=cj["trecime"]["junctions"],
         buildings=bld,
+        lakes=lakes,
         corridorHalfWidth=6.5,
     )
     json.dump(feats, open(os.path.join(TERRAIN, "features.json"), "w"), separators=(",", ":"))

@@ -16,11 +16,13 @@ export interface QualitySpec {
   antialias: boolean; // 후처리를 안 쓸 때 기본 안티앨리어싱
   boulders: number;
   fbmOctaves: number; // 지형·하늘 셰이더 노이즈 겹 수
+  corridorStride: number; // 코스 정밀 지면 단면 간격 (×2 m)
 }
 
 export const QUALITY: Record<Quality, QualitySpec> = {
-  high: { label: "보통", dprMax: 2, dprMin: 1, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 7000, fbmOctaves: 4 },
-  low: { label: "가볍게", dprMax: 1, dprMin: 0.7, decimate: 2, shadowMap: 2048, postFx: false, antialias: true, boulders: 2500, fbmOctaves: 2 },
+  high: { label: "보통", dprMax: 2, dprMin: 1, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 7000, fbmOctaves: 4, corridorStride: 2 },
+  // 지도가 넓어져(약 17×13 km) 휴대폰은 지형 격자 37.5 m, 코스 정밀 지면 6 m 간격
+  low: { label: "가볍게", dprMax: 1, dprMin: 0.7, decimate: 3, shadowMap: 2048, postFx: false, antialias: true, boulders: 1500, fbmOctaves: 2, corridorStride: 3 },
 };
 
 const KEY = "trek-sim-quality";

@@ -29,23 +29,27 @@ function sampleRoute(m: RouteModel, d: number) {
 // ---------- 코스: 정밀 지면(±8 m) + 평평한 흙길 노면 ----------
 // 정밀 지면 단면 (m). ±6.5 m 밖은 원래 지형과 같고, 거친 지형은 ±6.5 m 안을 그리지 않는다
 // 바깥 6.5~11 m 는 원래 지형과 같은 높이 — 굽은 길 안쪽·래스터 경계에서도 거친 지형의 빈 구멍을 넉넉히 덮음
-const CORR = [-11, -9, -6.5, -5, -4, -3.2, -2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4, 3.2, 4, 5, 6.5, 9, 11];
+const CORR = [-11, -8, -6.5, -4.5, -3.2, -2.4, -1.6, 0, 1.6, 2.4, 3.2, 4.5, 6.5, 8, 11];
 // 흙길: 노면(±1.6 m) + 가장자리 풀이 침범하는 구간(±2.4 m). 정밀 지면 단면과 같은 위치라 정확히 겹침
 const RIB = [-2.4, -1.6, 0, 1.6, 2.4];
 const RIB_ACROSS = [0, 0.6, 1, 0.6, 0];
 
-function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 0) {
-  const parts = ground.sections.map((s) => stripSection(ground, s.start, s.end, cols, color, lift));
+/** stride: 단면을 몇 개마다 쓸지 (2 = 4 m 간격). 노면은 σ 6 m 로 다듬어져 있어 4~6 m 간격이면 충분 */
+function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 0, stride = 2) {
+  const parts = ground.sections.map((s) => stripSection(ground, s.start, s.end, cols, color, lift, stride));
   const g = mergeGeometries(parts);
   return g;
 }
 
-function stripSection(ground: Ground, start: number, end: number, cols: number[], color: number[] | undefined, lift: number) {
+function stripSection(ground: Ground, start: number, end: number, cols: number[], color: number[] | undefined, lift: number, stride: number) {
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
   const nc = cols.length;
-  for (let i = start; i < end; i++) {
+  const rows: number[] = [];
+  for (let i = start; i < end; i += stride) rows.push(i);
+  if (rows[rows.length - 1] !== end - 1) rows.push(end - 1);
+  rows.forEach((i, r) => {
     const nx = -ground.tz[i];
     const nz = ground.tx[i];
     cols.forEach((o, c) => {
@@ -56,12 +60,12 @@ function stripSection(ground: Ground, start: number, end: number, cols: number[]
       pos.push(x, t + (ground.bed[i] - t) * w + lift, z);
       if (color) col.push(color[c], ((i - start) * STEP) / 100, 0);
     });
-    if (i > start) {
-      const b0 = (i - 1 - start) * nc;
-      const b1 = (i - start) * nc;
+    if (r > 0) {
+      const b0 = (r - 1) * nc;
+      const b1 = r * nc;
       for (let c = 0; c < nc - 1; c++) idx.push(b0 + c, b1 + c, b0 + c + 1, b0 + c + 1, b1 + c, b1 + c + 1);
     }
-  }
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   if (color) g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
@@ -76,19 +80,19 @@ function stripSection(ground: Ground, start: number, end: number, cols: number[]
   return g;
 }
 
-function TrailBed({ data, ground }: { data: TerrainData; ground: Ground }) {
+function TrailBed({ data, ground, stride }: { data: TerrainData; ground: Ground; stride: number }) {
   const [corrGeo, corrMat, ribGeo, ribMat] = useMemo(() => {
     const g = data.near.grid;
     const tr = data.features.trailsRaster;
     const rect = new THREE.Vector4(g.x0, g.z0, g.x0 + (g.width - 1) * g.cell, g.z0 + (g.height - 1) * g.cell);
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     return [
-      stripGeometry(ground, CORR),
+      stripGeometry(ground, CORR, undefined, 0, stride),
       makeTerrainMaterial(false, rect, { tex: data.trails, rect: trailRect }, true),
-      stripGeometry(ground, RIB, RIB_ACROSS, 0.03),
+      stripGeometry(ground, RIB, RIB_ACROSS, 0.03, stride),
       makeTrailMaterial(),
     ] as const;
-  }, [data, ground]);
+  }, [data, ground, stride]);
   return (
     <>
       <mesh geometry={corrGeo} material={corrMat} receiveShadow castShadow />
@@ -311,12 +315,12 @@ function JunctionSigns({ data, ground }: { data: TerrainData; ground: Ground }) 
   );
 }
 
-export default function RouteMarkers({ data }: { data: TerrainData }) {
+export default function RouteMarkers({ data, stride = 2 }: { data: TerrainData; stride?: number }) {
   const ground = useMemo(() => getGround(data), [data]);
   const model = useMemo(() => buildRouteModel(data.features.route), [data]);
   return (
     <>
-      <TrailBed data={data} ground={ground} />
+      <TrailBed data={data} ground={ground} stride={stride} />
       <Signposts data={data} model={model} ground={ground} />
       <JunctionSigns data={data} ground={ground} />
       <GuideArrows model={model} ground={ground} />

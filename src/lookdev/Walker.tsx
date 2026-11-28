@@ -157,6 +157,14 @@ export default function Walker({ data }: { data: TerrainData }) {
   const follow = useMemo(() => new FollowCamera(), []);
   const cameraBehind = () => follow.snapBehind(camera, walkState.pos, walkState.heading);
 
+  /** 도착 지점 이름: 일주·왕복은 출발점, 편도는 마지막 체크포인트 */
+  const finishName = () => {
+    const cps = data.features.route.checkpoints;
+    const last = cps[cps.length - 1];
+    const back = last.d < model.total - 50;
+    return guideNote(useLookDev.getState().course, (back ? cps[0] : last).name).title.split(" · ")[0];
+  };
+
   const checkpointToast = (i: number, extra = "") => {
     const c = checkpoints[i];
     const g = guideNote(useLookDev.getState().course, c.name);
@@ -502,7 +510,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       pr.completeCourse(st.course, ws.trekSeconds);
       const r = data.features.route.stats;
       st.showToast({
-        title: "완주! 아우론초 산장 도착",
+        title: `완주! ${finishName()} 도착`,
         note: `${r.km.toFixed(1)} km · 누적 상승 ${r.ascent} m · 보행 시간 ${formatClock(ws.trekSeconds)} (실제 시간 환산, 휴식 제외). 수고하셨습니다!`,
       });
     }

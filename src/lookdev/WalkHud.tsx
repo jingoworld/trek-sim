@@ -15,6 +15,11 @@ const SHORT: Record<string, string> = {
   "Malga Langalm": "랑알름",
   "Forcella Col di Mezzo": "콜 디 메초",
   "Cadini Viewpoint": "전망대",
+  "Lago di Misurina": "미수리나",
+  "Lago d'Antorno": "안토르노",
+  "Auronzo di Cadore": "아우론초 마을",
+  "Val Marzon": "마르촌 입구",
+  "Sentiero Val Marzon": "등산로 시작",
 };
 
 export function GuideToast() {

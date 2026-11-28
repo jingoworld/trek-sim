@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 from shapely import wkb
 from shapely.geometry import mapping
 
-BBOX = (12.255, 46.572, 12.350, 46.648)  # xmin, ymin, xmax, ymax
+BBOX = (12.235, 46.535, 12.460, 46.648)  # xmin, ymin, xmax, ymax
 RELEASE = sys.argv[2] if len(sys.argv) > 2 else "2026-11-18.0"
 BUCKET = "overturemaps-us-west-2/release/" + RELEASE
 
