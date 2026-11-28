@@ -1,7 +1,7 @@
 "use client";
 /* eslint-disable react-hooks/immutability -- R3F useFrame 루프에서 three.js 객체를 직접 갱신하는 것은 의도된 패턴 */
 
-import { Line, OrbitControls } from "@react-three/drei";
+import { OrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef } from "react";
@@ -9,6 +9,7 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { atmo, makeRockMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
 import Huts from "./Huts";
+import RouteMarkers from "./RouteMarkers";
 import Walker from "./Walker";
 import { OutlineEffect } from "./OutlineEffect";
 import { PRESETS, type ViewId } from "./presets";
@@ -104,17 +105,6 @@ function Boulders({ data }: { data: TerrainData }) {
     ref.current!.computeBoundingSphere();
   }, [data]);
   return <instancedMesh ref={ref} args={[geo, mat, count]} castShadow receiveShadow frustumCulled={false} />;
-}
-
-// ---------- 일주 코스 선 ----------
-function RouteLine({ data }: { data: TerrainData }) {
-  const on = useLookDev((s) => s.route);
-  const pts = useMemo(
-    () => data.features.route.points.map(([x, y, z]) => new THREE.Vector3(x, y + 1.2, z)),
-    [data]
-  );
-  if (!on) return null;
-  return <Line points={pts} color="#ff6a3d" lineWidth={3.2} transparent opacity={0.95} />;
 }
 
 // ---------- 하늘 ----------
@@ -375,7 +365,7 @@ export default function Scene({ data }: { data: TerrainData }) {
       <Terrain data={data} />
       <Boulders data={data} />
       <Huts buildings={data.features.buildings} />
-      <RouteLine data={data} />
+      <RouteMarkers data={data} />
       <Labels data={data} />
       <CameraRig data={data} />
       <Walker data={data} />

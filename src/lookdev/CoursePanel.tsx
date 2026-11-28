@@ -46,7 +46,7 @@ export default function CoursePanel({ route }: { route: RouteData }) {
   }, [profile, stats, checkpoints]);
 
   return (
-    <aside className="course">
+    <aside className={walking ? "course compact" : "course"}>
       <h2>트레치메 일주</h2>
       <p className="sub">Giro delle Tre Cime · CAI 난이도 E · 반시계 방향</p>
       <dl className="stats">

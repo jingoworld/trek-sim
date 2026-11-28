@@ -2,14 +2,19 @@ import { create } from "zustand";
 import type { PresetId, ViewId } from "./presets";
 
 export type Mode = "free" | "walk";
-export const TIME_SCALES = [10, 30, 60, 120] as const;
+export const TIME_SCALES = [1, 3, 6, 12, 30, 60] as const;
+
+/** 자동 걷기는 게임의 '자동' 기능: 일정 레벨 이상에서 해금 (레벨 시스템 전까지는 개발용으로 모두 열어 둠) */
+export const AUTO_UNLOCK_LEVEL = 5;
+export const DEV_UNLOCK_ALL = true;
+export const canUseAuto = (level: number) => DEV_UNLOCK_ALL || level >= AUTO_UNLOCK_LEVEL;
 
 export interface WalkHud {
   d: number; // 코스 위 거리 (m)
   y: number; // 현재 고도 (m)
   trekSeconds: number; // 실제 시간 환산 경과 (s)
   speedKmh: number;
-  manual: boolean; // WASD 자유 보행 중
+  manual: boolean; // 직접 조종 중 (자동 걷기 꺼짐)
   offRoute: number; // 코스에서 떨어진 거리 (m)
 }
 
@@ -26,7 +31,8 @@ interface LookDevState {
   outlines: boolean;
   route: boolean;
   mode: Mode;
-  playing: boolean;
+  playing: boolean; // 자동 걷기 켜짐
+  level: number;
   timeScale: number;
   hud: WalkHud;
   toast: Toast | null;
@@ -55,8 +61,9 @@ export const useLookDev = create<LookDevState>((set) => ({
   outlines: true,
   route: true,
   mode: "free",
-  playing: true,
-  timeScale: 30,
+  playing: false,
+  level: 1,
+  timeScale: 6,
   hud: { d: 0, y: 0, trekSeconds: 0, speedKmh: 0, manual: false, offRoute: 0 },
   toast: null,
   restartToken: 0,
@@ -67,12 +74,12 @@ export const useLookDev = create<LookDevState>((set) => ({
   toggleLabels: () => set((s) => ({ labels: !s.labels })),
   toggleOutlines: () => set((s) => ({ outlines: !s.outlines })),
   toggleRoute: () => set((s) => ({ route: !s.route })),
-  setMode: (mode) => set({ mode, playing: true }),
+  setMode: (mode) => set({ mode, playing: false }),
   setPlaying: (playing) => set({ playing }),
   setTimeScale: (timeScale) => set({ timeScale }),
   setHud: (hud) => set({ hud }),
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),
   clearToast: (id) => set((s) => (s.toast?.id === id ? { toast: null } : {})),
-  restart: () => set((s) => ({ restartToken: s.restartToken + 1, playing: true })),
-  resume: () => set((s) => ({ resumeToken: s.resumeToken + 1, playing: true })),
+  restart: () => set((s) => ({ restartToken: s.restartToken + 1, playing: false })),
+  resume: () => set((s) => ({ resumeToken: s.resumeToken + 1 })),
 }));

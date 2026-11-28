@@ -111,7 +111,16 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 /** 아무 Mesh*Material 에 커스텀 대기 안개를 주입 */
 function injectAtmosphere(
   shader: THREE.WebGLProgramParametersWithUniforms,
-  opts: { terrain?: boolean; far?: boolean; nearRect?: THREE.Vector4; albedo?: string }
+  opts: {
+    terrain?: boolean;
+    far?: boolean;
+    nearRect?: THREE.Vector4;
+    albedo?: string;
+    /** albedo 앞에 넣을 GLSL 문장 (discard 등) */
+    albedoPre?: string;
+    /** 정점 색을 albedo 계산에만 쓰고 곱하지 않음 */
+    noColorMul?: boolean;
+  }
 ) {
   Object.assign(shader.uniforms, atmo);
   if (opts.nearRect) shader.uniforms.uNearRect = { value: opts.nearRect };
@@ -163,8 +172,10 @@ function injectAtmosphere(
   } else if (opts.albedo) {
     frag = frag.replace(
       "vec4 diffuseColor = vec4( diffuse, opacity );",
-      `vec4 diffuseColor = vec4( ${opts.albedo}, opacity );`
+      `${opts.albedoPre ?? ""}
+       vec4 diffuseColor = vec4( ${opts.albedo}, opacity );`
     );
+    if (opts.noColorMul) frag = frag.replace("#include <color_fragment>", "");
   }
 
   frag = frag.replace(
@@ -231,6 +242,31 @@ export function makeFlatMaterial(r: number, g: number, b: number, key: string) {
   const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap() });
   m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: `srgb(${r.toFixed(3)},${g.toFixed(3)},${b.toFixed(3)})` });
   m.customProgramCacheKey = () => "flat-" + key;
+  return m;
+}
+
+/** 코스 흙길 리본: 정점 색 r = 가로 위치(0 가장자리 ~ 1 중앙), g = 코스 진행 거리/100 */
+export function makeTrailMaterial() {
+  const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap(), vertexColors: true });
+  m.polygonOffset = true;
+  m.polygonOffsetFactor = -2;
+  m.polygonOffsetUnits = -4;
+  m.onBeforeCompile = (s) =>
+    injectAtmosphere(s, {
+      noColorMul: true,
+      // 가장자리는 풀이 침범한 듯 들쭉날쭉하게 잘라냄
+      albedoPre: `
+        float across = vColor.r;
+        float ragged = vnoise(vWPos * 0.9) * 0.55 + vnoise(vWPos * 3.1) * 0.25;
+        if (across < ragged * 0.55) discard;`,
+      // 가장자리: 밟혀 다져진 흙 → 중앙: 밝은 흙길, 군데군데 자갈
+      albedo: `mix(
+          mix(srgb(0.50, 0.45, 0.34), srgb(0.78, 0.70, 0.56), smoothstep(0.15, 0.55, across))
+            * mix(0.88, 1.06, vnoise(vWPos * 0.6)),
+          srgb(0.62, 0.60, 0.56),
+          smoothstep(0.82, 0.9, hash3(floor(vWPos * 2.2))) * smoothstep(0.3, 0.6, across))`,
+    });
+  m.customProgramCacheKey = () => "trail";
   return m;
 }
 

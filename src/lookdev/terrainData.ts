@@ -99,6 +99,23 @@ async function decodeHeightPng(url: string): Promise<Float32Array> {
   return out;
 }
 
+/** 지형 메시와 똑같은 삼각형 보간 높이 (캐릭터·흙길이 지면에 정확히 붙도록) */
+export function heightTri(h: Float32Array, g: Grid, x: number, z: number): number {
+  const c = THREE.MathUtils.clamp((x - g.x0) / g.cell, 0, g.width - 1.001);
+  const r = THREE.MathUtils.clamp((z - g.z0) / g.cell, 0, g.height - 1.001);
+  const c0 = Math.floor(c);
+  const r0 = Math.floor(r);
+  const fc = c - c0;
+  const fr = r - r0;
+  const a = h[r0 * g.width + c0];
+  const b = h[r0 * g.width + c0 + 1];
+  const d = h[(r0 + 1) * g.width + c0];
+  const e = h[(r0 + 1) * g.width + c0 + 1];
+  // buildGeometry 의 삼각형 분할 (a,d,b), (b,d,e) 과 동일
+  if (fc + fr < 1) return a + (b - a) * fc + (d - a) * fr;
+  return e + (d - e) * (1 - fc) + (b - e) * (1 - fr);
+}
+
 /** bilinear height lookup in local metres */
 export function heightAt(h: Float32Array, g: Grid, x: number, z: number): number {
   const c = THREE.MathUtils.clamp((x - g.x0) / g.cell, 0, g.width - 1.001);

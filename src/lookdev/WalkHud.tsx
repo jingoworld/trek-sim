@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { TIME_SCALES, useLookDev } from "./store";
+import { AUTO_UNLOCK_LEVEL, canUseAuto, TIME_SCALES, useLookDev } from "./store";
 import type { RouteData } from "./terrainData";
 import { formatClock } from "./walk";
 
@@ -37,14 +37,21 @@ export default function WalkHud({ route }: { route: RouteData }) {
   const total = route.profile[route.profile.length - 1][0];
   const pct = Math.min(100, (s.hud.d / total) * 100);
   const next = route.checkpoints.find((c) => c.d > s.hud.d + 1);
+  const autoOk = canUseAuto(s.level);
+  const lost = s.hud.manual && s.hud.offRoute > 40;
 
   return (
     <div className="walkhud">
       <div className="row">
-        <button className="play" onClick={() => s.setPlaying(!s.playing)} aria-label={s.playing ? "일시정지" : "재생"}>
-          {s.playing ? "❚❚" : "▶"}
+        <button
+          className={s.playing ? "on" : ""}
+          disabled={!autoOk}
+          onClick={() => s.setPlaying(!s.playing)}
+          title={autoOk ? "자동 걷기 (Space)" : `레벨 ${AUTO_UNLOCK_LEVEL}부터 사용 가능`}
+        >
+          {autoOk ? (s.playing ? "자동 ❚❚" : "자동 ▶") : `자동 🔒 Lv.${AUTO_UNLOCK_LEVEL}`}
         </button>
-        <div className="speeds" role="group" aria-label="배속">
+        <div className="speeds" role="group" aria-label="게임 속도">
           {TIME_SCALES.map((t) => (
             <button key={t} className={s.timeScale === t ? "on" : ""} onClick={() => s.setTimeScale(t)}>
               {t}×
@@ -52,22 +59,23 @@ export default function WalkHud({ route }: { route: RouteData }) {
           ))}
         </div>
         <button onClick={s.restart}>처음부터</button>
-        {s.hud.manual && <button className="accent" onClick={s.resume}>코스로 복귀</button>}
+        {lost && <button className="accent" onClick={s.resume}>코스로 복귀</button>}
+        <dl className="wstats">
+          <div><dt>보행 시간</dt><dd>{formatClock(s.hud.trekSeconds)}</dd></div>
+          <div><dt>거리</dt><dd>{(s.hud.d / 1000).toFixed(1)}/{route.stats.km.toFixed(1)}km</dd></div>
+          <div><dt>고도</dt><dd>{Math.round(s.hud.y).toLocaleString()}m</dd></div>
+          <div className={lost ? "warn" : ""}>
+            <dt>{lost ? "코스 이탈" : "다음"}</dt>
+            <dd>{lost ? `${Math.round(s.hud.offRoute)}m` : next ? SHORT[next.name] : "도착"}</dd>
+          </div>
+        </dl>
       </div>
-      <dl className="wstats">
-        <div><dt>보행 시간</dt><dd>{formatClock(s.hud.trekSeconds)}</dd></div>
-        <div><dt>거리</dt><dd>{(s.hud.d / 1000).toFixed(1)} / {route.stats.km.toFixed(1)} km</dd></div>
-        <div><dt>고도</dt><dd>{Math.round(s.hud.y).toLocaleString()} m</dd></div>
-        <div><dt>속도</dt><dd>{s.hud.speedKmh.toFixed(1)} km/h</dd></div>
-        <div><dt>다음</dt><dd>{s.hud.manual ? `코스에서 ${Math.round(s.hud.offRoute)} m` : next ? SHORT[next.name] : "도착"}</dd></div>
-      </dl>
       <div className="progress" aria-hidden>
         <div className="fill" style={{ width: `${pct}%` }} />
         {route.checkpoints.map((c) => (
           <span key={c.name} className="tick" style={{ left: `${(c.d / total) * 100}%` }} title={SHORT[c.name]} />
         ))}
       </div>
-      <p className="hint">WASD·방향키 자유 보행 · Space 일시정지 · 드래그로 시점 회전 · 시간은 실제 보행 시간 환산(휴식 제외)</p>
     </div>
   );
 }

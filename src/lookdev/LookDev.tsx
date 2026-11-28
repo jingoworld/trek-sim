@@ -55,7 +55,7 @@ export default function LookDev() {
             ))}
             <span className="sep" />
             <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
-            <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>코스</button>
+            <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
           </div>
         </nav>
       ) : (
@@ -83,7 +83,7 @@ export default function LookDev() {
           <div className="row">
             <span className="cap">표시</span>
             <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
-            <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>코스</button>
+            <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
             <button className={s.outlines ? "on" : ""} onClick={s.toggleOutlines}>외곽선</button>
           </div>
         </nav>
