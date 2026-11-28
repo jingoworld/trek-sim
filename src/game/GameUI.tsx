@@ -25,6 +25,7 @@ function effectText(g: Gear) {
   if (e.slopeLimit) out.push(`최대 경사 ${Math.round((Math.atan(e.slopeLimit) * 180) / Math.PI)}°`);
   if (e.staminaMax) out.push(`체력 +${e.staminaMax}`);
   if (e.regen) out.push(`회복 ${pct(e.regen)}`);
+  if (e.light) out.push(e.light > 1 ? "밤·터널에서 속도 그대로, 멀리 비춤" : "밤·터널에서 속도 유지");
   g.tags?.forEach((t) => out.push(TAG_LABEL[t]));
   return out.join(" · ");
 }
@@ -105,7 +106,7 @@ export function LevelUpBanner() {
 }
 
 // ---------- 장비 ----------
-const SLOTS: Slot[] = ["shoes", "poles", "pack", "jacket", "safety"];
+const SLOTS: Slot[] = ["shoes", "poles", "pack", "jacket", "safety", "lamp"];
 
 export function GearPanel({ onClose }: { onClose: () => void }) {
   const p = useProfile();
@@ -140,7 +141,7 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
               <li key={s}>
                 <button className={slot === s ? "on" : ""} onClick={() => setSlot(s)}>
                   <small>{SLOT_LABEL[s]}</small>
-                  <span>{GEAR_BY_ID[p.equipped[s]]?.name}</span>
+                  <span>{GEAR_BY_ID[p.equipped[s]]?.name ?? "없음"}</span>
                 </button>
               </li>
             ))}
@@ -199,7 +200,18 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
 }
 
 // ---------- 코스 선택 ----------
-export function CoursePicker({ onClose, onStart }: { onClose: () => void; onStart: (id: string) => void }) {
+export function CoursePicker({
+  onClose,
+  onStart,
+  nearby = [],
+  onContinue,
+}: {
+  onClose: () => void;
+  onStart: (id: string, reverse: boolean) => void;
+  /** 지금 서 있는 곳에서 바로 이어 걸을 수 있는 코스·방향 */
+  nearby?: { id: string; reverse: boolean }[];
+  onContinue?: (id: string, reverse: boolean) => void;
+}) {
   const p = useProfile();
   const level = levelFromXp(p.xp);
   const stats = computeStats(level, p.equipped, p.mastery);
@@ -239,7 +251,19 @@ export function CoursePicker({ onClose, onStart }: { onClose: () => void; onStar
                   {!c.playable ? (
                     <span className="tag">준비 중</span>
                   ) : lock.ok ? (
-                    <button className="go" onClick={() => onStart(c.id)}>출발</button>
+                    <div className="dirs">
+                      {nearby.filter((n) => n.id === c.id).map((n) => (
+                        <button key={String(n.reverse)} className="go cont" onClick={() => onContinue?.(c.id, n.reverse)}>
+                          여기서 이어 걷기{n.reverse ? " (역방향)" : ""}
+                        </button>
+                      ))}
+                      <button className="go" onClick={() => onStart(c.id, false)}>출발</button>
+                      {c.id !== "cadini" && (
+                        <button className="go rev" onClick={() => onStart(c.id, true)} title="반대 방향으로 걷기">
+                          역방향
+                        </button>
+                      )}
+                    </div>
                   ) : (
                     <span className="tag lock">조건 부족</span>
                   )}

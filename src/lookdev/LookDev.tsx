@@ -7,8 +7,10 @@ import { VIEW_LABELS, type ViewId } from "./presets";
 import { formatHour, sunAt, TIME_JUMPS, worldHour } from "./worldClock";
 import { CoursePicker, GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
 import CoursePanel from "./CoursePanel";
+import { connectable, courseTitle, reverseCourse } from "./courseDir";
+import { walkState } from "./walk";
+import ContinuePanel from "./ContinuePanel";
 import { InteractPanel, InteractPrompt } from "./Interact";
-import { COURSES } from "../game/catalog";
 import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
@@ -40,9 +42,10 @@ export default function LookDev() {
   // 지금 걷는 코스를 route 로 고른 데이터 (코스를 바꾸면 화살표·안내판·체크포인트가 그 코스로)
   const data = useMemo<TerrainData | null>(() => {
     if (!raw) return null;
-    const c = raw.features.courses[s.course] ?? raw.features.courses.trecime;
+    const c0 = raw.features.courses[s.course] ?? raw.features.courses.trecime;
+    const c = s.reverse ? reverseCourse(c0) : c0;
     return { ...raw, features: { ...raw.features, route: c, junctions: c.junctions } };
-  }, [raw, s.course]);
+  }, [raw, s.course, s.reverse]);
   const [quality, setQuality] = useState<Quality>(initialQuality);
   const q = QUALITY[quality];
   const [dpr, setDpr] = useState(() => Math.min(q.dprMax, typeof window !== "undefined" ? window.devicePixelRatio : 1));
@@ -94,7 +97,7 @@ export default function LookDev() {
 
       <header className="hud-title">
         <button className="back" onClick={() => s.setScreen("globe")}>← 지구본</button>
-        <h1>{s.mode === "walk" ? (COURSES.find((c) => c.id === s.course)?.name ?? "돌로미티") : "돌로미티"}</h1>
+        <h1>{s.mode === "walk" ? courseTitle(s.course, s.reverse) : "돌로미티"}</h1>
         <p>트레치메 · 카디니 · 미수리나 · 아우론초 · 란드로 · 파테르노</p>
       </header>
 
@@ -103,6 +106,7 @@ export default function LookDev() {
       {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
       {data && s.mode === "walk" && <InteractPrompt />}
       {data && s.openInteract && <InteractPanel data={data} />}
+      {raw && s.mode === "walk" && s.finished && <ContinuePanel data={raw} />}
       <WorldClockChip offset={s.timeOffset} />
       <GuideToast />
       <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} />
@@ -112,8 +116,13 @@ export default function LookDev() {
       {s.panel === "courses" && (
         <CoursePicker
           onClose={() => s.setPanel(null)}
-          onStart={(id) => {
-            s.setCourse(id);
+          nearby={raw && s.mode === "walk" ? connectable(raw, walkState.pos, 80) : []}
+          onContinue={(id, rev) => {
+            s.setPanel(null);
+            s.continueCourse(id, rev);
+          }}
+          onStart={(id, rev) => {
+            s.setCourse(id, rev);
             s.setPanel(null);
             if (s.mode === "walk") s.restart();
             else s.setMode("walk");

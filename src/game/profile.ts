@@ -35,6 +35,7 @@ export interface Stats {
   slopeLimit: number;
   staminaMax: number;
   regen: number;
+  light: number; // 0 없음, 1 헤드랜턴, 2 강력
   tags: Set<Tag>;
 }
 
@@ -47,6 +48,7 @@ export function computeStats(level: number, equipped: Record<Slot, string>, mast
     slopeLimit: 1,
     staminaMax: 100 + 2 * (level - 1),
     regen: 1,
+    light: 0,
     tags: new Set(),
   };
   for (const id of Object.values(equipped)) {
@@ -60,6 +62,7 @@ export function computeStats(level: number, equipped: Record<Slot, string>, mast
     if (e.slopeLimit) s.slopeLimit = e.slopeLimit;
     if (e.staminaMax) s.staminaMax += e.staminaMax * m;
     if (e.regen) s.regen *= 1 + (e.regen - 1) * m;
+    if (e.light) s.light = Math.max(s.light, e.light);
     g.tags?.forEach((t) => s.tags.add(t));
   }
   return s;
@@ -202,6 +205,16 @@ export const useProfile = create<ProfileState>()(
     },
     {
       name: "trek-sim-profile-v1",
+      // 예전 저장본에 새 장비 칸(조명)이 없으면 기본 장비로 채움
+      merge: (persisted, current) => {
+        const p = (persisted ?? {}) as Partial<ProfileState>;
+        return {
+          ...current,
+          ...p,
+          equipped: { ...STARTER, ...(p.equipped ?? {}) },
+          owned: [...new Set([...(p.owned ?? []), ...Object.values(STARTER)])],
+        };
+      },
       storage: createJSONStorage(() => safeStorage),
       partialize: (s) => ({
         xp: s.xp,

@@ -441,3 +441,25 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .region-card p { font-size: 13px; }
   .region-card .go { margin-top: 10px; }
 }
+
+/* ---------- 코스 방향·이어 걷기 ---------- */
+.courses .dirs { display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.act button.go.rev { background: #fff; color: #2b2f38; border: 1px solid rgba(0,0,0,.2); padding: 6px 12px; min-height: 32px; font-size: 13px; }
+.act button.go.cont { background: #ff7a35; }
+.continue {
+  position: absolute; z-index: 30; right: 18px; top: 50%; transform: translateY(-50%); width: min(380px, 92vw);
+  background: #faf6ec; color: #2b2f38; border-radius: 16px; padding: 16px; box-shadow: 0 16px 50px rgba(0,0,0,.35);
+  animation: toastIn .3s ease-out;
+}
+.continue h3 { font-size: 18px; }
+.continue .sub { font-size: 12px; opacity: .65; margin: 2px 0 10px; }
+.continue .none { font-size: 13px; opacity: .7; padding: 8px 0; }
+.continue ul { list-style: none; display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow: auto; }
+.continue li { display: flex; align-items: center; gap: 10px; background: #fff; border-radius: 10px; padding: 8px 10px; }
+.continue li div { flex: 1; min-width: 0; }
+.continue li strong { display: block; font-size: 14px; }
+.continue li small { font-size: 12px; opacity: .65; }
+.continue li button { font: inherit; font-weight: 800; font-size: 13px; border: 0; border-radius: 9px; padding: 8px 12px; background: #4f9d57; color: #fff; cursor: pointer; min-height: 36px; white-space: nowrap; }
+.continue .foot { display: flex; gap: 6px; margin-top: 10px; }
+.continue .foot button { flex: 1; font: inherit; font-size: 13px; font-weight: 700; border: 1px solid rgba(0,0,0,.15); background: #fff; border-radius: 9px; padding: 8px; cursor: pointer; min-height: 40px; }
+@media (pointer: coarse) { .continue { top: auto; bottom: calc(80px + env(safe-area-inset-bottom)); transform: none; right: 10px; } }

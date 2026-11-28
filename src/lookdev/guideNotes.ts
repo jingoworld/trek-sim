@@ -26,7 +26,7 @@ export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
   },
   "Lago di Misurina": {
     title: "미수리나 호수 · 1,754m",
-    note: "출발점. 소라피스와 크리스탈로가 비치는 호숫가 마을입니다. 호숫가 산책로를 따라 북쪽으로 출발합니다.",
+    note: "소라피스와 크리스탈로가 비치는 호숫가 마을입니다.",
   },
   "Lago d'Antorno": {
     title: "안토르노 호수 · 1,866m",
@@ -34,7 +34,7 @@ export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
   },
   "Auronzo di Cadore": {
     title: "아우론초 디 카도레 · 약 870m",
-    note: "출발점. 산타 카테리나 호숫가 마을입니다. 안시에이 계곡을 따라 서쪽으로 올라갑니다. 긴 코스이니 물과 행동식을 충분히 챙기세요.",
+    note: "산타 카테리나 호숫가 마을입니다.",
   },
   "Val Marzon": {
     title: "마르촌 계곡 입구",
@@ -50,7 +50,7 @@ export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
   },
   Landro: {
     title: "란드로 · 약 1,400m",
-    note: "도착! 란드로 호수(뒤렌 호수)와 드라이 친넨 호텔이 있는 SS51 도로입니다. 버스로 도비아코·코르티나 방향으로 이동할 수 있습니다.",
+    note: "란드로 호수(뒤렌 호수)와 드라이 친넨 호텔이 있는 SS51 도로입니다. 버스로 도비아코·코르티나 방향으로 이동할 수 있습니다.",
   },
   "Galleria del Paterno": {
     title: "파테르노 갤러리",
@@ -74,18 +74,29 @@ export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
   },
 };
 
-/** 코스별로 덧붙이는 안내 (같은 지점이라도 코스마다 다른 말) */
+/** 코스·방향별로 덧붙이는 안내 (키: "코스", "코스:rev" + ":지점") — 출발·도착 문구는 자동으로 붙음 */
 const COURSE_EXTRA: Record<string, string> = {
-  "trecime:Rifugio Auronzo": " 출발점입니다. 반시계 방향으로 동쪽 넓은 길을 따라 출발합니다.",
-  "cadini:Rifugio Auronzo": " 출발점입니다. 남쪽 117번 길(폰다 사비오 산장 방향)로 출발합니다.",
-  "misurina:Rifugio Auronzo": " 도착! 미수리나에서 이어진 길의 끝입니다. 여기서 트레치메 일주를 시작할 수 있습니다.",
-  "landro:Rifugio Locatelli": " 출발점입니다. 산장 서쪽 102번 길로 리엔츠 계곡을 따라 내려갑니다.",
-  "paterno:Rifugio Locatelli": " 출발점입니다. 헬멧·하네스를 착용하고 산장 뒤 파테르노 갤러리 입구로 향합니다.",
-  "paterno:Forcella Lavaredo": " 비아페라타가 끝났습니다. 넓은 길로 로카텔리 산장에 돌아갑니다.",
-  "auronzo:Rifugio Auronzo": " 도착! 마을에서 약 1,450 m를 올라왔습니다. 여기서 트레치메 일주를 시작할 수 있습니다.",
+  "trecime:Rifugio Auronzo": "반시계 방향으로 동쪽 넓은 길을 따라 출발합니다.",
+  "trecime:rev:Rifugio Auronzo": "시계 방향으로 서쪽 포르첼라 콜 디 메초 쪽으로 출발합니다.",
+  "cadini:Rifugio Auronzo": "남쪽 117번 길(폰다 사비오 산장 방향)로 출발합니다.",
+  "misurina:Lago di Misurina": "호숫가 산책로를 따라 북쪽으로 출발합니다.",
+  "misurina:rev:Lago di Misurina": "호숫가 마을에 도착했습니다. 버스로 코르티나·도비아코로 이동할 수 있습니다.",
+  "misurina:Rifugio Auronzo": "여기서 트레치메 일주를 이어 걸을 수 있습니다.",
+  "auronzo:Auronzo di Cadore": "안시에이 계곡을 따라 서쪽으로 올라갑니다. 긴 코스이니 물과 행동식을 충분히 챙기세요.",
+  "auronzo:Rifugio Auronzo": "마을에서 약 1,450 m를 올라왔습니다. 여기서 트레치메 일주를 이어 걸을 수 있습니다.",
+  "auronzo:rev:Rifugio Auronzo": "약 1,450 m를 내려가는 긴 하산입니다. 무릎을 위해 스틱을 쓰세요.",
+  "landro:Rifugio Locatelli": "산장 서쪽 102번 길로 리엔츠 계곡을 따라 내려갑니다.",
+  "landro:rev:Landro": "리엔츠 계곡을 따라 약 1,000 m를 오르는 긴 오르막입니다.",
+  "landro:rev:Rifugio Locatelli": "트레치메 북벽이 정면입니다. 여기서 트레치메 일주나 파테르노 비아페라타를 이어 걸을 수 있습니다.",
+  "paterno:Rifugio Locatelli": "헬멧·하네스·헤드랜턴을 착용하고 산장 뒤 파테르노 갤러리 입구로 향합니다.",
+  "paterno:rev:Rifugio Locatelli": "역방향: 포르첼라 라바레도로 가서 남쪽 길로 비아페라타에 오릅니다. 헬멧·하네스·헤드랜턴을 착용하세요.",
+  "paterno:Forcella Lavaredo": "비아페라타가 끝났습니다. 넓은 길로 로카텔리 산장에 돌아갑니다.",
 };
 
-export function guideNote(course: string, name: string) {
+/** role: start(출발) / end(도착) / mid */
+export function guideNote(course: string, name: string, role: "start" | "end" | "mid" = "mid", reverse = false) {
   const g = GUIDE_NOTES[name] ?? { title: name, note: "" };
-  return { title: g.title, note: g.note + (COURSE_EXTRA[`${course}:${name}`] ?? "") };
+  const extra = COURSE_EXTRA[`${course}${reverse ? ":rev" : ""}:${name}`] ?? "";
+  const lead = role === "start" ? "출발점입니다. " : role === "end" ? "도착! " : "";
+  return { title: g.title, note: lead + g.note + (extra ? " " + extra : "") };
 }

@@ -49,6 +49,9 @@ interface LookDevState {
   run: boolean; // 빨리 걷기 (토글)
   timeOffset: number; // 월드 시계를 옮긴 양 (시간)
   course: string; // 지금 걷는 코스 id
+  reverse: boolean; // 역방향으로 걷는가
+  continueToken: number; // 이어 걷기 (위치·시간·체력 유지)
+  finished: boolean; // 지금 코스를 완주함
   interact: Interactable[]; // 가까이 있는 상호작용 대상 (가까운 순)
   openInteract: Interactable | null; // 열려 있는 상호작용 창
   timeScale: number;
@@ -70,7 +73,9 @@ interface LookDevState {
   setRun: (v: boolean) => void;
   toggleRun: () => void;
   jumpTo: (hour: number) => void;
-  setCourse: (id: string) => void;
+  setCourse: (id: string, reverse?: boolean) => void;
+  continueCourse: (id: string, reverse: boolean) => void;
+  setFinished: (v: boolean) => void;
   setInteract: (i: Interactable[]) => void;
   setOpenInteract: (i: Interactable | null) => void;
   setTimeScale: (s: number) => void;
@@ -95,6 +100,9 @@ export const useLookDev = create<LookDevState>((set) => ({
   run: false,
   timeOffset: 0,
   course: "trecime",
+  reverse: false,
+  continueToken: 0,
+  finished: false,
   interact: [],
   openInteract: null,
   timeScale: 6,
@@ -115,7 +123,10 @@ export const useLookDev = create<LookDevState>((set) => ({
   setPlaying: (playing) => set({ playing }),
   setRun: (run) => set({ run }),
   toggleRun: () => set((s) => ({ run: !s.run })),
-  setCourse: (course) => set({ course }),
+  setCourse: (course, reverse = false) => set({ course, reverse, finished: false }),
+  continueCourse: (course, reverse) =>
+    set((s) => ({ course, reverse, finished: false, playing: false, continueToken: s.continueToken + 1 })),
+  setFinished: (finished) => set({ finished }),
   setInteract: (interact) =>
     set((s) => (s.interact.map((i) => i.key).join() === interact.map((i) => i.key).join() ? {} : { interact })),
   setOpenInteract: (openInteract) => set({ openInteract }),
@@ -128,6 +139,6 @@ export const useLookDev = create<LookDevState>((set) => ({
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   setScreen: (screen) => set({ screen, mode: "free", panel: null, playing: false }),
   setPanel: (panel) => set({ panel }),
-  restart: () => set((s) => ({ restartToken: s.restartToken + 1, playing: false })),
+  restart: () => set((s) => ({ restartToken: s.restartToken + 1, playing: false, finished: false })),
   resume: () => set((s) => ({ resumeToken: s.resumeToken + 1 })),
 }));

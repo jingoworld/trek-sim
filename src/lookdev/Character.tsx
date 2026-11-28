@@ -37,6 +37,7 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
       poles: equipped.poles !== "poles_none",
       helmet: !!safety?.tags?.includes("helmet"),
       harness: !!safety?.tags?.includes("harness"),
+      lamp: !!GEAR_BY_ID[equipped.lamp]?.tags?.includes("lamp"),
       packScale: equipped.pack === "pack30" ? 1.25 : equipped.pack === "pack25" ? 1.12 : 1,
       key: Object.values(equipped).join("|"),
     };
@@ -49,6 +50,7 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
       pack: makeFlatMaterial(look.pack.r, look.pack.g, look.pack.b, "pack-" + look.key, true),
       hat: makeFlatMaterial(0.93, 0.88, 0.74, "hat", true),
       helmet: makeFlatMaterial(0.95, 0.76, 0.19, "helmet", true),
+      lampBody: makeFlatMaterial(0.2, 0.2, 0.22, "lampbody", true),
       harness: makeFlatMaterial(0.2, 0.2, 0.22, "harness", true),
       boot: makeFlatMaterial(look.boot.r, look.boot.g, look.boot.b, "boot-" + look.key, true),
       pole: makeFlatMaterial(look.pole.r, look.pole.g, look.pole.b, "pole-" + look.key, true),
@@ -124,6 +126,18 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
         <mesh position-y={1.62} material={m.skin}>
           <sphereGeometry args={[0.13, 14, 10]} />
         </mesh>
+        {/* 헤드랜턴 (이마) */}
+        {look.lamp && (
+          <mesh position={[0, look.helmet ? 1.7 : 1.66, 0.13]} material={m.lampBody}>
+            <boxGeometry args={[0.09, 0.06, 0.05]} />
+          </mesh>
+        )}
+        {look.lamp && (
+          <mesh position={[0, look.helmet ? 1.7 : 1.66, 0.16]}>
+            <circleGeometry args={[0.025, 10]} />
+            <meshBasicMaterial color="#fff6c8" />
+          </mesh>
+        )}
         {look.helmet ? (
           <mesh position-y={1.66} material={m.helmet}>
             <sphereGeometry args={[0.155, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />

@@ -14,7 +14,7 @@ import { currentStats, DEV_MODE, REWARD, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
 import { getGround } from "./ground";
-import { seeThrough } from "./materials";
+import { atmo, seeThrough } from "./materials";
 import type { TerrainData } from "./terrainData";
 import { buildRouteModel, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
 
@@ -54,6 +54,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   const equipped = useProfile((s) => s.equipped);
   const restartToken = useLookDev((s) => s.restartToken);
   const resumeToken = useLookDev((s) => s.resumeToken);
+  const continueToken = useLookDev((s) => s.continueToken);
   const model = useMemo(() => buildRouteModel(data.features.route), [data]);
   const checkpoints = data.features.route.checkpoints;
   const cpPos = useMemo(
@@ -80,6 +81,9 @@ export default function Walker({ data }: { data: TerrainData }) {
   const restAmt = useRef(0);
   const climbAmt = useRef(0);
   const lastWarn = useRef(0);
+  const lastDarkWarn = useRef(-1e9);
+  const lamp = useRef<THREE.SpotLight>(null);
+  const lampTarget = useMemo(() => new THREE.Object3D(), []);
   const lastKind = useRef(0);
   const exhausted = useRef(false);
   const walkAcc = useRef({ m: 0, up: 0, t: 0, off: 0 });
@@ -168,11 +172,35 @@ export default function Walker({ data }: { data: TerrainData }) {
     return guideNote(useLookDev.getState().course, (back ? cps[0] : last).name).title.split(" · ")[0];
   };
 
+  /** 체크포인트 i 의 역할: 출발 / 도착(편도의 마지막) / 중간 */
+  const roleOf = (i: number): "start" | "end" | "mid" => {
+    if (i === 0) return "start";
+    const cps = data.features.route.checkpoints;
+    if (i === cps.length - 1 && cps[i].d > model.total - 50) return "end";
+    return "mid";
+  };
+
   const checkpointToast = (i: number, extra = "") => {
     const c = checkpoints[i];
-    const g = guideNote(useLookDev.getState().course, c.name);
-    useLookDev.getState().showToast({ title: g?.title ?? c.name, note: (g?.note ?? "") + extra });
+    const st = useLookDev.getState();
+    const g = guideNote(st.course, c.name, roleOf(i), st.reverse);
+    st.showToast({ title: g.title, note: g.note + extra });
   };
+
+  // 이어 걷기: 위치·보행 시간·체력은 그대로, 새 코스의 출발점부터
+  useEffect(() => {
+    if (mode !== "walk" || continueToken === 0) return;
+    const before = walkState.pos.clone();
+    const r = routeAt(0);
+    walkState.pos.copy(r.p);
+    walkState.d = 0;
+    walkState.lastCheckpoint = 0;
+    nextJunction.current = 0;
+    finished.current = false;
+    camera.position.add(r.p.clone().sub(before));
+    checkpointToast(0, " (이어 걷기)");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [continueToken]);
 
   // 걷기 모드 시작 / 처음부터
   useEffect(() => {
@@ -387,7 +415,19 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
     const stats = currentStats();
     const sprint = st.run && !exhausted.current ? SPRINT : 1;
-    const gearSpeed = stats.speed;
+    // 어둠: 터널 안이나 밤에 헤드랜턴이 없으면 발밑이 안 보여 느려짐
+    const kindNow = gnd.kindAt(ws.pos.x, ws.pos.z);
+    const night = atmo.uNight.value > 0.6;
+    const dark = kindNow === 2 || night;
+    const darkSlow = dark && stats.light === 0 ? (kindNow === 2 ? 0.4 : 0.6) : stats.light === 1 && night ? 0.9 : 1;
+    if (dark && stats.light === 0 && performance.now() - lastDarkWarn.current > 20000) {
+      lastDarkWarn.current = performance.now();
+      st.showToast({
+        title: kindNow === 2 ? "터널 안이 캄캄합니다" : "해가 졌습니다",
+        note: "헤드랜턴이 없어 더듬으며 천천히 걷습니다. 장비 창의 '조명' 칸에서 헤드랜턴을 구입하세요.",
+      });
+    }
+    const gearSpeed = stats.speed * darkSlow;
     // 탈진: 주저앉아 쉬는 동안(체력 70% 회복까지)은 움직일 수 없음
     const resting = exhausted.current;
     const auto = st.playing && canUseAuto(stats.level) && touchMag === 0 && !resting;
@@ -405,7 +445,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       const { i } = locate(model, ws.d);
       const j = Math.min(i + 1, model.pts.length - 1);
       const segT = model.time[j] - model.time[i];
-      speed = (segT > 0 ? (model.cum[j] - model.cum[i]) / segT : 1.2) * stats.speed;
+      speed = (segT > 0 ? (model.cum[j] - model.cum[i]) / segT : 1.2) * gearSpeed;
       ws.d = Math.min(model.total, ws.d + speed * st.timeScale * dt);
       const r = routeAt(ws.d);
       ws.pos.copy(r.p);
@@ -517,13 +557,14 @@ export default function Walker({ data }: { data: TerrainData }) {
     } else if (!finished.current && ws.d > model.total - 40) {
       finished.current = true;
       st.setPlaying(false);
+      st.setFinished(true);
       const pr = useProfile.getState();
       pr.award(REWARD.finish.xp, REWARD.finish.pt, "완주");
       pr.completeCourse(st.course, ws.trekSeconds);
       const r = data.features.route.stats;
       st.showToast({
         title: `완주! ${finishName()} 도착`,
-        note: `${r.km.toFixed(1)} km · 누적 상승 ${r.ascent} m · 보행 시간 ${formatClock(ws.trekSeconds)} (실제 시간 환산, 휴식 제외). 수고하셨습니다!`,
+        note: `${r.km.toFixed(1)} km · 누적 상승 ${r.ascent} m · 오늘 누적 보행 시간 ${formatClock(ws.trekSeconds)} (실제 시간 환산, 휴식 제외). 수고하셨습니다!`,
       });
     }
 
@@ -548,6 +589,19 @@ export default function Walker({ data }: { data: TerrainData }) {
       if (kindHere === 2)
         st.showToast({ title: "터널(갤러리)", note: "1차 세계대전 때 산 속에 판 통로입니다. 안은 어둡고 미끄러우니 헤드랜턴을 켜세요." });
       lastKind.current = kindHere;
+    }
+
+    // 헤드랜턴: 이마에서 진행 방향 앞쪽 바닥을 비춤 (밤·터널에서만 켜짐)
+    if (lamp.current) {
+      const on = stats.light > 0 && (kindNow === 2 || atmo.uNight.value > 0.3);
+      const want = on ? (stats.light > 1 ? 160 : 70) * (kindNow === 2 ? 0.6 : 1) : 0;
+      lamp.current.intensity += (want - lamp.current.intensity) * Math.min(1, dt * 6);
+      lamp.current.distance = stats.light > 1 ? 45 : 25;
+      const hx = Math.sin(ws.heading);
+      const hz = Math.cos(ws.heading);
+      lamp.current.position.set(ws.pos.x + hx * 0.2, ws.pos.y + 1.65, ws.pos.z + hz * 0.2);
+      lampTarget.position.set(ws.pos.x + hx * 8, ws.pos.y - 0.5, ws.pos.z + hz * 8);
+      lampTarget.updateMatrixWorld();
     }
 
     // 카메라 (followCamera.ts: 원신식 마우스 시점 + 완만한 자동 좌우 추적)
@@ -597,5 +651,12 @@ export default function Walker({ data }: { data: TerrainData }) {
   });
 
   if (mode !== "walk") return null;
-  return <Character ref={char} equipped={equipped} />;
+  return (
+    <>
+      <Character ref={char} equipped={equipped} />
+      {/* 헤드랜턴 빛: 켜고 끌 때 셰이더가 다시 컴파일되지 않도록 늘 두고 세기만 바꿈 */}
+      <primitive object={lampTarget} />
+      <spotLight ref={lamp} target={lampTarget} intensity={0} angle={0.55} penumbra={0.5} decay={1.2} distance={25} color="#fff1d6" />
+    </>
+  );
 }

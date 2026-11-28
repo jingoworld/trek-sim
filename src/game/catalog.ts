@@ -1,7 +1,7 @@
 // 장비·코스 카탈로그. 기획 조정은 이 파일의 숫자만 바꾸면 된다.
 
-export type Slot = "shoes" | "poles" | "pack" | "jacket" | "safety";
-export type Tag = "boots" | "approach" | "helmet" | "harness" | "vf_set";
+export type Slot = "shoes" | "poles" | "pack" | "jacket" | "safety" | "lamp";
+export type Tag = "boots" | "approach" | "helmet" | "harness" | "vf_set" | "lamp";
 
 export const SLOT_LABEL: Record<Slot, string> = {
   shoes: "신발",
@@ -9,6 +9,7 @@ export const SLOT_LABEL: Record<Slot, string> = {
   pack: "배낭",
   jacket: "재킷",
   safety: "안전장비",
+  lamp: "조명",
 };
 
 /** 장비 효과. 곱셈 값은 1 = 변화 없음 */
@@ -19,6 +20,7 @@ export interface GearEffect {
   slopeLimit?: number; // 오를 수 있는 최대 경사 (1.0 = 45°)
   staminaMax?: number; // 최대 체력 + 값
   regen?: number; // 체력 회복 배율
+  light?: number; // 조명 세기 (1 기본, 2 강력)
 }
 
 export interface Gear {
@@ -61,6 +63,12 @@ export const GEAR: Gear[] = [
     effect: { regen: 1.1, speed: 1.02 }, color: "#2f7fb3" },
   { id: "goretex", slot: "jacket", name: "고어텍스 재킷", desc: "고산 날씨 변화에 대비하는 방수·투습 재킷.", level: 11, cost: 700,
     effect: { regen: 1.15, staminaMax: 10 }, color: "#e0a526" },
+  // 조명: 밤과 터널에서 앞을 비춤 (없으면 어둠 속에서 느려짐)
+  { id: "lamp_none", slot: "lamp", name: "없음", desc: "", level: 1, cost: 0, effect: {} },
+  { id: "headlamp", slot: "lamp", name: "헤드랜턴 200 lm", desc: "기본 헤드랜턴. 터널(갤러리)과 해 진 뒤 하산에 필수.", level: 2, cost: 80,
+    effect: { light: 1 }, tags: ["lamp"], color: "#f2c230" },
+  { id: "headlamp_pro", slot: "lamp", name: "헤드랜턴 450 lm", desc: "밝고 멀리 비추는 충전식 헤드랜턴. 밤에도 거의 낮처럼 걷는다.", level: 10, cost: 300,
+    effect: { light: 2 }, tags: ["lamp"], color: "#e86a2a" },
   // 안전장비
   { id: "safety_none", slot: "safety", name: "없음", desc: "", level: 1, cost: 0, effect: {} },
   { id: "helmet", slot: "safety", name: "헬멧", desc: "낙석 구간 필수. EEA 코스 조건.", level: 12, cost: 300,
@@ -76,6 +84,7 @@ export const STARTER: Record<Slot, string> = {
   pack: "pack15",
   jacket: "windbreaker",
   safety: "safety_none",
+  lamp: "lamp_none",
 };
 
 // ---------- 코스 ----------
@@ -133,4 +142,5 @@ export const TAG_LABEL: Record<Tag, string> = {
   helmet: "헬멧",
   harness: "하네스",
   vf_set: "비아페라타 세트",
+  lamp: "헤드랜턴",
 };
