@@ -9,7 +9,7 @@ import { makeFlatMaterial, makeTerrainMaterial, makeTrailMaterial } from "./mate
 import { useLookDev } from "./store";
 import { bedWeight, getGround, STEP, type Ground } from "./ground";
 import type { TerrainData } from "./terrainData";
-import { locate, walkState, type RouteModel } from "./walk";
+import { buildRouteModel, locate, walkState, type RouteModel } from "./walk";
 
 /** 코스 위 거리 d 의 위치·진행 방향 */
 function sampleRoute(m: RouteModel, d: number) {
@@ -28,17 +28,24 @@ function sampleRoute(m: RouteModel, d: number) {
 
 // ---------- 코스: 정밀 지면(±8 m) + 평평한 흙길 노면 ----------
 // 정밀 지면 단면 (m). ±6.5 m 밖은 원래 지형과 같고, 거친 지형은 ±6.5 m 안을 그리지 않는다
-const CORR = [-8, -6.5, -5, -4, -3.2, -2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4, 3.2, 4, 5, 6.5, 8];
+// 바깥 6.5~11 m 는 원래 지형과 같은 높이 — 굽은 길 안쪽·래스터 경계에서도 거친 지형의 빈 구멍을 넉넉히 덮음
+const CORR = [-11, -9, -6.5, -5, -4, -3.2, -2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4, 3.2, 4, 5, 6.5, 9, 11];
 // 흙길: 노면(±1.6 m) + 가장자리 풀이 침범하는 구간(±2.4 m). 정밀 지면 단면과 같은 위치라 정확히 겹침
 const RIB = [-2.4, -1.6, 0, 1.6, 2.4];
 const RIB_ACROSS = [0, 0.6, 1, 0.6, 0];
 
 function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 0) {
+  const parts = ground.sections.map((s) => stripSection(ground, s.start, s.end, cols, color, lift));
+  const g = mergeGeometries(parts);
+  return g;
+}
+
+function stripSection(ground: Ground, start: number, end: number, cols: number[], color: number[] | undefined, lift: number) {
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
   const nc = cols.length;
-  for (let i = 0; i < ground.n; i++) {
+  for (let i = start; i < end; i++) {
     const nx = -ground.tz[i];
     const nz = ground.tx[i];
     cols.forEach((o, c) => {
@@ -47,11 +54,11 @@ function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 
       const t = ground.terrain(x, z);
       const w = bedWeight(o);
       pos.push(x, t + (ground.bed[i] - t) * w + lift, z);
-      if (color) col.push(color[c], (i * STEP) / 100, 0);
+      if (color) col.push(color[c], ((i - start) * STEP) / 100, 0);
     });
-    if (i > 0) {
-      const b0 = (i - 1) * nc;
-      const b1 = i * nc;
+    if (i > start) {
+      const b0 = (i - 1 - start) * nc;
+      const b1 = (i - start) * nc;
       for (let c = 0; c < nc - 1; c++) idx.push(b0 + c, b1 + c, b0 + c + 1, b0 + c + 1, b1 + c, b1 + c + 1);
     }
   }
@@ -306,12 +313,13 @@ function JunctionSigns({ data, ground }: { data: TerrainData; ground: Ground }) 
 
 export default function RouteMarkers({ data }: { data: TerrainData }) {
   const ground = useMemo(() => getGround(data), [data]);
+  const model = useMemo(() => buildRouteModel(data.features.route), [data]);
   return (
     <>
       <TrailBed data={data} ground={ground} />
-      <Signposts data={data} model={ground.model} ground={ground} />
+      <Signposts data={data} model={model} ground={ground} />
       <JunctionSigns data={data} ground={ground} />
-      <GuideArrows model={ground.model} ground={ground} />
+      <GuideArrows model={model} ground={ground} />
     </>
   );
 }

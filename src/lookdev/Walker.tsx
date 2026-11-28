@@ -7,8 +7,10 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import Character, { type CharacterHandle } from "./Character";
 import { FollowCamera } from "./followCamera";
-import { GUIDE_NOTES } from "./guideNotes";
-import { currentStats, REWARD, useProfile } from "../game/profile";
+import { guideNote } from "./guideNotes";
+import { HUT_KO, isHut } from "./Interact";
+import type { Interactable } from "./store";
+import { currentStats, DEV_MODE, REWARD, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
 import { getGround } from "./ground";
@@ -85,6 +87,44 @@ export default function Walker({ data }: { data: TerrainData }) {
   const junctions = data.features.junctions;
   const nextJunction = useRef(0);
 
+  // 상호작용 대상: 체크포인트·갈림길 이정표, 산장 (위치는 RouteMarkers 의 배치와 같음)
+  const interactables = useMemo(() => {
+    const out: { it: Interactable; x: number; z: number; r: number }[] = [];
+    const route = data.features.route;
+    const m = buildRouteModel(route);
+    route.checkpoints.forEach((c, i) => {
+      const a = locate(m, c.d);
+      const f = locate(m, c.d + 8);
+      const k = locate(m, c.d - 8);
+      const p = m.pts[a.i];
+      const pf = m.pts[Math.min(f.i + 1, m.pts.length - 1)];
+      const pk = m.pts[k.i];
+      const dx = pf.x - pk.x;
+      const dz = pf.z - pk.z;
+      const l = Math.hypot(dx, dz) || 1;
+      out.push({
+        it: { key: `cp${i}`, kind: "sign", label: guideNote(useLookDev.getState().course, c.name).title, checkpoint: i },
+        x: p.x + (-dz / l) * 3.2,
+        z: p.z + (dx / l) * 3.2,
+        r: 10,
+      });
+    });
+    data.features.junctions.forEach((j, i) =>
+      out.push({
+        it: { key: `j${i}`, kind: "sign", label: "갈림길", junction: i },
+        x: j.x - j.route[1] * 2.8,
+        z: j.z + j.route[0] * 2.8,
+        r: 10,
+      })
+    );
+    for (const b of data.features.buildings) {
+      if (!isHut(b.name, b.kind)) continue;
+      const label = HUT_KO[b.name!] ?? b.name!;
+      out.push({ it: { key: `h${b.name}`, kind: "hut", label, name: b.name! }, x: b.x, z: b.z, r: Math.max(b.length, b.width) / 2 + 8 });
+    }
+    return out;
+  }, [data]);
+
   const buildings = data.features.buildings;
   /** 점이 건물 상자(+여유 pad) 안인가 */
   const insideBuilding = (p: THREE.Vector3, pad: number, checkHeight: boolean) => {
@@ -119,7 +159,7 @@ export default function Walker({ data }: { data: TerrainData }) {
 
   const checkpointToast = (i: number, extra = "") => {
     const c = checkpoints[i];
-    const g = GUIDE_NOTES[c.name];
+    const g = guideNote(useLookDev.getState().course, c.name);
     useLookDev.getState().showToast({ title: g?.title ?? c.name, note: (g?.note ?? "") + extra });
   };
 
@@ -147,12 +187,24 @@ export default function Walker({ data }: { data: TerrainData }) {
       if (acc.m > 0) useProfile.getState().addWalk(acc.m, acc.up, acc.off / acc.m);
       walkAcc.current = { m: 0, up: 0, t: 0, off: 0 };
       seeThrough.uSeeOn.value = 0;
+      useLookDev.getState().setInteract([]);
+      useLookDev.getState().setOpenInteract(null);
       camera.fov = 45;
       camera.near = 2;
       camera.updateProjectionMatrix();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode, restartToken]);
+
+  // 개발용(?dev): 코스 위 거리로 순간 이동 — __walkTo(d)
+  useEffect(() => {
+    if (!DEV_MODE || mode !== "walk") return;
+    (globalThis as Record<string, unknown>).__walkTo = (d: number) => {
+      walkState.d = d;
+      useLookDev.getState().resume();
+    };
+    (globalThis as Record<string, unknown>).__junctions = data.features.junctions;
+  }, [mode, data]);
 
   // 코스로 복귀
   useEffect(() => {
@@ -174,6 +226,20 @@ export default function Walker({ data }: { data: TerrainData }) {
         e.preventDefault();
         const s = useLookDev.getState();
         if (canUseAuto(currentStats().level)) s.setPlaying(!s.playing);
+        return;
+      }
+      // 상호작용 (원신 F): 가까운 이정표·산장
+      if (e.code === "KeyF" || e.code === "KeyE") {
+        const s = useLookDev.getState();
+        if (s.openInteract) s.setOpenInteract(null);
+        else if (s.interact.length) {
+          if (document.pointerLockElement) document.exitPointerLock();
+          s.setOpenInteract(s.interact[0]);
+        }
+        return;
+      }
+      if (e.code === "Escape" && useLookDev.getState().openInteract) {
+        useLookDev.getState().setOpenInteract(null);
         return;
       }
       if (e.code === "KeyC") {
@@ -406,7 +472,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       const cpNext = checkpoints[Math.min(ws.lastCheckpoint + 1, checkpoints.length - 1)];
       st.showToast({
         title: "갈림길",
-        note: `코스는 빨강·흰색 안내판과 초록 화살표 방향입니다 (다음: ${GUIDE_NOTES[cpNext.name]?.title ?? cpNext.name}).`,
+        note: `코스는 빨강·흰색 안내판과 초록 화살표 방향입니다 (다음: ${guideNote(st.course, cpNext.name).title}).`,
       });
     }
 
@@ -433,7 +499,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       st.setPlaying(false);
       const pr = useProfile.getState();
       pr.award(REWARD.finish.xp, REWARD.finish.pt, "완주");
-      pr.completeCourse("trecime", ws.trekSeconds);
+      pr.completeCourse(st.course, ws.trekSeconds);
       const r = data.features.route.stats;
       st.showToast({
         title: "완주! 아우론초 산장 도착",
@@ -470,6 +536,18 @@ export default function Walker({ data }: { data: TerrainData }) {
     hudTimer.current += dtRaw;
     if (hudTimer.current > 0.2) {
       hudTimer.current = 0;
+      // 가까운 상호작용 대상 (이정표 1 + 산장 1, 가까운 순)
+      const near = interactables
+        .map((o) => ({ o, dd: Math.hypot(o.x - ws.pos.x, o.z - ws.pos.z) }))
+        .filter(({ o, dd }) => dd < o.r)
+        .sort((a, b) => a.dd - b.dd);
+      const pick: Interactable[] = [];
+      for (const kind of ["sign", "hut"] as const) {
+        const f = near.find(({ o }) => o.it.kind === kind);
+        if (f) pick.push(f.o.it);
+      }
+      pick.sort((a, b) => near.findIndex(({ o }) => o.it === a) - near.findIndex(({ o }) => o.it === b));
+      st.setInteract(pick);
       st.setHud({
         d: ws.d,
         y: ws.pos.y,

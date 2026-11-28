@@ -22,6 +22,16 @@ export interface WalkHud {
   onTrail: boolean;
 }
 
+/** 상호작용 대상: 이정표(체크포인트·갈림길) 또는 산장 */
+export interface Interactable {
+  key: string;
+  kind: "sign" | "hut";
+  label: string; // 버튼에 보일 이름
+  name?: string; // 산장 이름
+  junction?: number; // 갈림길 인덱스
+  checkpoint?: number; // 체크포인트 인덱스
+}
+
 export interface Toast {
   id: number;
   title: string;
@@ -38,6 +48,9 @@ interface LookDevState {
   playing: boolean; // 자동 걷기 켜짐
   run: boolean; // 빨리 걷기 (토글)
   timeOffset: number; // 월드 시계를 옮긴 양 (시간)
+  course: string; // 지금 걷는 코스 id
+  interact: Interactable[]; // 가까이 있는 상호작용 대상 (가까운 순)
+  openInteract: Interactable | null; // 열려 있는 상호작용 창
   timeScale: number;
   hud: WalkHud;
   toast: Toast | null;
@@ -57,6 +70,9 @@ interface LookDevState {
   setRun: (v: boolean) => void;
   toggleRun: () => void;
   jumpTo: (hour: number) => void;
+  setCourse: (id: string) => void;
+  setInteract: (i: Interactable[]) => void;
+  setOpenInteract: (i: Interactable | null) => void;
   setTimeScale: (s: number) => void;
   setHud: (h: WalkHud) => void;
   showToast: (t: Omit<Toast, "id">) => void;
@@ -78,6 +94,9 @@ export const useLookDev = create<LookDevState>((set) => ({
   playing: false,
   run: false,
   timeOffset: 0,
+  course: "trecime",
+  interact: [],
+  openInteract: null,
   timeScale: 6,
   hud: { d: 0, y: 0, trekSeconds: 0, speedKmh: 0, manual: false, offRoute: 0, stamina: 1, exhausted: false, onTrail: true },
   toast: null,
@@ -96,6 +115,10 @@ export const useLookDev = create<LookDevState>((set) => ({
   setPlaying: (playing) => set({ playing }),
   setRun: (run) => set({ run }),
   toggleRun: () => set((s) => ({ run: !s.run })),
+  setCourse: (course) => set({ course }),
+  setInteract: (interact) =>
+    set((s) => (s.interact.map((i) => i.key).join() === interact.map((i) => i.key).join() ? {} : { interact })),
+  setOpenInteract: (openInteract) => set({ openInteract }),
   // 월드 시계를 지정한 시각으로 (실제 시간과의 차이를 offset 으로 기억)
   jumpTo: (hour) => set({ timeOffset: (((hour - worldHour(0)) % 24) + 24) % 24 }),
   setTimeScale: (timeScale) => set({ timeScale }),

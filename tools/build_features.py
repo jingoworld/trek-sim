@@ -33,6 +33,15 @@ ROUTE = [
     ("Forcella Col di Mezzo", 46.61752, 12.28425),
     ("Rifugio Auronzo", 46.61220, 12.29610),
 ]
+# 카디니 디 미수리나 전망대: 아우론초 산장에서 117번 길(폰다 사비오 산장 방향)을 따라
+# 능선 고점(약 1.5 km)까지 갔다가 같은 길로 돌아옴
+CADINI = [
+    ("Rifugio Auronzo", 46.61220, 12.29610),
+    ("Cadini Viewpoint", 46.60180, 12.29565),
+]
+COURSES = {"trecime": (ROUTE, False), "cadini": (CADINI, True)}
+COURSE_NAMES = {"trecime": "Giro delle Tre Cime", "cadini": "Cadini di Misurina viewpoint"}
+
 WIDTH = {"path": 2.2, "footway": 2.0, "steps": 2.0, "track": 3.5, "service": 5.0, "unclassified": 5.5,
          "residential": 5.0, "pedestrian": 4.0, "unknown": 2.2}
 
@@ -84,79 +93,89 @@ def main():
         i = np.argmin(((nodes - (x, z)) ** 2).sum(1))
         return tuple(nodes[i]), math.dist(nodes[i], (x, z))
 
-    path = []
-    for (n0, la0, lo0), (n1, la1, lo1) in zip(ROUTE[:-1], ROUTE[1:]):
-        a, da = snap(la0, lo0)
-        b, db = snap(la1, lo1)
-        p = nx.shortest_path(g, a, b, weight="weight")
-        print(f"  {n0} -> {n1}: snap {da:.0f}/{db:.0f} m, {nx.path_weight(g, p, 'weight'):.0f} m")
-        path += p if not path else p[1:]
+    def build_course(waypoints, out_and_back=False):
+        path = []
+        for (n0, la0, lo0), (n1, la1, lo1) in zip(waypoints[:-1], waypoints[1:]):
+            a, da = snap(la0, lo0)
+            b, db = snap(la1, lo1)
+            p = nx.shortest_path(g, a, b, weight="weight")
+            print(f"  {n0} -> {n1}: snap {da:.0f}/{db:.0f} m, {nx.path_weight(g, p, 'weight'):.0f} m")
+            path += p if not path else p[1:]
+        if out_and_back:
+            path = path + path[-2::-1]  # 같은 길로 되돌아옴
 
-    # ---- 코스 재샘플(5 m) + 고도 ----
-    ls = LineString(path)
-    n = int(ls.length / 5) + 1
-    pts = np.array([ls.interpolate(i * ls.length / (n - 1)).coords[0] for i in range(n)])
-    ys = elev(pts[:, 0], pts[:, 1])
-    # 고도 노이즈(지형 디테일)로 상승이 부풀지 않게 살짝 평활
-    k = np.ones(9) / 9
-    ys_s = np.convolve(np.pad(ys, 4, mode="edge"), k, mode="valid")
-    # 누적 상승/하강: GPS 트랙 표준 방식처럼 임계값(히스테리시스) 이상 변화만 센다
-    up = down = 0.0
-    ref = ys_s[0]
-    for v in ys_s[1:]:
-        if v - ref >= HYST:
-            up += v - ref
-            ref = v
-        elif ref - v >= HYST:
-            down += ref - v
-            ref = v
-    km = ls.length / 1000
-    # DIN 33466 산행 시간
-    th, tv = km / 4.0, up / 300 + down / 500
-    hours = float(max(th, tv) + min(th, tv) / 2)
-    cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
+        # ---- 코스 재샘플(5 m) + 고도 ----
+        ls = LineString(path)
+        n = int(ls.length / 5) + 1
+        pts = np.array([ls.interpolate(i * ls.length / (n - 1)).coords[0] for i in range(n)])
+        ys = elev(pts[:, 0], pts[:, 1])
+        # 고도 노이즈(지형 디테일)로 상승이 부풀지 않게 살짝 평활
+        k = np.ones(9) / 9
+        ys_s = np.convolve(np.pad(ys, 4, mode="edge"), k, mode="valid")
+        # 누적 상승/하강: GPS 트랙 표준 방식처럼 임계값(히스테리시스) 이상 변화만 센다
+        up = down = 0.0
+        ref = ys_s[0]
+        for v in ys_s[1:]:
+            if v - ref >= HYST:
+                up += v - ref
+                ref = v
+            elif ref - v >= HYST:
+                down += ref - v
+                ref = v
+        km = ls.length / 1000
+        # DIN 33466 산행 시간
+        th, tv = km / 4.0, up / 300 + down / 500
+        hours = float(max(th, tv) + min(th, tv) / 2)
+        cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
 
-    # 체크포인트: 코스 위 거리
-    checkpoints = []
-    for j, (name, la, lo) in enumerate(ROUTE[:-1]):
-        x, z = loc(lo, la)
-        i = 0 if j == 0 else int(np.argmin(((pts - (x, z)) ** 2).sum(1)))
-        checkpoints.append(dict(name=name, d=round(float(cum[i]), 1), y=round(float(ys[i]), 1)))
+        # 체크포인트: 코스 위 거리
+        checkpoints = []
+        for j, (name, la, lo) in enumerate(waypoints if out_and_back else waypoints[:-1]):
+            x, z = loc(lo, la)
+            i = 0 if j == 0 else int(np.argmin(((pts - (x, z)) ** 2).sum(1)))
+            checkpoints.append(dict(name=name, d=round(float(cum[i]), 1), y=round(float(ys[i]), 1)))
 
-    stats = dict(km=round(km, 2), ascent=round(up), descent=round(down), hours=round(hours, 2),
-                 min=round(float(ys.min())), max=round(float(ys.max())))
-    print("  route:", stats)
+        stats = dict(km=round(km, 2), ascent=round(up), descent=round(down), hours=round(hours, 2),
+                     min=round(float(ys.min())), max=round(float(ys.max())))
+        print("  route:", stats)
 
-    # ---- 갈림길: 코스 위 노드 중 다른 길이 갈라지는 곳 ----
-    on_path = set(path)
-    junctions = []
-    cp_xy = [loc(lo, la) for _, la, lo in ROUTE[:-1]]
-    for k in range(1, len(path) - 1):
-        node = path[k]
-        if g.degree(node) < 3:
-            continue
-        branches = []
-        for nb in g.neighbors(node):
-            if nb in on_path:
+        # ---- 갈림길: 코스 위 노드 중 다른 길이 갈라지는 곳 ----
+        on_path = set(path)
+        junctions = []
+        cp_xy = [loc(lo, la) for _, la, lo in waypoints]
+        for k in range(1, len(path) - 1):
+            node = path[k]
+            if g.degree(node) < 3:
                 continue
-            v = np.array(nb) - np.array(node)
-            n_ = np.linalg.norm(v)
-            if n_ > 0.5:
-                branches.append([round(float(v[0] / n_), 3), round(float(v[1] / n_), 3)])
-        if not branches:
-            continue
-        if any(math.dist(node, j["p"]) < 40 for j in junctions):
-            continue  # 가까운 갈림길은 하나로
-        if any(math.dist(node, c) < 25 for c in cp_xy):
-            continue  # 체크포인트에는 이미 안내판이 있음
-        i = int(np.argmin(((pts - node) ** 2).sum(1)))
-        nxt = np.array(path[min(k + 1, len(path) - 1)]) - np.array(node)
-        nxt = nxt / (np.linalg.norm(nxt) + 1e-9)
-        junctions.append(dict(p=node, x=round(node[0], 1), z=round(node[1], 1), d=round(float(cum[i]), 1),
-                              route=[round(float(nxt[0]), 3), round(float(nxt[1]), 3)], branches=branches))
-    for j in junctions:
-        j.pop("p")
-    print(f"  junctions: {len(junctions)}")
+            branches = []
+            for nb in g.neighbors(node):
+                if nb in on_path:
+                    continue
+                v = np.array(nb) - np.array(node)
+                n_ = np.linalg.norm(v)
+                if n_ > 0.5:
+                    branches.append([round(float(v[0] / n_), 3), round(float(v[1] / n_), 3)])
+            if not branches:
+                continue
+            if any(math.dist(node, j["p"]) < 40 for j in junctions):
+                continue  # 가까운 갈림길은 하나로
+            if any(math.dist(node, c) < 25 for c in cp_xy):
+                continue  # 체크포인트에는 이미 안내판이 있음
+            i = int(np.argmin(((pts - node) ** 2).sum(1)))
+            nxt = np.array(path[min(k + 1, len(path) - 1)]) - np.array(node)
+            nxt = nxt / (np.linalg.norm(nxt) + 1e-9)
+            junctions.append(dict(p=node, x=round(node[0], 1), z=round(node[1], 1), d=round(float(cum[i]), 1),
+                                  route=[round(float(nxt[0]), 3), round(float(nxt[1]), 3)], branches=branches))
+        for j in junctions:
+            j.pop("p")
+        print(f"  junctions: {len(junctions)}")
+
+        return dict(path=path, pts=pts, ys=ys, ys_s=ys_s, cum=cum, n=n, stats=stats,
+                    checkpoints=checkpoints, junctions=junctions)
+
+    courses = {cid: build_course(*spec) for cid, spec in COURSES.items()}
+    route = courses["trecime"]
+    path, pts = route["path"], route["pts"]
 
     # ---- 래스터: R=모든 길, G=코스, B=코스 정밀 지면 구역(±6.5 m, 이 안의 거친 지형은 그리지 않음) ----
     W = int((G["width"] - 1) * G["cell"] / RES) + 1
@@ -174,8 +193,9 @@ def main():
     dg.line([px(p) for p in path], fill=255, width=round(4.0 / RES * ss), joint="curve")
     imb = Image.new("L", (W * ss, Ht * ss), 0)
     dbb = ImageDraw.Draw(imb)
-    centre = [(float(x), float(z)) for (x, z) in pts[::2]]  # 화면의 코스 모델과 같은 10 m 간격 점
-    dbb.line([px(p) for p in centre], fill=255, width=round(13.0 / RES * ss), joint="curve")
+    for c in courses.values():
+        centre = [(float(x), float(z)) for (x, z) in c["pts"][::2]]  # 화면의 코스 모델과 같은 10 m 간격 점
+        dbb.line([px(p) for p in centre], fill=255, width=round(13.0 / RES * ss), joint="curve")
     bch = np.array(imb.resize((W, Ht), Image.BILINEAR))
     r = np.array(imr.resize((W, Ht), Image.BILINEAR))
     gch = np.array(img.resize((W, Ht), Image.BILINEAR))
@@ -213,14 +233,20 @@ def main():
                         y=round(ground, 1), length=round(length, 1), width=round(width, 1),
                         angle=round(ang, 4), height=height))
 
+    def course_json(c, name):
+        n, pts, ys, ys_s, cum = c["n"], c["pts"], c["ys"], c["ys_s"], c["cum"]
+        return dict(name=name, stats=c["stats"], checkpoints=c["checkpoints"], junctions=c["junctions"],
+                    points=[[round(float(x), 1), round(float(y), 1), round(float(z), 1)] for (x, z), y in zip(pts[::2], ys[::2])],
+                    profile=[[round(float(cum[i]), 1), round(float(ys_s[i]), 1)] for i in range(0, n, 4)])
+
+    cj = {cid: course_json(c, COURSE_NAMES[cid]) for cid, c in courses.items()}
     feats = dict(
         source="Overture Maps (OpenStreetMap contributors, ODbL)",
         trailsRaster=dict(x0=G["x0"], z0=G["z0"], width=W, height=Ht, res=RES),
-        route=dict(name="Giro delle Tre Cime", stats=stats, checkpoints=checkpoints,
-                   points=[[round(float(x), 1), round(float(y), 1), round(float(z), 1)] for (x, z), y in zip(pts[::2], ys[::2])],
-                   profile=[[round(float(cum[i]), 1), round(float(ys_s[i]), 1)] for i in range(0, n, 4)]),
+        courses=cj,
+        route=cj["trecime"],
+        junctions=cj["trecime"]["junctions"],
         buildings=bld,
-        junctions=junctions,
         corridorHalfWidth=6.5,
     )
     json.dump(feats, open(os.path.join(TERRAIN, "features.json"), "w"), separators=(",", ":"))

@@ -32,8 +32,8 @@ export interface CamTuning {
 export const DEFAULT_TUNING: CamTuning = {
   fov: 55,
   minDist: 2.5,
-  maxDist: 16,
-  startDist: 8,
+  maxDist: 40,
+  startDist: 12,
   minPitch: THREE.MathUtils.degToRad(-35),
   maxPitch: THREE.MathUtils.degToRad(70),
   startPitch: THREE.MathUtils.degToRad(10),

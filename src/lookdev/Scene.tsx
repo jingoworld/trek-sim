@@ -246,11 +246,14 @@ function useViewpoints(data: TerrainData) {
     const loc = L["Rifugio Locatelli"];
     const fl = L["Forcella Lavaredo"];
     const au = L["Rifugio Auronzo"];
+    const cv = L["Cadini Viewpoint"];
+    const cc = L["Cima Cadin di Misurina"];
     const v: Record<ViewId, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
       locatelli: { pos: eye(loc.x - 75, loc.z + 45, 6), target: new THREE.Vector3(60, 2600, 90) },
       forcella: { pos: eye(fl.x + 120, fl.z - 380, 8), target: new THREE.Vector3(-80, 2640, 20) },
       auronzo: { pos: eye(au.x + 20, au.z + 210, 12), target: new THREE.Vector3(0, 2720, 90) },
       aerial: { pos: new THREE.Vector3(3100, 3500, -3200), target: new THREE.Vector3(200, 2600, -100) },
+      cadini: { pos: eye(cv.x - 10, cv.z - 25, 4), target: new THREE.Vector3(cc.x, cc.y - 60, cc.z) },
     };
     return v;
   }, [data]);
@@ -326,6 +329,9 @@ const KO: Record<string, string> = {
   "Cima Ovest": "치마 오베스트 2,973m",
   "Cima Grande": "치마 그란데 2,999m",
   "Cima Piccola": "치마 피콜라 2,857m",
+  "Cadini Viewpoint": "카디니 전망대",
+  "Rifugio Fonda Savio": "폰다 사비오 산장",
+  "Cima Cadin di Misurina": "치마 카딘 디 미수리나 2,670m",
 };
 
 function Labels({ data }: { data: TerrainData }) {

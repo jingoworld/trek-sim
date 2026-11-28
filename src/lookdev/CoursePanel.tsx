@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
+import { COURSES } from "../game/catalog";
 import { useLookDev } from "./store";
 import type { RouteData } from "./terrainData";
 
@@ -11,6 +12,7 @@ const SHORT: Record<string, string> = {
   "Rifugio Locatelli": "로카텔리",
   "Malga Langalm": "랑알름",
   "Forcella Col di Mezzo": "콜 디 메초",
+  "Cadini Viewpoint": "전망대",
 };
 
 const W = 300;
@@ -26,6 +28,8 @@ function fmtHours(h: number) {
 export default function CoursePanel({ route }: { route: RouteData }) {
   const { stats, profile, checkpoints } = route;
   const walking = useLookDev((s) => s.mode === "walk");
+  const course = useLookDev((s) => s.course);
+  const info = COURSES.find((c) => c.id === course);
   const hudD = useLookDev((s) => s.hud.d);
   const hudY = useLookDev((s) => s.hud.y);
   const geo = useMemo(() => {
@@ -47,8 +51,8 @@ export default function CoursePanel({ route }: { route: RouteData }) {
 
   return (
     <aside className={walking ? "course compact" : "course"}>
-      <h2>트레치메 일주</h2>
-      <p className="sub">Giro delle Tre Cime · CAI 난이도 E · 반시계 방향</p>
+      <h2>{info?.name ?? "코스"}</h2>
+      <p className="sub">{info ? `${info.nameLocal} · CAI 난이도 ${info.cai}` : ""}</p>
       <dl className="stats">
         <div><dt>거리</dt><dd>{stats.km.toFixed(1)} km</dd></div>
         <div><dt>누적 상승</dt><dd>{stats.ascent} m</dd></div>

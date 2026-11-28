@@ -44,8 +44,15 @@ export interface Junction {
   branches: [number, number][]; // 갈라지는 길 방향
 }
 
+export interface CourseData extends RouteData {
+  junctions: Junction[];
+}
+
 export interface Features {
   trailsRaster: { x0: number; z0: number; width: number; height: number; res: number };
+  /** 이 지역의 모든 코스 (평평한 노면·정밀 지면은 모든 코스에 깔림) */
+  courses: Record<string, CourseData>;
+  /** 지금 걷는 코스 (LookDev 가 courses 에서 골라 넣음) */
   route: RouteData;
   buildings: Building[];
   junctions: Junction[];

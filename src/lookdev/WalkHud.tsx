@@ -14,6 +14,7 @@ const SHORT: Record<string, string> = {
   "Rifugio Locatelli": "로카텔리",
   "Malga Langalm": "랑알름",
   "Forcella Col di Mezzo": "콜 디 메초",
+  "Cadini Viewpoint": "전망대",
 };
 
 export function GuideToast() {

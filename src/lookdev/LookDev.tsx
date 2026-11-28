@@ -2,11 +2,13 @@
 
 import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { VIEW_LABELS, type ViewId } from "./presets";
 import { formatHour, sunAt, TIME_JUMPS, worldHour } from "./worldClock";
 import { CoursePicker, GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
 import CoursePanel from "./CoursePanel";
+import { InteractPanel, InteractPrompt } from "./Interact";
+import { COURSES } from "../game/catalog";
 import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
@@ -33,7 +35,14 @@ function WorldClockChip({ offset }: { offset: number }) {
 }
 
 export default function LookDev() {
-  const [data, setData] = useState<TerrainData | null>(null);
+  const s = useLookDev();
+  const [raw, setData] = useState<TerrainData | null>(null);
+  // 지금 걷는 코스를 route 로 고른 데이터 (코스를 바꾸면 화살표·안내판·체크포인트가 그 코스로)
+  const data = useMemo<TerrainData | null>(() => {
+    if (!raw) return null;
+    const c = raw.features.courses[s.course] ?? raw.features.courses.trecime;
+    return { ...raw, features: { ...raw.features, route: c, junctions: c.junctions } };
+  }, [raw, s.course]);
   const [quality, setQuality] = useState<Quality>(initialQuality);
   const q = QUALITY[quality];
   const [dpr, setDpr] = useState(() => Math.min(q.dprMax, typeof window !== "undefined" ? window.devicePixelRatio : 1));
@@ -44,7 +53,6 @@ export default function LookDev() {
     setQuality(nq);
   };
   const [touch] = useState(isTouchDevice);
-  const s = useLookDev();
 
   useEffect(() => {
     // 화질에 따라 지형 격자를 솎아서 불러옴 (바뀌면 다시 불러옴)
@@ -86,13 +94,15 @@ export default function LookDev() {
 
       <header className="hud-title">
         <button className="back" onClick={() => s.setScreen("globe")}>← 지구본</button>
-        <h1>트레치메 디 라바레도</h1>
-        <p>돌로미티 · Tre Cime di Lavaredo</p>
+        <h1>{s.mode === "walk" ? (COURSES.find((c) => c.id === s.course)?.name ?? "돌로미티") : "돌로미티"}</h1>
+        <p>트레치메 디 라바레도 · 카디니 디 미수리나</p>
       </header>
 
       {data && <CoursePanel route={data.features.route} />}
       {data && s.mode === "walk" && touch && <MobileControls />}
       {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
+      {data && s.mode === "walk" && <InteractPrompt />}
+      {data && s.openInteract && <InteractPanel data={data} />}
       <WorldClockChip offset={s.timeOffset} />
       <GuideToast />
       <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} />
@@ -102,7 +112,8 @@ export default function LookDev() {
       {s.panel === "courses" && (
         <CoursePicker
           onClose={() => s.setPanel(null)}
-          onStart={() => {
+          onStart={(id) => {
+            s.setCourse(id);
             s.setPanel(null);
             if (s.mode === "walk") s.restart();
             else s.setMode("walk");

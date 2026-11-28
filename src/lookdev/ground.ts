@@ -1,5 +1,5 @@
 import { heightTri, type TerrainData } from "./terrainData";
-import { buildRouteModel, locate, type RouteModel } from "./walk";
+import { buildRouteModel, locate } from "./walk";
 
 /**
  * 지면 높이의 단일 기준.
@@ -21,8 +21,10 @@ export function bedWeight(o: number) {
 }
 
 export class Ground {
-  readonly model: RouteModel;
+  /** 코스별 단면 구간 [시작, 끝) — 노면 보간이 다른 코스로 넘어가지 않게 */
+  readonly sections: { id: string; start: number; end: number }[] = [];
   readonly n: number;
+  private sec: Int16Array;
   readonly cx: Float32Array;
   readonly cz: Float32Array;
   readonly tx: Float32Array; // 진행 방향
@@ -33,49 +35,58 @@ export class Ground {
 
   constructor(data: TerrainData) {
     this.data = data;
-    this.model = buildRouteModel(data.features.route);
-    const m = this.model;
-    this.n = Math.floor(m.total / STEP) + 1;
+    const models = Object.entries(data.features.courses).map(([id, c]) => ({ id, m: buildRouteModel(c) }));
+    const counts = models.map(({ m }) => Math.floor(m.total / STEP) + 1);
+    this.n = counts.reduce((a, b) => a + b, 0);
     this.cx = new Float32Array(this.n);
     this.cz = new Float32Array(this.n);
     this.tx = new Float32Array(this.n);
     this.tz = new Float32Array(this.n);
-    const raw = new Float32Array(this.n);
-    for (let i = 0; i < this.n; i++) {
-      const d = i * STEP;
-      const { i: k, t } = locate(m, d);
-      const a = m.pts[k];
-      const b = m.pts[Math.min(k + 1, m.pts.length - 1)];
-      this.cx[i] = a.x + (b.x - a.x) * t;
-      this.cz[i] = a.z + (b.z - a.z) * t;
-      raw[i] = this.terrain(this.cx[i], this.cz[i]);
-    }
-    for (let i = 0; i < this.n; i++) {
-      const i0 = Math.max(0, i - 3);
-      const i1 = Math.min(this.n - 1, i + 3);
-      let dx = this.cx[i1] - this.cx[i0];
-      let dz = this.cz[i1] - this.cz[i0];
-      const l = Math.hypot(dx, dz) || 1;
-      dx /= l;
-      dz /= l;
-      this.tx[i] = dx;
-      this.tz[i] = dz;
-    }
-    // 세로 방향 다듬기 (가우시안, σ ≈ 6 m): 작은 요철을 없애 걷기 편한 노면으로
     this.bed = new Float32Array(this.n);
-    const R = 8;
-    const sig = 3; // 샘플 단위 (×2 m)
-    for (let i = 0; i < this.n; i++) {
-      let s = 0;
-      let w = 0;
-      for (let k = -R; k <= R; k++) {
-        const j = Math.min(this.n - 1, Math.max(0, i + k));
-        const ww = Math.exp(-(k * k) / (2 * sig * sig));
-        s += raw[j] * ww;
-        w += ww;
+    this.sec = new Int16Array(this.n);
+    const raw = new Float32Array(this.n);
+    let o = 0;
+    models.forEach(({ id, m }, si) => {
+      const cnt = counts[si];
+      this.sections.push({ id, start: o, end: o + cnt });
+      for (let k = 0; k < cnt; k++) {
+        const i = o + k;
+        const { i: q, t } = locate(m, k * STEP);
+        const a = m.pts[q];
+        const b = m.pts[Math.min(q + 1, m.pts.length - 1)];
+        this.cx[i] = a.x + (b.x - a.x) * t;
+        this.cz[i] = a.z + (b.z - a.z) * t;
+        raw[i] = this.terrain(this.cx[i], this.cz[i]);
+        this.sec[i] = si;
       }
-      this.bed[i] = s / w;
-    }
+      for (let k = 0; k < cnt; k++) {
+        const i = o + k;
+        const i0 = o + Math.max(0, k - 3);
+        const i1 = o + Math.min(cnt - 1, k + 3);
+        let dx = this.cx[i1] - this.cx[i0];
+        let dz = this.cz[i1] - this.cz[i0];
+        const l = Math.hypot(dx, dz) || 1;
+        dx /= l;
+        dz /= l;
+        this.tx[i] = dx;
+        this.tz[i] = dz;
+      }
+      // 세로 방향 다듬기 (가우시안, σ ≈ 6 m): 작은 요철을 없애 걷기 편한 노면으로
+      const R = 8;
+      const sig = 3;
+      for (let k = 0; k < cnt; k++) {
+        let s = 0;
+        let w = 0;
+        for (let r = -R; r <= R; r++) {
+          const j = o + Math.min(cnt - 1, Math.max(0, k + r));
+          const ww = Math.exp(-(r * r) / (2 * sig * sig));
+          s += raw[j] * ww;
+          w += ww;
+        }
+        this.bed[o + k] = s / w;
+      }
+      o += cnt;
+    });
     // 공간 해시 (8 m 칸)
     for (let i = 0; i < this.n; i++) {
       const key = this.key(Math.floor(this.cx[i] / 8), Math.floor(this.cz[i] / 8));
@@ -118,7 +129,8 @@ export class Ground {
     const along = dx * this.tx[best] + dz * this.tz[best];
     const lateral = -dx * this.tz[best] + dz * this.tx[best];
     // 앞뒤 단면 사이 노면 높이 보간
-    const j = Math.min(this.n - 1, Math.max(0, best + (along >= 0 ? 1 : -1)));
+    const sec = this.sections[this.sec[best]];
+    const j = Math.min(sec.end - 1, Math.max(sec.start, best + (along >= 0 ? 1 : -1)));
     const f = Math.min(1, Math.abs(along) / STEP);
     const bed = this.bed[best] + (this.bed[j] - this.bed[best]) * f;
     return { i: best, lateral, bed };

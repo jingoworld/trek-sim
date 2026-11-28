@@ -222,9 +222,12 @@ function injectAtmosphere(
         float L2 = max(dot(ab, ab), 1e-4);
         float t = clamp(dot(vWPos - uSeeA, ab) / L2, 0.0, 1.0);
         float d = length(vWPos - (uSeeA + ab * t));
-        float rad = mix(0.4, 1.6, t);
+        float rad = mix(0.4, 1.3, t);
         // 카메라 바로 앞과 캐릭터 발밑 근처는 남김
         float fade = (1.0 - smoothstep(rad * 0.55, rad, d)) * smoothstep(0.02, 0.1, t) * (1.0 - smoothstep(0.82, 0.92, t));
+        // 시선보다 아래에 있는 땅(캐릭터 앞 바닥)은 시야를 가리지 않으니 남기고, 시선 높이로 솟은 것만 비움
+        float above = vWPos.y - (uSeeA.y + ab.y * t);
+        fade *= smoothstep(-0.7, -0.1, above);
         float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         if (fade * 0.85 > ign) discard;
       }`

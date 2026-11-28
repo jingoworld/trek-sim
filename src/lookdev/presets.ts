@@ -87,11 +87,12 @@ export const PRESETS: Record<PresetId, Preset> = {
   },
 };
 
-export type ViewId = "locatelli" | "forcella" | "auronzo" | "aerial";
+export type ViewId = "locatelli" | "forcella" | "auronzo" | "cadini" | "aerial";
 
 export const VIEW_LABELS: Record<ViewId, string> = {
   locatelli: "로카텔리 산장 (북벽 정면)",
   forcella: "포르첼라 라바레도",
   auronzo: "아우론초 산장",
+  cadini: "카디니 전망대",
   aerial: "항공 뷰",
 };

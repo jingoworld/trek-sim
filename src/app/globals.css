@@ -235,12 +235,41 @@ body {
   position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%); font-size: 13px; opacity: .7;
   white-space: nowrap; pointer-events: none;
 }
+/* 지구본 마커: 점(늘 보임) + 이름(겹치지 않게 배치). 둘 다 누를 수 있음 */
+.gdot {
+  position: absolute; left: 0; top: 0; z-index: 6; width: 12px; height: 12px; padding: 0; border-radius: 50%;
+  background: #f3efe6; border: 2px solid rgba(20,26,38,.8); cursor: pointer;
+  box-shadow: 0 0 0 2px rgba(255,255,255,.25);
+}
+.gdot::before { content: ""; position: absolute; inset: -14px; border-radius: 50%; } /* 터치 영역 넓히기 */
+.gdot.active { background: #ff8a3d; width: 14px; height: 14px; }
+.gdot.active::after {
+  content: ""; position: absolute; inset: -2px; border-radius: 50%; border: 2px solid #ff8a3d;
+  animation: gpulse 1.6s ease-out infinite;
+}
+@keyframes gpulse { from { transform: scale(1); opacity: .8; } to { transform: scale(2.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .gdot.active::after { animation: none; } }
+.gdot.sel { box-shadow: 0 0 0 4px rgba(255,255,255,.7); }
 .glabel {
-  position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; white-space: nowrap;
-  font-size: 12px; font-weight: 600; color: #f3efe6; text-shadow: 0 1px 4px rgba(0,0,0,.8);
+  position: absolute; left: 0; top: 0; z-index: 5; white-space: nowrap; cursor: pointer;
+  font: inherit; font-size: 12px; font-weight: 700; color: #f3efe6; text-shadow: 0 1px 4px rgba(0,0,0,.9);
+  background: none; border: 0; padding: 1px 3px;
 }
 .glabel.active { color: #ffb27a; font-size: 13px; font-weight: 800; }
-.glabel.sel { font-size: 14px; color: #fff; }
+.glabel.sel { color: #fff; background: rgba(20,26,38,.6); border-radius: 6px; }
+.region-chips {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: 52px; z-index: 10; max-width: min(900px, 94vw);
+  display: flex; gap: 6px; overflow-x: auto; padding: 4px; scrollbar-width: none;
+}
+.region-chips::-webkit-scrollbar { display: none; }
+.region-chips button {
+  flex: none; font: inherit; font-size: 13px; font-weight: 700; color: #e8edf3; cursor: pointer; min-height: 36px;
+  background: rgba(20,26,38,.55); border: 1px solid rgba(255,255,255,.16); border-radius: 999px; padding: 6px 12px;
+  backdrop-filter: blur(6px);
+}
+.region-chips button small { font-size: 10px; font-weight: 600; opacity: .55; margin-left: 5px; }
+.region-chips button.active { background: #ff7a35; border-color: #ff7a35; color: #fff; }
+.region-chips button.sel { box-shadow: 0 0 0 2px #fff; }
 .region-card {
   position: absolute; right: 28px; top: 50%; transform: translateY(-50%); width: min(340px, 90vw); z-index: 20;
   background: #faf6ec; color: #2b2f38; border-radius: 18px; padding: 20px 20px 18px;
@@ -354,3 +383,61 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 .worldclock span { color: #ffd27a; margin-right: 2px; }
 @media (pointer: coarse) { .worldclock { top: calc(8px + env(safe-area-inset-top)); left: 42%; font-size: 13px; } }
+
+/* ---------- 상호작용 (원신식 F 버튼) ---------- */
+.interact-list { position: absolute; z-index: 12; right: calc(24% - 40px); top: 52%; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.interact-prompt {
+  display: flex; align-items: center; gap: 10px;
+  font: inherit; font-size: 15px; font-weight: 700; color: #2b2f38; cursor: pointer;
+  background: rgba(250,246,236,.94); border: 0; border-radius: 999px; padding: 10px 18px 10px 10px;
+  box-shadow: 0 6px 20px rgba(0,0,0,.25); animation: toastIn .25s ease-out; min-height: 44px;
+}
+.interact-prompt kbd {
+  display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 8px;
+  background: #2b2f38; color: #f3e6c8; font: inherit; font-size: 13px; font-weight: 800;
+}
+.sheet.sign, .sheet.hut { width: min(460px, 100%); }
+.sheet .board { margin-top: 10px; border-radius: 12px; overflow: hidden; background: #fff; border: 1px solid rgba(0,0,0,.08); }
+.sheet .board .tip { font-size: 12px; font-weight: 800; padding: 6px 12px; color: #fff; background: #c9463d; }
+.sheet .board.back .tip { background: #8a8f98; }
+.sheet .board.other .tip { background: #f1efe9; color: #2b2f38; }
+.sheet .board ul { list-style: none; }
+.sheet .board li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 12px; padding: 9px 12px; font-size: 14px; border-top: 1px solid rgba(0,0,0,.06); }
+.sheet .board li:first-child { border-top: 0; }
+.sheet .board .nm { font-weight: 700; }
+.sheet .board .dist, .sheet .board .time { font-variant-numeric: tabular-nums; white-space: nowrap; color: #555; }
+.sheet .board.other p { font-size: 13px; padding: 9px 12px; opacity: .8; }
+.hut-door { font-size: 54px; text-align: center; margin: 14px 0 4px; }
+.soon-big { text-align: center; font-size: 18px; font-weight: 800; }
+.sheet.hut .hint { text-align: center; }
+.go-wide { width: 100%; margin-top: 14px; min-height: 46px; border: 0; border-radius: 12px; background: #2b2f38; color: #fff; font: inherit; font-weight: 800; cursor: pointer; }
+@media (pointer: coarse) {
+  .interact-list { right: calc(110px + env(safe-area-inset-right)); top: auto; bottom: calc(150px + env(safe-area-inset-bottom)); }
+  .interact-prompt { font-size: 14px; }
+}
+
+@media (pointer: coarse) {
+  .gdot { width: 16px; height: 16px; }
+  .gdot.active { width: 18px; height: 18px; }
+  .glabel { font-size: 13px; }
+  .region-chips { bottom: calc(40px + env(safe-area-inset-bottom)); }
+  .region-chips button { min-height: 42px; font-size: 14px; }
+  .region-card { bottom: calc(96px + env(safe-area-inset-bottom)); }
+}
+
+@media (pointer: coarse) {
+  .globe-hint { display: none; }
+  .region-card {
+    left: 12px; right: 12px; width: auto; top: auto; transform: none;
+    bottom: calc(92px + env(safe-area-inset-bottom)); max-height: 58vh; overflow: auto; padding: 14px 16px;
+  }
+  .region-card h2 { font-size: 22px; }
+}
+
+.rc-summary { display: none; }
+@media (pointer: coarse) {
+  .region-card .rc-courses { display: none; }
+  .region-card .rc-summary { display: block; margin-top: 6px; font-weight: 700; opacity: 1; color: #2f6b34; }
+  .region-card p { font-size: 13px; }
+  .region-card .go { margin-top: 10px; }
+}

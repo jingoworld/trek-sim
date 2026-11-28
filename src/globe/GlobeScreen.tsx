@@ -122,116 +122,94 @@ function Stars() {
   );
 }
 
-// ---------- 스팟 표시 ----------
-function Pin({ r, selected, onSelect }: { r: Region; selected: boolean; onSelect: (r: Region) => void }) {
-  const ring = useRef<THREE.Mesh>(null);
-  const root = useRef<THREE.Group>(null);
-  const [hover, setHover] = useState(false);
-  const { pos, quat } = useMemo(() => {
-    const p = new THREE.Vector3(...latLonToVec(r.lat, r.lon, 1));
-    const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), p.clone().normalize());
-    return { pos: p, quat: q };
-  }, [r]);
-  useFrame(({ clock, camera }) => {
-    // 카메라 거리에 비례해 크기를 맞춰 화면에서 늘 비슷한 크기로 보이게
-    if (root.current) root.current.scale.setScalar(THREE.MathUtils.clamp((camera.position.length() - 1) / 2.3, 0.04, 1.4));
-    if (!ring.current) return;
-    const t = (clock.elapsedTime * 0.8) % 1;
-    ring.current.scale.setScalar(1 + t * 2.2);
-    (ring.current.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - t);
-  });
-  const color = r.active ? "#ff8a3d" : "#f3efe6";
-  const s = selected || hover ? 1.35 : 1;
-  return (
-    <group ref={root} position={pos} quaternion={quat}>
-      <mesh position-y={0.025 * s}>
-        <cylinderGeometry args={[0.003, 0.003, 0.05 * s, 6]} />
-        <meshBasicMaterial color={color} />
-      </mesh>
-      <mesh
-        position-y={0.055 * s}
-        onClick={(e) => {
-          e.stopPropagation();
-          onSelect(r);
-        }}
-        onPointerOver={(e) => {
-          e.stopPropagation();
-          setHover(true);
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          setHover(false);
-          document.body.style.cursor = "";
-        }}
-      >
-        <sphereGeometry args={[0.014 * s, 16, 12]} />
-        <meshBasicMaterial color={color} />
-      </mesh>
-      {r.active && (
-        <mesh ref={ring} rotation-x={-Math.PI / 2} position-y={0.002}>
-          <ringGeometry args={[0.016, 0.022, 32]} />
-          <meshBasicMaterial color="#ff8a3d" transparent depthWrite={false} side={THREE.DoubleSide} />
-        </mesh>
-      )}
-    </group>
-  );
-}
-
-/** 지명 라벨: DOM 오버레이, 지구 뒤쪽이면 숨김 */
-function PinLabels({ selected }: { selected: string | null }) {
+// ---------- 스팟 표시: HTML 마커(점) + 이름. 점은 늘 보이고, 이름은 다른 점·이름을 피해 배치 ----------
+function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelect: (r: Region) => void }) {
   const { camera, gl, size } = useThree();
-  const els = useRef<HTMLDivElement[]>([]);
-  const pts = useMemo(() => REGIONS.map((r) => new THREE.Vector3(...latLonToVec(r.lat, r.lon, 1.07))), []);
+  const els = useRef<{ dot: HTMLButtonElement; label: HTMLButtonElement }[]>([]);
+  const pts = useMemo(() => REGIONS.map((r) => new THREE.Vector3(...latLonToVec(r.lat, r.lon, 1.0))), []);
   const v = useMemo(() => new THREE.Vector3(), []);
+  const w = useMemo(() => new THREE.Vector3(), []);
+  const select = useRef(onSelect);
+  useEffect(() => {
+    select.current = onSelect;
+  }, [onSelect]);
+
   useEffect(() => {
     const parent = gl.domElement.parentElement;
     if (!parent) return;
     els.current = REGIONS.map((r) => {
-      const d = document.createElement("div");
-      d.className = r.active ? "glabel active" : "glabel";
-      d.textContent = r.name;
-      parent.appendChild(d);
-      return d;
+      const dot = document.createElement("button");
+      dot.className = r.active ? "gdot active" : "gdot";
+      dot.setAttribute("aria-label", r.name);
+      const label = document.createElement("button");
+      label.className = r.active ? "glabel active" : "glabel";
+      label.textContent = r.name;
+      const pick = (e: Event) => {
+        e.stopPropagation();
+        select.current(r);
+      };
+      dot.addEventListener("click", pick);
+      label.addEventListener("click", pick);
+      parent.appendChild(dot);
+      parent.appendChild(label);
+      return { dot, label };
     });
     const nodes = els.current;
-    return () => nodes.forEach((n) => n.remove());
+    return () => nodes.forEach((n) => (n.dot.remove(), n.label.remove()));
   }, [gl]);
+
   useFrame(() => {
-    // 겹치는 라벨 처리: 선택 > 지금 갈 수 있는 곳 > 나머지 순으로 자리를 잡고, 겹치면 아래·오른쪽·왼쪽으로 옮겨 보고 안 되면 숨김
-    const placed: { x0: number; y0: number; x1: number; y1: number }[] = [];
-    const order = REGIONS.map((_, i) => i).sort((a, b) => prio(b) - prio(a));
-    function prio(i: number) {
-      return (REGIONS[i].id === selected ? 2 : 0) + (REGIONS[i].active ? 1 : 0);
-    }
-    for (const i of order) {
-      const el = els.current[i];
-      if (!el) continue;
+    // 1) 점 위치 (앞면만)
+    const screen = REGIONS.map((_, i) => {
       const p = pts[i];
-      const facing = p.clone().normalize().dot(v.copy(camera.position).sub(p).normalize());
+      const facing = w.copy(p).normalize().dot(v.copy(camera.position).sub(p).normalize());
       v.copy(p).project(camera);
-      el.classList.toggle("sel", REGIONS[i].id === selected);
-      if (facing <= 0.12) {
-        el.style.display = "none";
+      return { x: (v.x * 0.5 + 0.5) * size.width, y: (-v.y * 0.5 + 0.5) * size.height, facing };
+    });
+    const R = 11; // 점 주변 비울 반경 (px)
+    const placed: { x0: number; y0: number; x1: number; y1: number }[] = screen
+      .filter((p) => p.facing > 0.12)
+      .map((p) => ({ x0: p.x - R, y0: p.y - R, x1: p.x + R, y1: p.y + R }));
+    // 2) 이름: 선택 > 지금 갈 수 있는 곳 > 나머지 순으로, 오른쪽·왼쪽·위·아래 중 빈 곳에
+    const order = REGIONS.map((_, i) => i).sort(
+      (a, b) => (REGIONS[b].id === selected ? 4 : 0) + (REGIONS[b].active ? 2 : 0) - ((REGIONS[a].id === selected ? 4 : 0) + (REGIONS[a].active ? 2 : 0))
+    );
+    for (const i of order) {
+      const { dot, label } = els.current[i] ?? {};
+      if (!dot) continue;
+      const p = screen[i];
+      const vis = p.facing > 0.12;
+      const op = String(Math.min(1, (p.facing - 0.12) * 5));
+      dot.style.display = vis ? "block" : "none";
+      dot.style.opacity = op;
+      dot.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
+      dot.classList.toggle("sel", REGIONS[i].id === selected);
+      label.classList.toggle("sel", REGIONS[i].id === selected);
+      if (!vis) {
+        label.style.display = "none";
         continue;
       }
-      el.style.display = "block";
-      const w = el.offsetWidth || 60;
-      const h = el.offsetHeight || 16;
-      const cx = (v.x * 0.5 + 0.5) * size.width;
-      const cy = (-v.y * 0.5 + 0.5) * size.height;
+      label.style.display = "block";
+      const lw = label.offsetWidth || 60;
+      const lh = label.offsetHeight || 18;
       let ok = false;
-      for (const [dx, dy] of [[0, -1.3], [0, 0.9], [0.62, -0.2], [-0.62, -0.2]]) {
-        const x0 = cx - w / 2 + dx * w;
-        const y0 = cy + dy * h - h / 2;
-        const box = { x0, y0, x1: x0 + w, y1: y0 + h };
-        if (placed.every((q) => box.x1 < q.x0 || box.x0 > q.x1 || box.y1 < q.y0 || box.y0 > q.y1)) {
+      const cands: [number, number][] = [
+        [p.x + R + 2, p.y - lh / 2], // 오른쪽
+        [p.x - R - 2 - lw, p.y - lh / 2], // 왼쪽
+        [p.x - lw / 2, p.y - R - 2 - lh], // 위
+        [p.x - lw / 2, p.y + R + 2], // 아래
+      ];
+      for (const [x0, y0] of cands) {
+        const box = { x0, y0, x1: x0 + lw, y1: y0 + lh };
+        if (placed.every((q) => box.x1 <= q.x0 || box.x0 >= q.x1 || box.y1 <= q.y0 || box.y0 >= q.y1)) {
           placed.push(box);
-          el.style.transform = `translate(${x0.toFixed(1)}px, ${y0.toFixed(1)}px)`;
+          label.style.transform = `translate(${x0.toFixed(1)}px, ${y0.toFixed(1)}px)`;
           ok = true;
           break;
         }
       }
-      el.style.opacity = ok ? String(Math.min(1, (facing - 0.12) * 5)) : "0";
+      label.style.opacity = ok ? op : "0";
+      label.style.pointerEvents = ok ? "auto" : "none";
     }
   });
   return null;
@@ -316,10 +294,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
         <Suspense fallback={null}>
           <Earth />
         </Suspense>
-        {REGIONS.map((r) => (
-          <Pin key={r.id} r={r} selected={sel?.id === r.id} onSelect={setSel} />
-        ))}
-        <PinLabels selected={sel?.id ?? null} />
+        <GlobeMarkers selected={sel?.id ?? null} onSelect={setSel} />
         <Rig
           focus={sel}
           diving={diving}
@@ -348,6 +323,11 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
           <small>{sel.country}</small>
           <h2>{sel.name}</h2>
           <p>{sel.desc}</p>
+          {sel.id === "dolomiti" && (
+            <p className="rc-summary">
+              걸을 수 있는 코스 {COURSES.filter((c) => c.playable).length}개 · 준비 중 {COURSES.filter((c) => !c.playable).length}개
+            </p>
+          )}
           {sel.id === "dolomiti" ? (
             <ul className="rc-courses">
               {COURSES.map((c) => (
@@ -369,6 +349,16 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
         </aside>
       )}
 
+      {!diving && (
+        <nav className="region-chips" aria-label="지역 목록">
+          {[...REGIONS].sort((a, b) => Number(b.active) - Number(a.active)).map((r) => (
+            <button key={r.id} className={`${r.active ? "active" : ""} ${sel?.id === r.id ? "sel" : ""}`} onClick={() => setSel(r)}>
+              {r.name}
+              {!r.active && <small>준비 중</small>}
+            </button>
+          ))}
+        </nav>
+      )}
       {!sel && (
         <p className="globe-hint">
           {isTouchDevice() ? "드래그로 돌리기 · 두 손가락으로 확대" : "드래그로 돌리기 · 휠로 확대"} · 주황색 지점이 지금 걸을 수 있는 곳입니다
