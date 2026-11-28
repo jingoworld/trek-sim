@@ -7,11 +7,14 @@ import { CoursePicker, GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "
 import CoursePanel from "./CoursePanel";
 import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
+import MobileControls from "./MobileControls";
+import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
 import { loadTerrain, type TerrainData } from "./terrainData";
 
 export default function LookDev() {
   const [data, setData] = useState<TerrainData | null>(null);
+  const [touch] = useState(isTouchDevice);
   const s = useLookDev();
 
   useEffect(() => {
@@ -47,6 +50,7 @@ export default function LookDev() {
       </header>
 
       {data && <CoursePanel route={data.features.route} />}
+      {data && s.mode === "walk" && touch && <MobileControls />}
       {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
       <GuideToast />
       <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} />
@@ -69,9 +73,9 @@ export default function LookDev() {
         <nav className="hud-panel compact">
           <div className="row">
             <button className="on" onClick={() => s.setMode("free")}>걷기 끝내기</button>
-            <span className="sep" />
+            <span className="sep tp" />
             {(Object.keys(PRESETS) as PresetId[]).map((id) => (
-              <button key={id} className={s.preset === id ? "on" : ""} onClick={() => s.setPreset(id)}>
+              <button key={id} className={s.preset === id ? "on tp" : "tp"} onClick={() => s.setPreset(id)}>
                 {PRESETS[id].label}
               </button>
             ))}

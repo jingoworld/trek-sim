@@ -55,6 +55,9 @@ export interface CamFrame {
   blocked?: (p: THREE.Vector3) => boolean; // 건물 등 (선택)
 }
 
+/** 카메라 구의 반지름 (m). 근평면(0.3 m, 시야 55°)의 반대각선 약 0.3 m 보다 넉넉하게 */
+const CLEARANCE = 0.6;
+
 const wrap = (a: number) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
@@ -120,6 +123,12 @@ export class FollowCamera {
     this.pitch = this.t.startPitch;
   }
 
+  /** 점 주변(반지름 0.8 m)에서 가장 높은 지면 — 경사지에서 구가 옆 땅을 파고들지 않게 */
+  private groundUnder(f: CamFrame, x: number, z: number) {
+    const r = 0.8;
+    return Math.max(f.ground(x, z), f.ground(x + r, z), f.ground(x - r, z), f.ground(x, z + r), f.ground(x, z - r));
+  }
+
   update(camera: THREE.PerspectiveCamera, f: CamFrame) {
     const dt = f.dt;
     const t = this.t;
@@ -154,7 +163,7 @@ export class FollowCamera {
     for (let i = 1; i <= steps; i++) {
       const r = (full * i) / steps;
       this.p.copy(this.target).addScaledVector(this.dir, r);
-      if (f.ground(this.p.x, this.p.z) + 0.35 > this.p.y || (f.blocked && f.blocked(this.p))) {
+      if (this.groundUnder(f, this.p.x, this.p.z) + CLEARANCE > this.p.y || (f.blocked && f.blocked(this.p))) {
         hit = Math.max(0.6, r - full / steps);
         break;
       }
@@ -164,7 +173,8 @@ export class FollowCamera {
     this.camDist = r;
 
     camera.position.copy(this.target).addScaledVector(this.dir, r);
-    const gy = f.ground(camera.position.x, camera.position.z) + 0.3;
+    // 카메라를 '점'이 아니라 반지름 CLEARANCE 의 구로 보고 지면 위에 둔다 (근평면이 땅을 파고들어 땅 너머가 보이지 않게)
+    const gy = this.groundUnder(f, camera.position.x, camera.position.z) + CLEARANCE;
     if (camera.position.y < gy) camera.position.y = gy;
     camera.lookAt(this.target);
   }

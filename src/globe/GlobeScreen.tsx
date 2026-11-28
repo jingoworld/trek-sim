@@ -8,6 +8,7 @@ import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { CAI_INFO, COURSES } from "../game/catalog";
 import { GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
+import { isTouchDevice } from "../lookdev/touchInput";
 import { latLonToVec, REGIONS, type Region } from "./regions";
 
 // 정적 단일 페이지 빌드에서는 상대 경로
@@ -330,8 +331,10 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
       </Canvas>
 
       <header className="globe-title">
-        <h1>세계 트레킹</h1>
-        <p>가 보고 싶은 산을 지구본에서 골라 보세요</p>
+        <h1>
+          진고월드 <span>Jin Go World</span>
+        </h1>
+        <p>두 발로 떠나는 세계 명산 트레킹</p>
       </header>
       <div className="globe-badge">
         <PlayerBadge onGear={() => setGear(true)} onCourses={() => setSel(dolomiti)} />
@@ -367,7 +370,9 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
       )}
 
       {!sel && (
-        <p className="globe-hint">드래그로 돌리기 · 휠로 확대 · 주황색 지점이 지금 걸을 수 있는 곳입니다</p>
+        <p className="globe-hint">
+          {isTouchDevice() ? "드래그로 돌리기 · 두 손가락으로 확대" : "드래그로 돌리기 · 휠로 확대"} · 주황색 지점이 지금 걸을 수 있는 곳입니다
+        </p>
       )}
       {gear && <GearPanel onClose={() => setGear(false)} />}
       <div className={fade ? "globe-fade on" : "globe-fade"} />

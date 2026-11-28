@@ -268,3 +268,69 @@ body {
   .region-card { right: 50%; top: auto; bottom: 16px; transform: translateX(50%); }
   .globe-hint { display: none; }
 }
+
+/* ---------- 게임 화면 공통: 글자 선택·드래그·길게 누르기 메뉴 방지 ---------- */
+html, body {
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent; overscroll-behavior: none; touch-action: manipulation;
+}
+img, canvas { -webkit-user-drag: none; }
+canvas { touch-action: none; }
+input, textarea { -webkit-user-select: text; user-select: text; }
+.globe-title h1 span { font-size: 15px; font-weight: 600; opacity: .6; letter-spacing: .04em; margin-left: 6px; }
+
+/* ---------- 모바일 조작 (원신 방식) ---------- */
+.touch-layer { position: absolute; inset: 0; z-index: 6; touch-action: none; }
+.joy {
+  position: absolute; z-index: 7; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
+  background: rgba(255,255,255,.12); border: 2px solid rgba(255,255,255,.35); pointer-events: none;
+}
+.joy .knob {
+  position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; border-radius: 50%;
+  background: rgba(255,255,255,.75); box-shadow: 0 2px 10px rgba(0,0,0,.25);
+}
+.touch-btns {
+  position: absolute; z-index: 11; right: calc(18px + env(safe-area-inset-right)); bottom: calc(118px + env(safe-area-inset-bottom));
+  display: flex; flex-direction: column; align-items: center; gap: 12px;
+}
+.tb {
+  width: 72px; height: 72px; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); color: #fff;
+  background: rgba(20,26,38,.45); font: inherit; font-size: 14px; font-weight: 800; backdrop-filter: blur(6px);
+}
+.tb.small { width: 54px; height: 54px; font-size: 12px; }
+.tb.on { background: #f3e6c8; color: #2a2a2a; border-color: #f3e6c8; }
+.tb:disabled { opacity: .5; }
+.rotate-hint {
+  position: absolute; z-index: 11; top: 50%; left: 50%; transform: translate(-50%, -50%); pointer-events: none;
+  background: rgba(20,26,38,.7); padding: 10px 16px; border-radius: 12px; font-size: 14px; animation: toastIn .3s ease-out;
+}
+
+/* 터치 기기(휴대폰·태블릿) 화면 배치 */
+@media (pointer: coarse) {
+  .hud-title { top: calc(10px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); }
+  .hud-title h1 { font-size: 17px; }
+  .hud-title p, .camhint, .hud-credit { display: none; }
+  .badge { top: calc(78px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); transform: scale(.82); transform-origin: left top; }
+  .gains { top: calc(132px + env(safe-area-inset-top)); left: 14px; }
+  .walkhud { bottom: auto; top: calc(8px + env(safe-area-inset-top)); left: auto; right: calc(10px + env(safe-area-inset-right)); transform: none; width: min(420px, 58vw); padding: 6px 8px; }
+  .walkhud .speeds button:nth-child(n+5) { display: none; }
+  .walkhud .wstats { gap: 10px; }
+  .walkhud dd { font-size: 12px; }
+  .walkhud .row > button:first-child { display: none; } /* 자동 버튼은 오른쪽 아래 둥근 버튼으로 */
+  .course { display: none; }
+  .hud-panel.compact { bottom: calc(8px + env(safe-area-inset-bottom)); }
+  .hud-panel.compact button { font-size: 12px; padding: 5px 9px; }
+  .stamina { bottom: auto; top: 62%; }
+  .toast { top: calc(64px + env(safe-area-inset-top)); width: min(420px, 80vw); padding: 10px 14px; }
+  .toast p { font-size: 13px; }
+  .globe-title h1 { font-size: 26px; }
+  .globe-title { top: calc(16px + env(safe-area-inset-top)); left: 18px; }
+  .globe-badge .badge { top: calc(88px + env(safe-area-inset-top)); left: 18px; }
+  .lbl { font-size: 11px; padding: 2px 6px; }
+}
+
+@media (pointer: coarse) {
+  .hud-panel.compact .tp { display: none; }
+  .globe-badge .badge { transform: scale(.82); transform-origin: left top; }
+  .globe-hint { display: block; font-size: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); }
+}

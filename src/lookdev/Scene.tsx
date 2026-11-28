@@ -251,6 +251,12 @@ function CameraRig({ data }: { data: TerrainData }) {
   }, [view, viewToken, views, camera]);
 
   useFrame((_, dt) => {
+    // 자유 시점에서도 카메라가 땅속으로 들어가지 않게 (지면 + 3 m)
+    if (mode !== "walk") {
+      const { h, grid } = data.near;
+      const g = heightAt(h, grid, camera.position.x, camera.position.z) + 3;
+      if (camera.position.y < g) camera.position.y = g;
+    }
     const a = anim.current;
     if (!a || !controls.current) return;
     a.t = Math.min(1, a.t + dt / 2.5);

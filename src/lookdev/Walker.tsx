@@ -10,6 +10,7 @@ import { FollowCamera } from "./followCamera";
 import { GUIDE_NOTES } from "./guideNotes";
 import { currentStats, REWARD, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
+import { touchInput } from "./touchInput";
 import { heightTri, type TerrainData } from "./terrainData";
 import { buildRouteModel, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
 
@@ -127,7 +128,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     stamina.current = currentStats().staminaMax;
     exhausted.current = false;
     // 캐릭터에 가까이 다가가도 잘리지 않게 (자유 시점은 2 m)
-    camera.near = 0.5;
+    camera.near = 0.3;
     cameraBehind();
     checkpointToast(0, " — 조작: W A S D 걷기 · Shift 빠르게 · 화면을 클릭하면 마우스로 시점 회전, 휠로 줌 · Alt 커서 보이기 · C 카메라 뒤로 · 초록 화살표를 따라가세요.");
     return () => {
@@ -204,6 +205,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     let dragging = false;
     const locked = () => document.pointerLockElement === el;
     const onDown = (e: PointerEvent) => {
+      if (e.pointerType === "touch") return; // 터치는 MobileControls 가 처리
       if (e.button !== 0 && e.button !== 2) return;
       dragging = true;
       if (!locked()) {
@@ -219,6 +221,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     const onMove = (e: PointerEvent) => {
       // 포인터 잠금 직후 브라우저가 가끔 보내는 비정상적으로 큰 이동량은 버림
       if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
+      if (e.pointerType === "touch") return;
       if (locked()) follow.rotate(e.movementX, e.movementY, true);
       else if (dragging) follow.rotate(e.movementX, e.movementY, false);
     };
@@ -268,13 +271,31 @@ export default function Walker({ data }: { data: TerrainData }) {
     let speed = 0; // 실제 보행 속도 m/s
 
     const k = keys.current;
-    const ax = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0);
-    const az = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0);
+    // 키보드 + 터치 조이스틱
+    let ax = (k.has("KeyD") || k.has("ArrowRight") ? 1 : 0) - (k.has("KeyA") || k.has("ArrowLeft") ? 1 : 0) + touchInput.x;
+    let az = (k.has("KeyW") || k.has("ArrowUp") ? 1 : 0) - (k.has("KeyS") || k.has("ArrowDown") ? 1 : 0) - touchInput.y;
+    const mag = Math.hypot(ax, az);
+    if (mag > 1) {
+      ax /= mag;
+      az /= mag;
+    }
+    // 조이스틱을 살짝 밀면 천천히, 끝까지 밀면 보통 속도 (원신 방식)
+    const touchMag = Math.hypot(touchInput.x, touchInput.y);
+    const stickScale = touchMag > 0 ? 0.45 + 0.55 * THREE.MathUtils.smoothstep(touchMag, 0.25, 0.9) : 1;
+    // 터치 시점 회전·줌
+    if (touchInput.camDx || touchInput.camDy) {
+      follow.rotate(touchInput.camDx * 1.1, touchInput.camDy * 1.1, false);
+      touchInput.camDx = touchInput.camDy = 0;
+    }
+    if (touchInput.zoom) {
+      follow.zoom(touchInput.zoom);
+      touchInput.zoom = 0;
+    }
     const stats = currentStats();
-    const wantSprint = k.has("ShiftLeft") || k.has("ShiftRight");
+    const wantSprint = k.has("ShiftLeft") || k.has("ShiftRight") || touchInput.sprint;
     const sprint = wantSprint && !exhausted.current ? SPRINT : 1;
     const gearSpeed = stats.speed * (exhausted.current ? EXHAUSTED_SPEED : 1);
-    const auto = st.playing && canUseAuto(stats.level);
+    const auto = st.playing && canUseAuto(stats.level) && touchMag === 0;
     const yBefore = ws.pos.y;
     const xBefore = ws.pos.x;
     const zBefore = ws.pos.z;
@@ -294,7 +315,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       const r = routeAt(ws.d);
       ws.pos.copy(r.p);
       turnTo(r.heading, Math.min(1, dt * 4));
-    } else if (ax || az) {
+    } else if (Math.hypot(ax, az) > 0.05) {
       // 직접 조종: 카메라 기준 방향
       fwd.set(Math.sin(follow.viewYaw), 0, Math.cos(follow.viewYaw));
       right.set(-fwd.z, 0, fwd.x);
@@ -307,7 +328,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       if (slope < stats.slopeLimit) {
         // 급한 내리막에서 거의 멈춘 듯 느려지지 않게 최저 1.2 km/h. 내리막은 신발·스틱 효과
         const down = slope < -0.05 ? stats.downhill : 1;
-        speed = ((Math.max(toblerKmh(slope), MIN_KMH) * 1000) / 3600) * sprint * gearSpeed * down;
+        speed = ((Math.max(toblerKmh(slope), MIN_KMH) * 1000) / 3600) * sprint * gearSpeed * down * stickScale;
         const step = speed * st.timeScale * dt;
         const nx = ws.pos.x + mv.x * step;
         const nz = ws.pos.z + mv.z * step;
@@ -399,7 +420,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       blocked: (p) => insideBuilding(p, 0.4, true),
     });
     // 카메라가 너무 가까우면 캐릭터를 숨김 (원신처럼 시야 확보)
-    root.visible = follow.camDist > 1.1;
+    root.visible = follow.camDist > 1.8;
 
     // HUD (5 Hz)
     hudTimer.current += dtRaw;

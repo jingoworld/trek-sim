@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { levelFromXp, useProfile } from "../game/profile";
+import { isTouchDevice } from "./touchInput";
 import { AUTO_UNLOCK_LEVEL, canUseAuto, TIME_SCALES, useLookDev } from "./store";
 import type { RouteData } from "./terrainData";
 import { formatClock } from "./walk";
@@ -51,7 +52,11 @@ export default function WalkHud({ route }: { route: RouteData }) {
       </div>
     )}
     <div className="camhint">
-      {s.pointerLocked ? "마우스로 시점 회전 · 휠 줌 · Alt 커서 보이기" : "화면을 클릭하면 마우스로 시점 회전 (드래그도 가능) · 휠 줌"}
+      {isTouchDevice()
+        ? "왼쪽: 이동 · 오른쪽 드래그: 시점 · 두 손가락: 확대"
+        : s.pointerLocked
+          ? "마우스로 시점 회전 · 휠 줌 · Alt 커서 보이기"
+          : "화면을 클릭하면 마우스로 시점 회전 (드래그도 가능) · 휠 줌"}
     </div>
     <div className="walkhud">
       <div className="row">

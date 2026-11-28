@@ -225,6 +225,11 @@ export function makeTerrainMaterial(
   trails?: { tex: THREE.Texture; rect: THREE.Vector4 }
 ) {
   const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap() });
+  // 혹시 카메라가 지면 아래로 가도 투명하게 뚫려 보이지 않도록 양면으로 그림 (그림자는 앞면 기준)
+  if (!far) {
+    m.side = THREE.DoubleSide;
+    m.shadowSide = THREE.FrontSide;
+  }
   if (trails) m.defines = { TERRAIN_TRAILS: "" };
   m.onBeforeCompile = (s) => {
     if (trails) {
