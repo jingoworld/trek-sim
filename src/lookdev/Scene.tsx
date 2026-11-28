@@ -266,6 +266,7 @@ function CameraRig({ data }: { data: TerrainData }) {
     <OrbitControls
       ref={controls}
       makeDefault
+      enabled={mode !== "walk"}
       enableDamping
       dampingFactor={0.08}
       rotateSpeed={0.5}

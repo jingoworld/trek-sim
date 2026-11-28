@@ -1,5 +1,5 @@
 "use client";
-/* eslint-disable react-hooks/immutability -- useFrame 루프에서 three.js 객체와 보행 상태를 직접 갱신하는 것은 의도된 패턴 */
+/* eslint-disable react-hooks/immutability -- useFrame 루프와 이펙트에서 three.js 객체와 보행 상태를 직접 갱신하는 것은 의도된 패턴 */
 
 import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
@@ -62,7 +62,6 @@ export default function Walker({ data }: { data: TerrainData }) {
   const phase = useRef(0);
   const amount = useRef(0);
   const hudTimer = useRef(0);
-  const lastInteract = useRef(-1e9);
   const finished = useRef(false);
   const offRoute = useRef(0);
   const ground = (x: number, z: number) => heightTri(data.near.h, data.near.grid, x, z);
@@ -83,24 +82,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
     return false;
   };
-  /** 카메라가 건물 상자 안이면 캐릭터 쪽으로 당겨서 밖으로 뺀다 */
-  const pushOutOfBuildings = (cam: THREE.Vector3, target: THREE.Vector3) => {
-    const inside = (p: THREE.Vector3) => {
-      for (const b of buildings) {
-        const dx = p.x - b.x;
-        const dz = p.z - b.z;
-        if (dx * dx + dz * dz > (b.length + 4) ** 2) continue;
-        const c = Math.cos(b.angle);
-        const sn = Math.sin(b.angle);
-        const u = dx * c + dz * sn;
-        const v = -dx * sn + dz * c;
-        if (Math.abs(u) < b.length / 2 + 1.5 && Math.abs(v) < b.width / 2 + 1.5 && p.y < b.y + b.height + b.width * 0.4 + 1.5)
-          return true;
-      }
-      return false;
-    };
-    for (let i = 0; i < 24 && inside(cam); i++) cam.lerp(target, 0.12);
-  };
+
 
   const routeAt = (d: number) => {
     const { i, t } = locate(model, d);
@@ -114,14 +96,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   };
 
   const follow = useMemo(() => new FollowCamera(), []);
-  const cameraBehind = () => {
-    follow.snapBehind(camera, walkState.pos, walkState.heading);
-    pushOutOfBuildings(camera.position, follow.lookTarget);
-    if (controls) {
-      controls.target.copy(follow.lookTarget);
-      controls.update();
-    }
-  };
+  const cameraBehind = () => follow.snapBehind(camera, walkState.pos, walkState.heading);
 
   const checkpointToast = (i: number, extra = "") => {
     const c = checkpoints[i];
@@ -140,10 +115,13 @@ export default function Walker({ data }: { data: TerrainData }) {
     walkState.trekSeconds = 0;
     walkState.lastCheckpoint = 0;
     finished.current = false;
+    // 캐릭터에 가까이 다가가도 잘리지 않게 (자유 시점은 2 m)
+    camera.near = 0.5;
     cameraBehind();
-    checkpointToast(0, " — 조작: W A S D로 걷기 · Shift 빠르게 · 마우스 드래그로 둘러보기 · C 카메라 뒤로 · 초록 화살표를 따라가세요.");
+    checkpointToast(0, " — 조작: W A S D 걷기 · Shift 빠르게 · 화면을 클릭하면 마우스로 시점 회전, 휠로 줌 · Alt 커서 보이기 · C 카메라 뒤로 · 초록 화살표를 따라가세요.");
     return () => {
       camera.fov = 45;
+      camera.near = 2;
       camera.updateProjectionMatrix();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -172,7 +150,13 @@ export default function Walker({ data }: { data: TerrainData }) {
         return;
       }
       if (e.code === "KeyC") {
-        cameraBehind();
+        follow.recenter(walkState.heading);
+        return;
+      }
+      // 원신처럼 Alt 로 커서 보이기
+      if (e.code === "AltLeft" || e.code === "AltRight") {
+        e.preventDefault();
+        if (document.pointerLockElement) document.exitPointerLock();
         return;
       }
       if (MOVE_KEYS.has(e.code) || e.code === "ShiftLeft" || e.code === "ShiftRight") {
@@ -197,22 +181,64 @@ export default function Walker({ data }: { data: TerrainData }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cameraBehind 는 매 렌더 새로 만들어지지만 참조하는 값은 ref/stable
   }, [mode]);
 
-  // 사용자가 카메라를 돌리는 동안은 자동 추적을 멈춤
+  // 마우스 시점 조작 (원신 PC 방식): 클릭하면 포인터 잠금 → 마우스 이동으로 회전, 휠로 줌
+  // 포인터 잠금이 막힌 환경에서는 드래그로 회전
   useEffect(() => {
-    if (!controls) return;
-    const mark = () => (lastInteract.current = performance.now());
-    controls.addEventListener("start", mark);
-    gl.domElement.addEventListener("wheel", mark, { passive: true });
-    return () => {
-      controls.removeEventListener("start", mark);
-      gl.domElement.removeEventListener("wheel", mark);
+    if (mode !== "walk") return;
+    const el = gl.domElement;
+    let dragging = false;
+    const locked = () => document.pointerLockElement === el;
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 && e.button !== 2) return;
+      dragging = true;
+      if (!locked()) {
+        try {
+          const r = el.requestPointerLock() as unknown as Promise<void> | undefined;
+          r?.catch?.(() => {});
+        } catch {
+          /* iframe 등에서 거부되면 드래그로 */
+        }
+      }
     };
-  }, [controls, gl]);
+    const onUp = () => (dragging = false);
+    const onMove = (e: PointerEvent) => {
+      // 포인터 잠금 직후 브라우저가 가끔 보내는 비정상적으로 큰 이동량은 버림
+      if (Math.abs(e.movementX) > 250 || Math.abs(e.movementY) > 250) return;
+      if (locked()) follow.rotate(e.movementX, e.movementY, true);
+      else if (dragging) follow.rotate(e.movementX, e.movementY, false);
+    };
+    const onWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      follow.zoom(e.deltaY);
+    };
+    const onLock = () => useLookDev.getState().setPointerLocked(locked());
+    const noMenu = (e: Event) => e.preventDefault();
+    el.addEventListener("pointerdown", onDown);
+    window.addEventListener("pointerup", onUp);
+    window.addEventListener("pointermove", onMove);
+    el.addEventListener("wheel", onWheel, { passive: false });
+    el.addEventListener("contextmenu", noMenu);
+    document.addEventListener("pointerlockchange", onLock);
+    return () => {
+      el.removeEventListener("pointerdown", onDown);
+      window.removeEventListener("pointerup", onUp);
+      window.removeEventListener("pointermove", onMove);
+      el.removeEventListener("wheel", onWheel);
+      el.removeEventListener("contextmenu", noMenu);
+      document.removeEventListener("pointerlockchange", onLock);
+      if (locked()) document.exitPointerLock();
+      useLookDev.getState().setPointerLocked(false);
+      // 자유 시점으로 돌아갈 때 OrbitControls 가 지금 화면에서 이어받도록
+      if (controls) {
+        controls.target.copy(follow.lookTarget);
+        controls.update();
+      }
+    };
+  }, [mode, gl, follow, controls]);
 
   const fwd = useMemo(() => new THREE.Vector3(), []);
   const right = useMemo(() => new THREE.Vector3(), []);
   const mv = useMemo(() => new THREE.Vector3(), []);
-  const moveDir = useMemo(() => new THREE.Vector3(), []);
   const tmpP = useMemo(() => new THREE.Vector3(), []);
 
   const turnTo = (target: number, rate: number) => {
@@ -248,9 +274,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       turnTo(r.heading, Math.min(1, dt * 4));
     } else if (ax || az) {
       // 직접 조종: 카메라 기준 방향
-      camera.getWorldDirection(fwd);
-      fwd.y = 0;
-      fwd.normalize();
+      fwd.set(Math.sin(follow.viewYaw), 0, Math.cos(follow.viewYaw));
       right.set(-fwd.z, 0, fwd.x);
       mv.set(0, 0, 0).addScaledVector(fwd, az).addScaledVector(right, ax).normalize();
       const h0 = ground(ws.pos.x, ws.pos.z);
@@ -314,28 +338,17 @@ export default function Walker({ data }: { data: TerrainData }) {
     amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * 8);
     char.current.pose(phase.current, amount.current);
 
-    // 카메라 (followCamera.ts: 걷는 방향 뒤로 자연스럽게 전환)
-    if (controls) {
-      const dir = ws.moving ? moveDir.set(Math.sin(ws.heading), 0, Math.cos(ws.heading)) : null;
-      let slopeAhead = 0;
-      if (dir) slopeAhead = (ground(ws.pos.x + dir.x * 15, ws.pos.z + dir.z * 15) - ws.pos.y) / 15;
-      let followYaw: number | null = null;
-      if (auto) followYaw = routeAt(ws.d + 25).heading; // 자동 걷기: 굽은 길을 미리 보고 돌기
-      follow.update(camera, controls.target, {
-        dt,
-        pos: ws.pos,
-        moving: ws.moving,
-        moveDir: dir,
-        followYaw,
-        sprint: sprint > 1,
-        slopeAhead,
-        sinceInput: (performance.now() - lastInteract.current) / 1000,
-        ground,
-      });
-      pushOutOfBuildings(camera.position, follow.lookTarget);
-      controls.target.copy(follow.lookTarget);
-      controls.update();
-    }
+    // 카메라 (followCamera.ts: 원신식 마우스 시점 + 완만한 자동 좌우 추적)
+    follow.update(camera, {
+      dt,
+      pos: ws.pos,
+      moving: ws.moving,
+      moveYaw: ws.moving ? (auto ? routeAt(ws.d + 25).heading : ws.heading) : null,
+      ground,
+      blocked: (p) => insideBuilding(p, 0.4, true),
+    });
+    // 카메라가 너무 가까우면 캐릭터를 숨김 (원신처럼 시야 확보)
+    root.visible = follow.camDist > 1.1;
 
     // HUD (5 Hz)
     hudTimer.current += dtRaw;

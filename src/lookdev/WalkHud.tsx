@@ -41,6 +41,10 @@ export default function WalkHud({ route }: { route: RouteData }) {
   const lost = s.hud.manual && s.hud.offRoute > 40;
 
   return (
+    <>
+    <div className="camhint">
+      {s.pointerLocked ? "마우스로 시점 회전 · 휠 줌 · Alt 커서 보이기" : "화면을 클릭하면 마우스로 시점 회전 (드래그도 가능) · 휠 줌"}
+    </div>
     <div className="walkhud">
       <div className="row">
         <button
@@ -77,5 +81,6 @@ export default function WalkHud({ route }: { route: RouteData }) {
         ))}
       </div>
     </div>
+    </>
   );
 }

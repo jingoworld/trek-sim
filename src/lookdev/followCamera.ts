@@ -1,56 +1,58 @@
 import * as THREE from "three";
 
 /**
- * 3인칭 추적 카메라 (다른 3인칭 어드벤처 게임의 관례를 따름)
+ * 3인칭 추적 카메라 — 원신(PC) 조작감을 모티브로
  *
- * - 걷는 방향 뒤로 천천히 돌아감 (젤다 BotW/TotK). 옆으로 걸으면 완만하게 궤도를 돌고,
- *   카메라 쪽으로 걸어오면 돌지 않음 (원신)
- * - 마우스로 돌린 뒤 잠시 손을 떼면 자동 추적이 서서히 다시 켜짐 (원신)
- * - 바라보는 점을 진행 방향으로 조금 앞당겨 앞 풍경을 더 보여줌 (Journey)
- * - 오르막에선 올려다보고, 내리막에선 내려다봄 (언차티드)
- * - 달리기(Shift) 때 조금 뒤로 빠지고 시야각이 넓어짐 (Horizon)
- * - 지형이 시야를 가리면 앞으로 당겨짐. 빨리 당기고 천천히 복귀
- * - 위치·각도는 지수 감쇠(프레임 속도와 무관)로 부드럽게
+ * - 마우스 이동 = 시점 회전 (포인터 잠금, 커서 숨김). Alt/Esc 로 커서 표시
+ *   포인터 잠금이 막힌 환경(iframe 등)에서는 드래그로 회전
+ * - 휠 = 줌 (2.5 ~ 16 m, 부드럽게)
+ * - 위아래 각도 제한: 아래에서 올려다보기 ~ 위에서 내려다보기. 올려다보면 카메라가 지면에 닿으며 다가옴
+ * - 자동 추적은 '움직이는 중 + 잠시 마우스를 안 쓸 때' 좌우로만 완만하게 (상하 각도는 건드리지 않음)
+ * - 지형·건물이 가리면 빨리 당기고 천천히 복귀
+ * - 카메라 상태(방위·고도각·거리)를 이 클래스가 직접 소유 → 다른 컨트롤과 다투지 않음
  */
 
 export interface CamTuning {
   fov: number;
-  sprintFov: number;
-  radius: number;
-  sprintRadius: number;
-  phi: number; // 기본 극각 (라디안, 0 = 바로 위)
+  minDist: number;
+  maxDist: number;
+  startDist: number;
+  minPitch: number; // 라디안, 수평 기준 (- = 아래에서 올려다봄)
+  maxPitch: number; // + = 위에서 내려다봄
+  startPitch: number;
   lookHeight: number; // 발 위 바라보는 높이
-  lookAhead: number; // 최대 앞당김 (m)
-  yawRate: number; // 뒤로 돌아가는 속도 (1/s)
-  pitchRate: number;
+  mouseSens: number; // rad/px (포인터 잠금)
+  dragSens: number; // rad/px (드래그)
+  zoomSens: number;
+  followRate: number; // 자동 좌우 추적 속도 (1/s)
   idleDelay: number; // 마우스 조작 후 자동 추적까지 (s)
   blendIn: number; // 자동 추적이 다시 켜지는 데 걸리는 시간 (s)
 }
 
 export const DEFAULT_TUNING: CamTuning = {
   fov: 55,
-  sprintFov: 61,
-  radius: 8,
-  sprintRadius: 10,
-  phi: THREE.MathUtils.degToRad(79), // 수평선 위 11°
-  lookHeight: 1.9, // 캐릭터 가슴 조금 위 → 캐릭터가 화면 중앙 약간 아래
-  lookAhead: 1.5,
-  yawRate: 1.6,
-  pitchRate: 1.2,
-  idleDelay: 1.2,
-  blendIn: 1.0,
+  minDist: 2.5,
+  maxDist: 16,
+  startDist: 8,
+  minPitch: THREE.MathUtils.degToRad(-35),
+  maxPitch: THREE.MathUtils.degToRad(70),
+  startPitch: THREE.MathUtils.degToRad(10),
+  lookHeight: 1.7,
+  mouseSens: 0.0024,
+  dragSens: 0.005,
+  zoomSens: 0.0012,
+  followRate: 0.9,
+  idleDelay: 0.8,
+  blendIn: 1.2,
 };
 
-export interface CamInput {
+export interface CamFrame {
   dt: number;
   pos: THREE.Vector3; // 캐릭터 발 위치
   moving: boolean;
-  moveDir: THREE.Vector3 | null; // 이동 방향 (수평 단위 벡터)
-  followYaw: number | null; // 따라갈 진행 방위 (자동 걷기: 앞 코스 방향), null 이면 moveDir 사용
-  sprint: boolean;
-  slopeAhead: number; // 앞쪽 경사 (+ 오르막)
-  sinceInput: number; // 마지막 마우스 조작 후 경과 (s)
+  moveYaw: number | null; // 진행 방위 (자동 걷기는 앞 코스 방향)
   ground: (x: number, z: number) => number;
+  blocked?: (p: THREE.Vector3) => boolean; // 건물 등 (선택)
 }
 
 const wrap = (a: number) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
@@ -58,118 +60,112 @@ const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
 export class FollowCamera {
   t: CamTuning;
+  /** 카메라가 있는 쪽의 방위 (캐릭터 기준). 0 = +z */
+  yaw = 0;
+  pitch: number;
+  dist: number;
+  private distNow: number;
+  /** 실제 카메라–바라보는 점 거리 (가림으로 줄어든 값) */
+  camDist = 8;
+  private collide = Infinity;
   private target = new THREE.Vector3();
-  private ahead = new THREE.Vector3();
-  private sph = new THREE.Spherical();
-  private tmp = new THREE.Vector3();
-  private baseRadius: number; // 사용자가 휠로 정한 거리
-  private collide = Infinity; // 지형 가림으로 줄어든 거리
-  private fovNow: number;
+  private smoothPos = new THREE.Vector3();
+  private lastInput = -1e9;
+  private dir = new THREE.Vector3();
+  private p = new THREE.Vector3();
 
   constructor(t: CamTuning = DEFAULT_TUNING) {
     this.t = t;
-    this.baseRadius = t.radius;
-    this.fovNow = t.fov;
-  }
-
-  /** 캐릭터 바로 뒤로 즉시 배치 */
-  snapBehind(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, heading: number) {
-    this.target.set(pos.x, pos.y + this.t.lookHeight, pos.z);
-    this.ahead.set(0, 0, 0);
-    this.baseRadius = this.t.radius;
-    this.collide = Infinity;
-    this.sph.set(this.t.radius, this.t.phi, heading + Math.PI);
-    camera.position.copy(this.target).add(this.tmp.setFromSpherical(this.sph));
-    this.fovNow = this.t.fov;
-    camera.fov = this.fovNow;
-    camera.updateProjectionMatrix();
+    this.pitch = t.startPitch;
+    this.dist = t.startDist;
+    this.distNow = t.startDist;
   }
 
   get lookTarget() {
     return this.target;
   }
 
-  /** 매 프레임: 카메라 위치와 바라보는 점을 갱신 (OrbitControls 의 마우스 회전 결과를 이어받음) */
-  update(camera: THREE.PerspectiveCamera, prevTarget: THREE.Vector3, input: CamInput) {
-    const dt = input.dt;
+  /** 카메라가 보는 수평 방위 (캐릭터 이동 기준) */
+  get viewYaw() {
+    return this.yaw + Math.PI;
+  }
+
+  /** 마우스 이동량 적용 */
+  rotate(dx: number, dy: number, locked: boolean) {
+    const s = locked ? this.t.mouseSens : this.t.dragSens;
+    this.yaw -= dx * s;
+    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * s, this.t.minPitch, this.t.maxPitch);
+    this.lastInput = performance.now();
+  }
+
+  zoom(deltaY: number) {
+    this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(deltaY * this.t.zoomSens), this.t.minDist, this.t.maxDist);
+    this.lastInput = performance.now();
+  }
+
+  /** 캐릭터 바로 뒤로 즉시 배치 */
+  snapBehind(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, heading: number) {
+    this.yaw = heading + Math.PI;
+    this.pitch = this.t.startPitch;
+    this.smoothPos.copy(pos);
+    this.collide = Infinity;
+    this.distNow = this.dist;
+    camera.fov = this.t.fov;
+    camera.updateProjectionMatrix();
+  }
+
+  /** 캐릭터 뒤로 돌리기 (C 키) */
+  recenter(heading: number) {
+    this.yaw += wrap(heading + Math.PI - this.yaw);
+    this.pitch = this.t.startPitch;
+  }
+
+  update(camera: THREE.PerspectiveCamera, f: CamFrame) {
+    const dt = f.dt;
     const t = this.t;
 
-    // 1) 현재 각도 = 마우스로 돌린 결과 포함
-    this.sph.setFromVector3(this.tmp.copy(camera.position).sub(prevTarget));
-    // 사용자가 휠로 바꾼 거리 기억 (지형 충돌로 줄어든 경우는 제외)
-    if (input.sinceInput < 0.3 && this.sph.radius < this.collide - 0.5)
-      this.baseRadius = THREE.MathUtils.clamp(this.sph.radius, 4, 60);
+    // 캐릭터 위치를 살짝 감쇠해 따라감 (발걸음 흔들림 흡수)
+    this.smoothPos.lerp(f.pos, damp(18, dt));
+    this.target.set(this.smoothPos.x, this.smoothPos.y + t.lookHeight, this.smoothPos.z);
 
-    // 2) 바라보는 점: 발 + 높이 + 진행 방향으로 앞당김
-    // 앞당김은 카메라 시선 방향 성분만 (옆으로 걸을 때 캐릭터가 화면 구석으로 밀리지 않게)
-    const wantAhead = this.tmp.set(0, 0, 0);
-    if (input.moving && input.moveDir) {
-      const camYaw0 = this.sph.theta + Math.PI;
-      const fx = Math.sin(camYaw0);
-      const fz = Math.cos(camYaw0);
-      const along = Math.max(0, input.moveDir.x * fx + input.moveDir.z * fz);
-      wantAhead.set(fx, 0, fz).multiplyScalar(along * t.lookAhead * (input.sprint ? 1.4 : 1));
+    // 자동 좌우 추적: 움직이는 중이고 잠시 마우스를 쓰지 않을 때만
+    const since = (performance.now() - this.lastInput) / 1000;
+    const blend = THREE.MathUtils.clamp((since - t.idleDelay) / t.blendIn, 0, 1);
+    if (f.moving && f.moveYaw !== null && blend > 0) {
+      const want = f.moveYaw + Math.PI;
+      const diff = wrap(want - this.yaw);
+      // 카메라 쪽으로 걸어올 때는 돌지 않음, 옆걸음은 천천히
+      const facing = Math.cos(wrap(f.moveYaw - this.viewYaw)); // 1 앞, 0 옆, -1 뒤
+      const w = THREE.MathUtils.clamp((facing + 0.7) / 1.7, 0, 1);
+      this.yaw += diff * damp(t.followRate * w, dt) * blend;
     }
-    this.ahead.lerp(wantAhead, damp(2.5, dt));
-    this.target.set(input.pos.x + this.ahead.x, input.pos.y + t.lookHeight, input.pos.z + this.ahead.z);
 
-    // 3) 자동 추적 (마우스 조작 후 잠시 쉬면 서서히 켜짐)
-    const blend = THREE.MathUtils.clamp((input.sinceInput - t.idleDelay) / t.blendIn, 0, 1);
-    if (input.moving && blend > 0) {
-      const yaw =
-        input.followYaw ?? (input.moveDir ? Math.atan2(input.moveDir.x, input.moveDir.z) : null);
-      if (yaw !== null) {
-        const want = yaw + Math.PI; // 진행 방향의 뒤
-        const diff = wrap(want - this.sph.theta);
-        // 이동 방향과 카메라 시선의 각도: 앞으로(0) 빨리, 옆으로(90°) 천천히, 카메라 쪽으로(180°) 안 돔
-        const camYaw = this.sph.theta + Math.PI;
-        const facing = Math.cos(wrap(yaw - camYaw)); // 1 앞, 0 옆, -1 뒤
-        const w = THREE.MathUtils.clamp((facing + 0.35) / 1.35, 0, 1);
-        this.sph.theta += diff * damp(t.yawRate * (0.25 + 0.75 * w) * w, dt) * blend;
+    // 줌은 부드럽게
+    this.distNow += (this.dist - this.distNow) * damp(10, dt);
+
+    // 방향 벡터 (바라보는 점 → 카메라)
+    const cp = Math.cos(this.pitch);
+    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+
+    // 가림: 지형·건물에 닿는 거리까지
+    const full = this.distNow;
+    let hit = full;
+    const steps = 24;
+    for (let i = 1; i <= steps; i++) {
+      const r = (full * i) / steps;
+      this.p.copy(this.target).addScaledVector(this.dir, r);
+      if (f.ground(this.p.x, this.p.z) + 0.35 > this.p.y || (f.blocked && f.blocked(this.p))) {
+        hit = Math.max(0.6, r - full / steps);
+        break;
       }
-      // 경사에 따라 위·아래로
-      const wantPhi = THREE.MathUtils.clamp(t.phi + THREE.MathUtils.clamp(input.slopeAhead, -0.6, 0.6) * 0.35, 1.05, 1.55);
-      this.sph.phi += (wantPhi - this.sph.phi) * damp(t.pitchRate, dt) * blend;
     }
-    // 거리: 휠로 정한 값 유지(지형 충돌 뒤에도 복귀), 달리기 때만 조금 뒤로
-    const wantR = this.baseRadius + (input.sprint && input.moving ? t.sprintRadius - t.radius : 0);
-    this.sph.radius += (wantR - this.sph.radius) * damp(2, dt);
-
-    // 4) 지형 가림: 먼저 카메라를 위로 올려 보고(오르막 뒤에서 흔한 상황), 그래도 가리면 앞으로 당김
-    const full = Math.max(this.sph.radius, 0.1);
-    const blockedAt = (phi: number) => {
-      const d = this.tmp.setFromSpherical(new THREE.Spherical(1, phi, this.sph.theta));
-      for (let i = 2; i <= 20; i++) {
-        const rr = (full * i) / 20;
-        if (input.ground(this.target.x + d.x * rr, this.target.z + d.z * rr) + 0.8 > this.target.y + d.y * rr)
-          return rr;
-      }
-      return Infinity;
-    };
-    let phi = this.sph.phi;
-    let hit = blockedAt(phi);
-    for (let k = 0; k < 8 && hit < full && phi > 0.75; k++) {
-      phi -= 0.06;
-      hit = blockedAt(phi);
-    }
-    // 올린 각도는 부드럽게 반영 (가리는 동안 유지, 풀리면 3)의 복귀 로직이 천천히 내림)
-    if (phi < this.sph.phi) this.sph.phi += (phi - this.sph.phi) * damp(6, dt);
-    const hitR = hit < full ? Math.max(4, hit - full / 20) : full;
-    // 빨리 당기고 천천히 복귀
-    this.collide = hitR < this.collide ? hitR : this.collide + (hitR - this.collide) * damp(1.5, dt);
+    this.collide = hit < this.collide ? hit : this.collide + (hit - this.collide) * damp(3, dt);
     const r = Math.min(full, this.collide);
-    const dir = this.tmp.setFromSpherical(new THREE.Spherical(1, this.sph.phi, this.sph.theta));
+    this.camDist = r;
 
-    camera.position.copy(this.target).addScaledVector(dir, r);
-    const gy = input.ground(camera.position.x, camera.position.z) + 1.0;
+    camera.position.copy(this.target).addScaledVector(this.dir, r);
+    const gy = f.ground(camera.position.x, camera.position.z) + 0.3;
     if (camera.position.y < gy) camera.position.y = gy;
-
-    // 5) 달리기 시야각
-    const wantFov = input.sprint && input.moving ? t.sprintFov : t.fov;
-    this.fovNow += (wantFov - this.fovNow) * damp(3, dt);
-    if (Math.abs(camera.fov - this.fovNow) > 0.01) {
-      camera.fov = this.fovNow;
-      camera.updateProjectionMatrix();
-    }
+    camera.lookAt(this.target);
   }
 }

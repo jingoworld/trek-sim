@@ -37,6 +37,7 @@ interface LookDevState {
   hud: WalkHud;
   toast: Toast | null;
   restartToken: number;
+  pointerLocked: boolean;
   resumeToken: number;
   viewToken: number;
   setPreset: (p: PresetId) => void;
@@ -51,6 +52,7 @@ interface LookDevState {
   showToast: (t: Omit<Toast, "id">) => void;
   clearToast: (id: number) => void;
   restart: () => void;
+  setPointerLocked: (v: boolean) => void;
   resume: () => void;
 }
 
@@ -67,6 +69,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   hud: { d: 0, y: 0, trekSeconds: 0, speedKmh: 0, manual: false, offRoute: 0 },
   toast: null,
   restartToken: 0,
+  pointerLocked: false,
   resumeToken: 0,
   viewToken: 0,
   setPreset: (preset) => set({ preset }),
@@ -80,6 +83,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   setHud: (hud) => set({ hud }),
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),
   clearToast: (id) => set((s) => (s.toast?.id === id ? { toast: null } : {})),
+  setPointerLocked: (pointerLocked) => set({ pointerLocked }),
   restart: () => set((s) => ({ restartToken: s.restartToken + 1, playing: false })),
   resume: () => set((s) => ({ resumeToken: s.resumeToken + 1 })),
 }));
