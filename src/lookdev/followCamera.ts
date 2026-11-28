@@ -68,8 +68,8 @@ export class FollowCamera {
   pitch: number;
   dist: number;
   private distNow: number;
-  /** 가림 때문에 임시로 들어 올린 각도 (라디안) */
-  private lift = 0;
+  /** 지면 때문에 올린 높이 (부드럽게 감쇠) */
+  private push = 0;
   /** 실제 카메라–바라보는 점 거리 (가림으로 줄어든 값) */
   camDist = 8;
   private collide = Infinity;
@@ -155,40 +155,20 @@ export class FollowCamera {
     this.distNow += (this.dist - this.distNow) * damp(10, dt);
 
     // 방향 벡터 (바라보는 점 → 카메라)
-    // 가림 검사: 바라보는 점 → 카메라 방향으로 지형·건물에 닿는 거리
-    const full = this.distNow;
-    const steps = 24;
-    const hitAt = (pitch: number) => {
-      const cp = Math.cos(pitch);
-      this.dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
-      for (let i = 1; i <= steps; i++) {
-        const r = (full * i) / steps;
-        this.p.copy(this.target).addScaledVector(this.dir, r);
-        if (this.groundUnder(f, this.p.x, this.p.z) + CLEARANCE > this.p.y || (f.blocked && f.blocked(this.p)))
-          return Math.max(0.6, r - full / steps);
-      }
-      return full;
-    };
-    // 뒤쪽 오르막에 가리면 원신처럼 먼저 카메라를 위로 들어 올리고(최대 +30°), 그래도 가리면 당긴다.
-    // 들어 올린 각도는 사용자가 정한 각도와 별개로, 가림이 풀리면 천천히 원래대로
-    let wantLift = 0;
-    if (hitAt(this.pitch + this.lift) < full * 0.85) {
-      for (let k = 1; k <= 6; k++) {
-        const l = k * 0.09;
-        if (this.pitch + l > t.maxPitch) break;
-        wantLift = l;
-        if (hitAt(this.pitch + l) >= full * 0.85) break;
-      }
-    }
-    this.lift += (wantLift - this.lift) * damp(wantLift > this.lift ? 6 : 1.5, dt);
-    const hit = hitAt(this.pitch + this.lift); // this.dir 도 이 각도로 설정됨
-    this.collide = hit < this.collide ? hit : this.collide + (hit - this.collide) * damp(3, dt);
-    const r = Math.min(full, this.collide);
+    // 시야를 가리는 지형·물체는 당기지 않고 점무늬로 비워 보여준다(materials.ts seeThrough).
+    // 예전처럼 가릴 때마다 카메라를 당겼다 놓으면 먼 거리에서 덜덜 떨림 → 거리는 사용자가 정한 대로 유지
+    const cp = Math.cos(this.pitch);
+    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    const r = this.distNow;
     this.camDist = r;
 
     camera.position.copy(this.target).addScaledVector(this.dir, r);
     // 카메라를 '점'이 아니라 반지름 CLEARANCE 의 구로 보고 지면 위에 둔다 (근평면이 땅을 파고들어 땅 너머가 보이지 않게)
     const gy = this.groundUnder(f, camera.position.x, camera.position.z) + CLEARANCE;
+    // 지면 위로 올리는 양도 부드럽게 (울퉁불퉁한 땅에서 떨리지 않게)
+    const push = Math.max(0, gy - camera.position.y);
+    this.push = push > this.push ? push : this.push + (push - this.push) * damp(4, dt);
+    camera.position.y += this.push;
     if (camera.position.y < gy) camera.position.y = gy;
     camera.lookAt(this.target);
   }

@@ -11,6 +11,13 @@ export function setShaderOctaves(n: number) {
 }
 const octDefine = () => `#define FBM_OCT ${FBM_OCTAVES}\n`;
 
+/** 시야 가림 투명 처리(디더링): 카메라 → 캐릭터 시선 위의 물체를 점무늬로 비운다 */
+export const seeThrough = {
+  uSeeA: { value: new THREE.Vector3() }, // 카메라
+  uSeeB: { value: new THREE.Vector3() }, // 캐릭터 (가슴 높이)
+  uSeeOn: { value: 0 },
+};
+
 export const atmo = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uZenith: { value: new THREE.Color() },
@@ -25,6 +32,7 @@ export const atmo = {
   uFogFalloff: { value: 1 / 1300 },
   uFogBase: { value: 1500 },
   uTime: { value: 0 },
+  uNight: { value: 0 },
 };
 
 const NOISE = /* glsl */ `
@@ -108,7 +116,12 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   // 등산로: 흙길 색. 멀리서는 밉맵으로 자연스럽게 옅어짐
   vec2 tuv = (p.xz - uTrailRect.xy) / uTrailRect.zw;
   if (tuv.x > 0.0 && tuv.x < 1.0 && tuv.y > 0.0 && tuv.y < 1.0) {
-    float tr = texture2D(uTrail, tuv).r;
+    vec4 trs = texture2D(uTrail, tuv);
+  #ifndef CORRIDOR_MESH
+    // 코스 정밀 지면 구역: 거친(10 m) 지형은 그리지 않고 정밀 메시가 채운다
+    if (trs.b > 0.5) discard;
+  #endif
+    float tr = trs.r;
     float path = smoothstep(0.2, 0.55, tr);
     vec3 dirt = mix(srgb(0.70, 0.62, 0.50), srgb(0.80, 0.74, 0.63), n3);
     col = mix(col, dirt, path * (1.0 - rockAmt * 0.6));
@@ -132,7 +145,7 @@ function injectAtmosphere(
     noColorMul?: boolean;
   }
 ) {
-  Object.assign(shader.uniforms, atmo);
+  Object.assign(shader.uniforms, atmo, seeThrough);
   if (opts.nearRect) shader.uniforms.uNearRect = { value: opts.nearRect };
 
   shader.vertexShader =
@@ -199,6 +212,23 @@ function injectAtmosphere(
       gl_FragColor.rgb = mix(gl_FragColor.rgb, skyHaze(rd), f);
     }`
   );
+  // 시야 가림 디더링: 시선(카메라→캐릭터) 둘레 원뿔 안의 조각을 점무늬로 버림 (그림자 계산에는 영향 없음)
+  frag = frag.replace(
+    "void main() {",
+    `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn;
+    void main() {
+      if (uSeeOn > 0.5) {
+        vec3 ab = uSeeB - uSeeA;
+        float L2 = max(dot(ab, ab), 1e-4);
+        float t = clamp(dot(vWPos - uSeeA, ab) / L2, 0.0, 1.0);
+        float d = length(vWPos - (uSeeA + ab * t));
+        float rad = mix(0.4, 1.6, t);
+        // 카메라 바로 앞과 캐릭터 발밑 근처는 남김
+        float fade = (1.0 - smoothstep(rad * 0.55, rad, d)) * smoothstep(0.02, 0.1, t) * (1.0 - smoothstep(0.82, 0.92, t));
+        float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+        if (fade * 0.85 > ign) discard;
+      }`
+  );
   shader.fragmentShader = frag;
 }
 
@@ -233,7 +263,8 @@ const gradientMap = () => (gradient ??= makeGradientMap());
 export function makeTerrainMaterial(
   far: boolean,
   nearRect: THREE.Vector4,
-  trails?: { tex: THREE.Texture; rect: THREE.Vector4 }
+  trails?: { tex: THREE.Texture; rect: THREE.Vector4 },
+  corridor = false
 ) {
   const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap() });
   // 혹시 카메라가 지면 아래로 가도 투명하게 뚫려 보이지 않도록 양면으로 그림 (그림자는 앞면 기준)
@@ -241,7 +272,13 @@ export function makeTerrainMaterial(
     m.side = THREE.DoubleSide;
     m.shadowSide = THREE.FrontSide;
   }
-  if (trails) m.defines = { TERRAIN_TRAILS: "" };
+  if (trails) m.defines = corridor ? { TERRAIN_TRAILS: "", CORRIDOR_MESH: "" } : { TERRAIN_TRAILS: "" };
+  if (corridor) {
+    // 정밀 지면이 경계에서 거친 지형과 겹쳐도 앞에 보이도록
+    m.polygonOffset = true;
+    m.polygonOffsetFactor = -1;
+    m.polygonOffsetUnits = -2;
+  }
   m.onBeforeCompile = (s) => {
     if (trails) {
       s.uniforms.uTrail = { value: trails.tex };
@@ -249,7 +286,7 @@ export function makeTerrainMaterial(
     }
     injectAtmosphere(s, { terrain: true, far, nearRect });
   };
-  m.customProgramCacheKey = () => (far ? "terrain-far" : "terrain-near") + FBM_OCTAVES;
+  m.customProgramCacheKey = () => (far ? "terrain-far" : corridor ? "terrain-corridor" : "terrain-near") + FBM_OCTAVES;
   return m;
 }
 
@@ -307,7 +344,7 @@ void main(){
 export const skyFragment = /* glsl */ `
 varying vec3 vDir;
 uniform vec3 uZenith; uniform vec3 uSunDisk; uniform vec3 uCloudLit; uniform vec3 uCloudShade;
-uniform float uCloudCover; uniform float uTime;
+uniform float uCloudCover; uniform float uTime; uniform float uNight;
 ${NOISE}
 ${ATMO}
 float fbm2(vec2 p){ return fbm(vec3(p, 0.0)); }
@@ -321,6 +358,7 @@ void main(){
   col = mix(skyHaze(rd), col, smoothstep(0.0, 0.22, y));
 
   // 셀 셰이딩 구름
+  float cov_out = 0.0;
   if (y > 0.0) {
     vec2 uv = rd.xz / (y + 0.15) * 1.3 + vec2(uTime * 0.006, uTime * 0.002);
     float c = fbm2(uv * 1.6);
@@ -332,10 +370,46 @@ void main(){
     cov *= smoothstep(0.02, 0.18, y);
     cc = mix(cc, skyHaze(rd), (1.0 - smoothstep(0.02, 0.35, y)) * 0.6);
     col = mix(col, cc, cov);
+    cov_out = cov;
   }
-  // 태양 원반
-  col = mix(col, uSunDisk * 1.6, smoothstep(0.99955, 0.99975, s));
+  // 별 (밤)
+  if (uNight > 0.01 && y > 0.0) {
+    vec3 cell = floor(rd * 320.0);
+    float hs = hash3(cell);
+    float star = step(0.9972, hs) * smoothstep(0.02, 0.2, y) * (1.0 - smoothstep(0.55, 0.62, cov_out));
+    col += vec3(0.85, 0.9, 1.0) * star * uNight * (0.65 + 0.35 * sin(uTime * 2.0 + hs * 60.0));
+  }
+  // 해 또는 달 원반 (밤에는 uSunDir 이 달 방향)
+  col = mix(col, uSunDisk * mix(1.6, 1.1, uNight), smoothstep(mix(0.99955, 0.99965, uNight), mix(0.99975, 0.99985, uNight), s));
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+
+/**
+ * 거친 지형의 그림자용 깊이 재질: 코스 정밀 지면 구역(trails B 채널)은 그림자도 만들지 않음.
+ * (화면에서 지운 지형이 그림자만 남겨 흙길 위에 검은 띠를 만들던 문제 방지)
+ */
+export function makeTerrainDepthMaterial(trails: { tex: THREE.Texture; rect: THREE.Vector4 }) {
+  const m = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uTrail = { value: trails.tex };
+    s.uniforms.uTrailRect = { value: trails.rect };
+    s.vertexShader =
+      "varying vec3 vWPosD;\n" +
+      s.vertexShader.replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\n vWPosD = (modelMatrix * vec4(transformed, 1.0)).xyz;"
+      );
+    s.fragmentShader =
+      "varying vec3 vWPosD;\nuniform sampler2D uTrail;\nuniform vec4 uTrailRect;\n" +
+      s.fragmentShader.replace(
+        "void main() {",
+        `void main() {
+          vec2 tuvD = (vWPosD.xz - uTrailRect.xy) / uTrailRect.zw;
+          if (tuvD.x > 0.0 && tuvD.x < 1.0 && tuvD.y > 0.0 && tuvD.y < 1.0 && texture2D(uTrail, tuvD).b > 0.5) discard;`
+      );
+  };
+  m.customProgramCacheKey = () => "terrain-depth";
+  return m;
+}

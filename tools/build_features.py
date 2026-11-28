@@ -127,7 +127,38 @@ def main():
                  min=round(float(ys.min())), max=round(float(ys.max())))
     print("  route:", stats)
 
-    # ---- 래스터: R=모든 길, G=코스 (2배 해상도로 그린 뒤 축소 → 안티에일리어싱) ----
+    # ---- 갈림길: 코스 위 노드 중 다른 길이 갈라지는 곳 ----
+    on_path = set(path)
+    junctions = []
+    cp_xy = [loc(lo, la) for _, la, lo in ROUTE[:-1]]
+    for k in range(1, len(path) - 1):
+        node = path[k]
+        if g.degree(node) < 3:
+            continue
+        branches = []
+        for nb in g.neighbors(node):
+            if nb in on_path:
+                continue
+            v = np.array(nb) - np.array(node)
+            n_ = np.linalg.norm(v)
+            if n_ > 0.5:
+                branches.append([round(float(v[0] / n_), 3), round(float(v[1] / n_), 3)])
+        if not branches:
+            continue
+        if any(math.dist(node, j["p"]) < 40 for j in junctions):
+            continue  # 가까운 갈림길은 하나로
+        if any(math.dist(node, c) < 25 for c in cp_xy):
+            continue  # 체크포인트에는 이미 안내판이 있음
+        i = int(np.argmin(((pts - node) ** 2).sum(1)))
+        nxt = np.array(path[min(k + 1, len(path) - 1)]) - np.array(node)
+        nxt = nxt / (np.linalg.norm(nxt) + 1e-9)
+        junctions.append(dict(p=node, x=round(node[0], 1), z=round(node[1], 1), d=round(float(cum[i]), 1),
+                              route=[round(float(nxt[0]), 3), round(float(nxt[1]), 3)], branches=branches))
+    for j in junctions:
+        j.pop("p")
+    print(f"  junctions: {len(junctions)}")
+
+    # ---- 래스터: R=모든 길, G=코스, B=코스 정밀 지면 구역(±6.5 m, 이 안의 거친 지형은 그리지 않음) ----
     W = int((G["width"] - 1) * G["cell"] / RES) + 1
     Ht = int((G["height"] - 1) * G["cell"] / RES) + 1
     ss = 2
@@ -141,10 +172,15 @@ def main():
     img = Image.new("L", (W * ss, Ht * ss), 0)
     dg = ImageDraw.Draw(img)
     dg.line([px(p) for p in path], fill=255, width=round(4.0 / RES * ss), joint="curve")
+    imb = Image.new("L", (W * ss, Ht * ss), 0)
+    dbb = ImageDraw.Draw(imb)
+    centre = [(float(x), float(z)) for (x, z) in pts[::2]]  # 화면의 코스 모델과 같은 10 m 간격 점
+    dbb.line([px(p) for p in centre], fill=255, width=round(13.0 / RES * ss), joint="curve")
+    bch = np.array(imb.resize((W, Ht), Image.BILINEAR))
     r = np.array(imr.resize((W, Ht), Image.BILINEAR))
     gch = np.array(img.resize((W, Ht), Image.BILINEAR))
     out = np.zeros((Ht, W, 4), np.uint8)
-    out[..., 0], out[..., 1], out[..., 3] = r, gch, 255
+    out[..., 0], out[..., 1], out[..., 2], out[..., 3] = r, gch, bch, 255
     Image.fromarray(out, "RGBA").save(os.path.join(TERRAIN, "trails.png"), optimize=True)
 
     # ---- 건물 (최소 회전 직사각형) ----
@@ -184,6 +220,8 @@ def main():
                    points=[[round(float(x), 1), round(float(y), 1), round(float(z), 1)] for (x, z), y in zip(pts[::2], ys[::2])],
                    profile=[[round(float(cum[i]), 1), round(float(ys_s[i]), 1)] for i in range(0, n, 4)]),
         buildings=bld,
+        junctions=junctions,
+        corridorHalfWidth=6.5,
     )
     json.dump(feats, open(os.path.join(TERRAIN, "features.json"), "w"), separators=(",", ":"))
     print(f"  trails.png {W}x{Ht}, buildings {len(bld)}")

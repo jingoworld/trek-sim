@@ -18,6 +18,7 @@ export const REWARD = {
   xpPerAscent: 1, // 오른 고도 1 m 당 1
   ptPerMeter: 0.05, // 20 m 당 1
   ptPerAscent: 0.25, // 4 m 당 1
+  offTrailFactor: 0.25, // 등산로 밖은 경험치·포인트 25%
   checkpoint: { xp: 30, pt: 10 },
   finish: { xp: 300, pt: 100 },
 };
@@ -117,7 +118,7 @@ interface ProfileState {
   // 일시 상태 (저장 안 함)
   gains: Gain[];
   levelUp: number | null;
-  addWalk: (meters: number, ascent: number) => void;
+  addWalk: (meters: number, ascent: number, offTrailFrac?: number) => void;
   award: (xp: number, pt: number, label?: string) => void;
   completeCourse: (id: string, seconds: number) => void;
   buy: (id: string) => string | null; // 실패 사유 또는 null
@@ -154,12 +155,14 @@ export const useProfile = create<ProfileState>()(
         ...fresh(),
         gains: [],
         levelUp: null,
-        addWalk: (meters, ascent) => {
+        addWalk: (meters, ascent, offTrailFrac = 0) => {
           const s = get();
           const mastery = { ...s.mastery };
           for (const id of Object.values(s.equipped)) mastery[id] = (mastery[id] ?? 0) + meters;
           set({ totalM: s.totalM + meters, totalAscent: s.totalAscent + ascent, mastery });
-          addXp(meters * REWARD.xpPerMeter + ascent * REWARD.xpPerAscent, meters * REWARD.ptPerMeter + ascent * REWARD.ptPerAscent);
+          // 등산로 밖에서 걸은 몫은 보상 25%
+          const f = 1 - offTrailFrac * (1 - REWARD.offTrailFactor);
+          addXp((meters * REWARD.xpPerMeter + ascent * REWARD.xpPerAscent) * f, (meters * REWARD.ptPerMeter + ascent * REWARD.ptPerAscent) * f);
         },
         award: (xp, pt, label) => {
           addXp(xp, pt);

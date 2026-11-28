@@ -342,3 +342,15 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .hud-panel:not(.compact) button { font-size: 12px; padding: 5px 9px; }
   .hud-panel .cap { width: 36px; font-size: 11px; }
 }
+
+.walkhud button.run { min-width: 76px; }
+.walkhud .offtrail { font-size: 11px; font-weight: 700; color: #ffb36b; padding: 3px 8px; border-radius: 6px; background: rgba(255,140,60,.15); }
+
+.worldclock {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 10; pointer-events: auto;
+  font-size: 15px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: .02em;
+  padding: 5px 12px; border-radius: 999px; background: rgba(20,26,38,.5); border: 1px solid rgba(255,255,255,.14);
+  backdrop-filter: blur(6px);
+}
+.worldclock span { color: #ffd27a; margin-right: 2px; }
+@media (pointer: coarse) { .worldclock { top: calc(8px + env(safe-area-inset-top)); left: 42%; font-size: 13px; } }

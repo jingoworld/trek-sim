@@ -7,20 +7,21 @@ import { EffectComposer, Vignette } from "@react-three/postprocessing";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { atmo, makeRockMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
+import { atmo, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
 import Huts from "./Huts";
 import RouteMarkers from "./RouteMarkers";
 import Walker from "./Walker";
 import { OutlineEffect } from "./OutlineEffect";
 import type { QualitySpec } from "./quality";
-import { PRESETS, type ViewId } from "./presets";
+import { type ViewId } from "./presets";
+import { moonAt, newBlended, paletteAt, sunAt, worldHour } from "./worldClock";
 import { useLookDev } from "./store";
 import { buildGeometry, heightAt, type TerrainData } from "./terrainData";
 
 // ---------- 지형 ----------
 function Terrain({ data }: { data: TerrainData }) {
   const { near, far, trails, features } = data;
-  const [nearGeo, farGeo, nearMat, farMat] = useMemo(() => {
+  const [nearGeo, farGeo, nearMat, farMat, nearDepth] = useMemo(() => {
     const tr = features.trailsRaster;
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     const g = near.grid;
@@ -36,11 +37,12 @@ function Terrain({ data }: { data: TerrainData }) {
       buildGeometry(far.h, far.grid, -4),
       makeTerrainMaterial(false, rect, { tex: trails, rect: trailRect }),
       makeTerrainMaterial(true, rect),
-    ];
+      makeTerrainDepthMaterial({ tex: trails, rect: trailRect }),
+    ] as const;
   }, [near, far, trails, features]);
   return (
     <>
-      <mesh geometry={nearGeo} material={nearMat} castShadow receiveShadow />
+      <mesh geometry={nearGeo} material={nearMat} customDepthMaterial={nearDepth} castShadow receiveShadow />
       <mesh geometry={farGeo} material={farMat} />
     </>
   );
@@ -140,7 +142,6 @@ function sunDir(azDeg: number, elDeg: number, out = new THREE.Vector3()) {
 
 function Atmosphere({ outline, shadowMap }: { outline: OutlineEffect; shadowMap: number }) {
   const gl = useThree((s) => s.gl);
-  const preset = useLookDev((s) => s.preset);
   const outlines = useLookDev((s) => s.outlines);
   const sun = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
@@ -160,43 +161,54 @@ function Atmosphere({ outline, shadowMap }: { outline: OutlineEffect; shadowMap:
       gl.shadowMap.autoUpdate = true;
     };
   }, [gl]);
-  const tmpC = useMemo(() => new THREE.Color(), []);
+  const pal = useRef(newBlended());
 
   useFrame((_, dt) => {
-    const p = PRESETS[preset];
+    // 월드 시계 → 해·달 위치와 하늘 색 (worldClock.ts). 시간 맞추기로 크게 바뀌면 부드럽게 전환
+    const hour = worldHour(useLookDev.getState().timeOffset);
+    const sunP = sunAt(hour);
+    const moonP = moonAt(hour);
+    paletteAt(sunP.el, hour < 12, pal.current);
+    const p = pal.current;
+    // 낮에는 해, 밤에는 달이 빛과 그림자를 만든다
+    const useMoon = sunP.el < -3;
+    const body = useMoon ? (moonP.el > 2 ? moonP : { az: 180, el: 60 }) : sunP;
     const k = cur.current.inited ? 1 - Math.exp(-dt * 1.8) : 1;
     cur.current.inited = true;
     const c = cur.current;
-    const dAz = ((p.sunAzimuth - c.az + 540) % 360) - 180;
+    const dAz = ((body.az - c.az + 540) % 360) - 180;
     c.az += dAz * k;
-    c.el += (p.sunElevation - c.el) * k;
-    sunDir(c.az, c.el, atmo.uSunDir.value);
+    c.el += (body.el - c.el) * k;
+    sunDir(c.az, Math.max(c.el, 1.5), atmo.uSunDir.value);
 
-    const lerpC = (col: THREE.Color, hex: string) => col.lerp(tmpC.set(hex), k);
-    lerpC(atmo.uZenith.value, p.zenith);
-    lerpC(atmo.uHorizon.value, p.horizon);
-    lerpC(atmo.uGlow.value, p.glow);
-    lerpC(atmo.uSunDisk.value, p.sunDisk);
-    lerpC(atmo.uCloudLit.value, p.cloudLit);
-    lerpC(atmo.uCloudShade.value, p.cloudShade);
+    const lerpC = (col: THREE.Color, target: THREE.Color) => col.lerp(target, k);
+    const pc = p.colors;
+    lerpC(atmo.uZenith.value, pc.zenith);
+    lerpC(atmo.uHorizon.value, pc.horizon);
+    lerpC(atmo.uGlow.value, pc.glow);
+    lerpC(atmo.uSunDisk.value, pc.sunDisk);
+    lerpC(atmo.uCloudLit.value, pc.cloudLit);
+    lerpC(atmo.uCloudShade.value, pc.cloudShade);
     atmo.uGlowStrength.value += (p.glowStrength - atmo.uGlowStrength.value) * k;
     atmo.uCloudCover.value += (p.cloudCover - atmo.uCloudCover.value) * k;
     atmo.uFogDensity.value += (p.fogDensity - atmo.uFogDensity.value) * k;
+    atmo.uNight.value += (p.night - atmo.uNight.value) * k;
     atmo.uTime.value += dt;
 
     if (sun.current) {
       sun.current.position.copy(SHADOW_CENTER).addScaledVector(atmo.uSunDir.value, 20000);
-      lerpC(sun.current.color, p.sunColor);
+      lerpC(sun.current.color, pc.sunColor);
       sun.current.intensity += (p.sunIntensity - sun.current.intensity) * k;
     }
     if (hemi.current) {
-      lerpC(hemi.current.color, p.hemiSky);
-      lerpC(hemi.current.groundColor, p.hemiGround);
+      lerpC(hemi.current.color, pc.hemiSky);
+      lerpC(hemi.current.groundColor, pc.hemiGround);
       hemi.current.intensity += (p.hemiIntensity - hemi.current.intensity) * k;
     }
     outline.darken = outlines ? p.outlineDarken : 1;
 
-    if (warmup.current > 0 || lastSun.current.distanceToSquared(atmo.uSunDir.value) > 1e-7) {
+    // 해는 월드 시계로 계속 움직이므로 약 0.3° 이상 움직였을 때만 그림자를 다시 그림
+    if (warmup.current > 0 || lastSun.current.distanceToSquared(atmo.uSunDir.value) > 3e-5) {
       gl.shadowMap.needsUpdate = true;
       lastSun.current.copy(atmo.uSunDir.value);
       if (warmup.current > 0) warmup.current--;

@@ -1,0 +1,154 @@
+import { heightTri, type TerrainData } from "./terrainData";
+import { buildRouteModel, locate, type RouteModel } from "./walk";
+
+/**
+ * 지면 높이의 단일 기준.
+ * - 코스(쉬운 등산로)는 폭 3.2 m 의 '평평한 노면'으로 정비: 가로로는 수평, 세로로는 ±15 m 를 부드럽게 다듬은 높이
+ * - 노면 바깥 1.6~6.5 m 는 원래 지형으로 서서히 이어짐 (깎은 곳은 둑, 쌓은 곳은 비탈)
+ * - 그 밖은 지형 메시와 똑같은 삼각형 보간 높이
+ * 캐릭터·카메라·흙길·정밀 지면 메시·안내판이 모두 이 함수를 쓰므로 서로 어긋나지 않는다.
+ */
+export const BED_HALF = 1.6; // m, 평평한 노면 반폭 (전체 3.2 m: 2~3명이 나란히)
+export const BLEND_TO = 6.5; // m, 여기서 원래 지형과 완전히 같아짐
+export const STEP = 2; // m, 코스 단면 간격
+
+export function bedWeight(o: number) {
+  const a = Math.abs(o);
+  if (a <= BED_HALF) return 1;
+  if (a >= BLEND_TO) return 0;
+  const t = (a - BED_HALF) / (BLEND_TO - BED_HALF);
+  return 1 - t * t * (3 - 2 * t);
+}
+
+export class Ground {
+  readonly model: RouteModel;
+  readonly n: number;
+  readonly cx: Float32Array;
+  readonly cz: Float32Array;
+  readonly tx: Float32Array; // 진행 방향
+  readonly tz: Float32Array;
+  readonly bed: Float32Array; // 노면 높이
+  private hash = new Map<number, number[]>();
+  private data: TerrainData;
+
+  constructor(data: TerrainData) {
+    this.data = data;
+    this.model = buildRouteModel(data.features.route);
+    const m = this.model;
+    this.n = Math.floor(m.total / STEP) + 1;
+    this.cx = new Float32Array(this.n);
+    this.cz = new Float32Array(this.n);
+    this.tx = new Float32Array(this.n);
+    this.tz = new Float32Array(this.n);
+    const raw = new Float32Array(this.n);
+    for (let i = 0; i < this.n; i++) {
+      const d = i * STEP;
+      const { i: k, t } = locate(m, d);
+      const a = m.pts[k];
+      const b = m.pts[Math.min(k + 1, m.pts.length - 1)];
+      this.cx[i] = a.x + (b.x - a.x) * t;
+      this.cz[i] = a.z + (b.z - a.z) * t;
+      raw[i] = this.terrain(this.cx[i], this.cz[i]);
+    }
+    for (let i = 0; i < this.n; i++) {
+      const i0 = Math.max(0, i - 3);
+      const i1 = Math.min(this.n - 1, i + 3);
+      let dx = this.cx[i1] - this.cx[i0];
+      let dz = this.cz[i1] - this.cz[i0];
+      const l = Math.hypot(dx, dz) || 1;
+      dx /= l;
+      dz /= l;
+      this.tx[i] = dx;
+      this.tz[i] = dz;
+    }
+    // 세로 방향 다듬기 (가우시안, σ ≈ 6 m): 작은 요철을 없애 걷기 편한 노면으로
+    this.bed = new Float32Array(this.n);
+    const R = 8;
+    const sig = 3; // 샘플 단위 (×2 m)
+    for (let i = 0; i < this.n; i++) {
+      let s = 0;
+      let w = 0;
+      for (let k = -R; k <= R; k++) {
+        const j = Math.min(this.n - 1, Math.max(0, i + k));
+        const ww = Math.exp(-(k * k) / (2 * sig * sig));
+        s += raw[j] * ww;
+        w += ww;
+      }
+      this.bed[i] = s / w;
+    }
+    // 공간 해시 (8 m 칸)
+    for (let i = 0; i < this.n; i++) {
+      const key = this.key(Math.floor(this.cx[i] / 8), Math.floor(this.cz[i] / 8));
+      let arr = this.hash.get(key);
+      if (!arr) this.hash.set(key, (arr = []));
+      arr.push(i);
+    }
+  }
+
+  private key(a: number, b: number) {
+    return (a + 100000) * 200003 + (b + 100000);
+  }
+
+  /** 원래 지형 (지형 메시와 동일) */
+  terrain(x: number, z: number) {
+    return heightTri(this.data.near.h, this.data.near.grid, x, z);
+  }
+
+  /** 가장 가까운 코스 단면: 인덱스, 가로 거리(부호), 세로 보간 */
+  nearest(x: number, z: number) {
+    const ca = Math.floor(x / 8);
+    const cb = Math.floor(z / 8);
+    let best = -1;
+    let bd = Infinity;
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++) {
+        const arr = this.hash.get(this.key(ca + a, cb + b));
+        if (!arr) continue;
+        for (const i of arr) {
+          const d = (this.cx[i] - x) ** 2 + (this.cz[i] - z) ** 2;
+          if (d < bd) {
+            bd = d;
+            best = i;
+          }
+        }
+      }
+    if (best < 0) return null;
+    const dx = x - this.cx[best];
+    const dz = z - this.cz[best];
+    const along = dx * this.tx[best] + dz * this.tz[best];
+    const lateral = -dx * this.tz[best] + dz * this.tx[best];
+    // 앞뒤 단면 사이 노면 높이 보간
+    const j = Math.min(this.n - 1, Math.max(0, best + (along >= 0 ? 1 : -1)));
+    const f = Math.min(1, Math.abs(along) / STEP);
+    const bed = this.bed[best] + (this.bed[j] - this.bed[best]) * f;
+    return { i: best, lateral, bed };
+  }
+
+  /** 실제 걷는 지면 높이 */
+  height(x: number, z: number) {
+    const t = this.terrain(x, z);
+    const c = this.nearest(x, z);
+    if (!c) return t;
+    const w = bedWeight(c.lateral);
+    return w > 0 ? t + (c.bed - t) * w : t;
+  }
+
+  /** 등산로 위인가 (코스 노면 또는 OSM 등산로) */
+  onTrail(x: number, z: number) {
+    const c = this.nearest(x, z);
+    if (c && Math.abs(c.lateral) < BED_HALF + 1.2) return true;
+    const r = this.data.features.trailsRaster;
+    const col = Math.round((x - r.x0) / r.res);
+    const row = Math.round((z - r.z0) / r.res);
+    if (col < 0 || row < 0 || col >= r.width || row >= r.height) return false;
+    return this.data.trailMask[row * r.width + col] > 70;
+  }
+}
+
+const cache = new WeakMap<TerrainData, Ground>();
+/** 같은 지형 데이터에는 같은 Ground 를 공유 */
+export function getGround(data: TerrainData) {
+  let g = cache.get(data);
+  if (!g) cache.set(data, (g = new Ground(data)));
+  return g;
+}

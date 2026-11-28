@@ -48,7 +48,7 @@ export default function WalkHud({ route }: { route: RouteData }) {
     {(s.hud.stamina < 0.995 || s.hud.exhausted) && (
       <div className={s.hud.exhausted ? "stamina low" : "stamina"} aria-label="체력">
         <div style={{ width: `${s.hud.stamina * 100}%` }} />
-        <span>{s.hud.exhausted ? "지침 · 잠시 쉬세요" : "체력"}</span>
+        <span>{s.hud.exhausted ? "지쳐서 쉬는 중 · 70%까지 회복" : "체력"}</span>
       </div>
     )}
     <div className="camhint">
@@ -75,8 +75,17 @@ export default function WalkHud({ route }: { route: RouteData }) {
             </button>
           ))}
         </div>
+        <button
+          className={s.run ? "on run" : "run"}
+          onClick={s.toggleRun}
+          disabled={s.hud.exhausted}
+          title="Shift 키로도 전환"
+        >
+          {s.run ? "빨리 걷기" : "걷기"}
+        </button>
         <button onClick={s.restart}>처음부터</button>
         {lost && <button className="accent" onClick={s.resume}>코스로 복귀</button>}
+        {!s.hud.onTrail && <span className="offtrail">등산로 밖 · 경험치 25% · 체력 소모</span>}
         <dl className="wstats">
           <div><dt>보행 시간</dt><dd>{formatClock(s.hud.trekSeconds)}</dd></div>
           <div><dt>거리</dt><dd>{(s.hud.d / 1000).toFixed(1)}/{route.stats.km.toFixed(1)}km</dd></div>

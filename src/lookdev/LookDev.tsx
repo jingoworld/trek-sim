@@ -3,7 +3,8 @@
 import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useState } from "react";
-import { PRESETS, VIEW_LABELS, type PresetId, type ViewId } from "./presets";
+import { VIEW_LABELS, type ViewId } from "./presets";
+import { formatHour, sunAt, TIME_JUMPS, worldHour } from "./worldClock";
 import { CoursePicker, GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
 import CoursePanel from "./CoursePanel";
 import Scene from "./Scene";
@@ -14,6 +15,22 @@ import { useLookDev } from "./store";
 import { loadTerrain, type TerrainData } from "./terrainData";
 import { setShaderOctaves } from "./materials";
 import { initialQuality, QUALITY, saveQuality, type Quality } from "./quality";
+
+/** 월드 시계 표시 (실제 6시간 = 게임 하루) */
+function WorldClockChip({ offset }: { offset: number }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, []);
+  const h = worldHour(offset, now);
+  const day = sunAt(h).el > -3;
+  return (
+    <div className="worldclock" title="월드 시계: 실제 6시간이 게임 속 하루입니다 (7월 돌로미티 기준 해·달)">
+      <span aria-hidden>{day ? "☀" : "☾"}</span> {formatHour(h)}
+    </div>
+  );
+}
 
 export default function LookDev() {
   const [data, setData] = useState<TerrainData | null>(null);
@@ -76,6 +93,7 @@ export default function LookDev() {
       {data && <CoursePanel route={data.features.route} />}
       {data && s.mode === "walk" && touch && <MobileControls />}
       {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
+      <WorldClockChip offset={s.timeOffset} />
       <GuideToast />
       <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} />
       <GainsFeed />
@@ -98,9 +116,9 @@ export default function LookDev() {
           <div className="row">
             <button className="on" onClick={() => s.setMode("free")}>걷기 끝내기</button>
             <span className="sep tp" />
-            {(Object.keys(PRESETS) as PresetId[]).map((id) => (
-              <button key={id} className={s.preset === id ? "on tp" : "tp"} onClick={() => s.setPreset(id)}>
-                {PRESETS[id].label}
+            {TIME_JUMPS.map((t) => (
+              <button key={t.id} className="tp" onClick={() => s.jumpTo(t.hour)}>
+                {t.label}
               </button>
             ))}
             <span className="sep" />
@@ -115,10 +133,10 @@ export default function LookDev() {
             <button className="accent" onClick={() => openPanel("courses")}>코스 걷기 시작</button>
           </div>
           <div className="row">
-            <span className="cap">시간대</span>
-            {(Object.keys(PRESETS) as PresetId[]).map((id) => (
-              <button key={id} className={s.preset === id ? "on" : ""} onClick={() => s.setPreset(id)}>
-                {PRESETS[id].label}
+            <span className="cap">시간</span>
+            {TIME_JUMPS.map((t) => (
+              <button key={t.id} onClick={() => s.jumpTo(t.hour)}>
+                {t.label}
               </button>
             ))}
           </div>

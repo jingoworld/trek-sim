@@ -11,7 +11,9 @@ import { GUIDE_NOTES } from "./guideNotes";
 import { currentStats, REWARD, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
-import { heightTri, type TerrainData } from "./terrainData";
+import { getGround } from "./ground";
+import { seeThrough } from "./materials";
+import type { TerrainData } from "./terrainData";
 import { buildRouteModel, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
 
 const STRIDE = 1.5; // m, 한 걸음 주기
@@ -23,7 +25,8 @@ const START_D = 30;
 const SPRINT_DRAIN = 10; // /s
 const UPHILL_DRAIN = 40; // 경사 0.15 초과분 × 이 값 /s
 const REGEN = 9; // /s (서 있으면 1.5배)
-const EXHAUSTED_SPEED = 0.7; // 탈진 시 속도 배율 (체력 30% 회복까지)
+const OFFTRAIL_DRAIN = 4; // /s, 등산로 밖 이동
+const RECOVER_TO = 0.7; // 탈진 후 이 비율까지 회복해야 다시 움직임
 const CHECKPOINT_RADIUS = 35; // m
 const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
 
@@ -72,9 +75,15 @@ export default function Walker({ data }: { data: TerrainData }) {
   const finished = useRef(false);
   const offRoute = useRef(0);
   const stamina = useRef(100);
+  const restAmt = useRef(0);
   const exhausted = useRef(false);
-  const walkAcc = useRef({ m: 0, up: 0, t: 0 });
-  const ground = (x: number, z: number) => heightTri(data.near.h, data.near.grid, x, z);
+  const walkAcc = useRef({ m: 0, up: 0, t: 0, off: 0 });
+  const onTrail = useRef(true);
+  // 지면: 코스는 평평하게 정비된 노면, 그 밖은 지형 (ground.ts)
+  const gnd = useMemo(() => getGround(data), [data]);
+  const ground = (x: number, z: number) => gnd.height(x, z);
+  const junctions = data.features.junctions;
+  const nextJunction = useRef(0);
 
   const buildings = data.features.buildings;
   /** 점이 건물 상자(+여유 pad) 안인가 */
@@ -124,6 +133,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     walkState.d = START_D;
     walkState.trekSeconds = 0;
     walkState.lastCheckpoint = 0;
+    nextJunction.current = 0;
     finished.current = false;
     stamina.current = currentStats().staminaMax;
     exhausted.current = false;
@@ -134,8 +144,9 @@ export default function Walker({ data }: { data: TerrainData }) {
     return () => {
       // 아직 반영 안 된 걸음은 저장
       const acc = walkAcc.current;
-      if (acc.m > 0) useProfile.getState().addWalk(acc.m, acc.up);
-      walkAcc.current = { m: 0, up: 0, t: 0 };
+      if (acc.m > 0) useProfile.getState().addWalk(acc.m, acc.up, acc.off / acc.m);
+      walkAcc.current = { m: 0, up: 0, t: 0, off: 0 };
+      seeThrough.uSeeOn.value = 0;
       camera.fov = 45;
       camera.near = 2;
       camera.updateProjectionMatrix();
@@ -175,7 +186,12 @@ export default function Walker({ data }: { data: TerrainData }) {
         if (document.pointerLockElement) document.exitPointerLock();
         return;
       }
-      if (MOVE_KEYS.has(e.code) || e.code === "ShiftLeft" || e.code === "ShiftRight") {
+      // 빨리 걷기: Shift 를 한 번 누를 때마다 켜고 끔 (누르고 있을 필요 없음)
+      if ((e.code === "ShiftLeft" || e.code === "ShiftRight") && !e.repeat) {
+        useLookDev.getState().toggleRun();
+        return;
+      }
+      if (MOVE_KEYS.has(e.code)) {
         if (MOVE_KEYS.has(e.code)) e.preventDefault();
         keys.current.add(e.code);
         // 직접 조종하면 자동 걷기는 꺼짐
@@ -292,10 +308,11 @@ export default function Walker({ data }: { data: TerrainData }) {
       touchInput.zoom = 0;
     }
     const stats = currentStats();
-    const wantSprint = k.has("ShiftLeft") || k.has("ShiftRight") || touchInput.sprint;
-    const sprint = wantSprint && !exhausted.current ? SPRINT : 1;
-    const gearSpeed = stats.speed * (exhausted.current ? EXHAUSTED_SPEED : 1);
-    const auto = st.playing && canUseAuto(stats.level) && touchMag === 0;
+    const sprint = st.run && !exhausted.current ? SPRINT : 1;
+    const gearSpeed = stats.speed;
+    // 탈진: 주저앉아 쉬는 동안(체력 70% 회복까지)은 움직일 수 없음
+    const resting = exhausted.current;
+    const auto = st.playing && canUseAuto(stats.level) && touchMag === 0 && !resting;
     const yBefore = ws.pos.y;
     const xBefore = ws.pos.x;
     const zBefore = ws.pos.z;
@@ -315,7 +332,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       const r = routeAt(ws.d);
       ws.pos.copy(r.p);
       turnTo(r.heading, Math.min(1, dt * 4));
-    } else if (Math.hypot(ax, az) > 0.05) {
+    } else if (!resting && Math.hypot(ax, az) > 0.05) {
       // 직접 조종: 카메라 기준 방향
       fwd.set(Math.sin(follow.viewYaw), 0, Math.cos(follow.viewYaw));
       right.set(-fwd.z, 0, fwd.x);
@@ -348,26 +365,49 @@ export default function Walker({ data }: { data: TerrainData }) {
     ws.moving = speed > 0;
     ws.speedKmh = speed * 3.6;
 
-    // 체력
+    // 체력: 빨리 걷기·급경사·등산로 밖에서 소모, 쉬거나 등산로를 편히 걸으면 회복
     if (auto) slopeNow = (ws.pos.y - yBefore) / Math.max(0.01, Math.hypot(ws.pos.x - xBefore, ws.pos.z - zBefore));
+    const trail = gnd.onTrail(ws.pos.x, ws.pos.z);
+    onTrail.current = trail;
     let drain = 0;
     if (ws.moving && sprint > 1) drain += SPRINT_DRAIN;
-    if (ws.moving && slopeNow > 0.15) drain += (slopeNow - 0.15) * UPHILL_DRAIN * stats.uphillStamina;
+    if (ws.moving && slopeNow > 0.15) drain += (slopeNow - 0.15) * UPHILL_DRAIN * stats.uphillStamina * (trail ? 1 : 1.6);
+    if (ws.moving && !trail) drain += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
     if (drain > 0) stamina.current -= drain * dt;
-    else stamina.current += REGEN * stats.regen * (ws.moving ? 1 : 1.5) * dt;
+    else stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;
     stamina.current = THREE.MathUtils.clamp(stamina.current, 0, stats.staminaMax);
-    if (stamina.current <= 0) exhausted.current = true;
-    else if (exhausted.current && stamina.current > stats.staminaMax * 0.3) exhausted.current = false;
+    if (stamina.current <= 0 && !exhausted.current) {
+      exhausted.current = true;
+      st.setRun(false);
+      st.setPlaying(false);
+      st.showToast({ title: "지쳐서 주저앉았습니다", note: "체력이 70%까지 회복될 때까지 쉬어야 합니다. 빨리 걷기와 등산로 밖 이동은 체력을 많이 씁니다." });
+    } else if (exhausted.current && stamina.current >= stats.staminaMax * RECOVER_TO) {
+      exhausted.current = false;
+    }
 
     // 걸은 거리·오른 고도 → 경험치·포인트 (1초마다 모아서 반영)
     if (ws.moving) {
-      walkAcc.current.m += Math.hypot(ws.pos.x - xBefore, ws.pos.z - zBefore);
+      const mm = Math.hypot(ws.pos.x - xBefore, ws.pos.z - zBefore);
+      walkAcc.current.m += mm;
+      if (!trail) walkAcc.current.off += mm;
       walkAcc.current.up += Math.max(0, ws.pos.y - yBefore);
     }
     walkAcc.current.t += dtRaw;
     if (walkAcc.current.t > 1 && walkAcc.current.m > 0) {
-      useProfile.getState().addWalk(walkAcc.current.m, walkAcc.current.up);
-      walkAcc.current = { m: 0, up: 0, t: 0 };
+      useProfile.getState().addWalk(walkAcc.current.m, walkAcc.current.up, walkAcc.current.off / walkAcc.current.m);
+      walkAcc.current = { m: 0, up: 0, t: 0, off: 0 };
+    }
+
+    // 갈림길 안내 (가까워지면 한 번)
+    while (nextJunction.current < junctions.length && junctions[nextJunction.current].d < ws.d - 30) nextJunction.current++;
+    const jn = junctions[nextJunction.current];
+    if (jn && (jn.x - ws.pos.x) ** 2 + (jn.z - ws.pos.z) ** 2 < 22 * 22) {
+      nextJunction.current++;
+      const cpNext = checkpoints[Math.min(ws.lastCheckpoint + 1, checkpoints.length - 1)];
+      st.showToast({
+        title: "갈림길",
+        note: `코스는 빨강·흰색 안내판과 초록 화살표 방향입니다 (다음: ${GUIDE_NOTES[cpNext.name]?.title ?? cpNext.name}).`,
+      });
     }
 
     // 코스 진행도 (직접 조종 시 근처 코스 지점으로)
@@ -408,7 +448,8 @@ export default function Walker({ data }: { data: TerrainData }) {
     const vis = speed * st.timeScale;
     phase.current += Math.min((vis / STRIDE) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
     amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * 8);
-    char.current.pose(phase.current, amount.current);
+    restAmt.current += ((resting ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
+    char.current.pose(phase.current, amount.current, restAmt.current);
 
     // 카메라 (followCamera.ts: 원신식 마우스 시점 + 완만한 자동 좌우 추적)
     follow.update(camera, {
@@ -417,8 +458,11 @@ export default function Walker({ data }: { data: TerrainData }) {
       moving: ws.moving,
       moveYaw: ws.moving ? (auto ? routeAt(ws.d + 25).heading : ws.heading) : null,
       ground,
-      blocked: (p) => insideBuilding(p, 0.4, true),
     });
+    // 시야를 가리는 지형·산장·바위는 점무늬로 비워 보여줌 (원신 등 3인칭 게임 방식)
+    seeThrough.uSeeOn.value = 1;
+    seeThrough.uSeeA.value.copy(camera.position);
+    seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);
     // 카메라가 너무 가까우면 캐릭터를 숨김 (원신처럼 시야 확보)
     root.visible = follow.camDist > 1.8;
 
@@ -435,6 +479,7 @@ export default function Walker({ data }: { data: TerrainData }) {
         offRoute: offRoute.current,
         stamina: stamina.current / stats.staminaMax,
         exhausted: exhausted.current,
+        onTrail: onTrail.current,
       });
     }
   });

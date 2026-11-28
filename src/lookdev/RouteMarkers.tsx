@@ -5,10 +5,11 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { makeFlatMaterial, makeTrailMaterial } from "./materials";
+import { makeFlatMaterial, makeTerrainMaterial, makeTrailMaterial } from "./materials";
 import { useLookDev } from "./store";
-import { heightTri, type TerrainData } from "./terrainData";
-import { buildRouteModel, locate, walkState, type RouteModel } from "./walk";
+import { bedWeight, getGround, STEP, type Ground } from "./ground";
+import type { TerrainData } from "./terrainData";
+import { locate, walkState, type RouteModel } from "./walk";
 
 /** 코스 위 거리 d 의 위치·진행 방향 */
 function sampleRoute(m: RouteModel, d: number) {
@@ -25,52 +26,68 @@ function sampleRoute(m: RouteModel, d: number) {
   return { p, dir };
 }
 
-// ---------- 코스 흙길 (지면에 붙은 리본) ----------
-const COLS = [-1.9, -1.1, 0, 1.1, 1.9]; // 가로 위치 (m)
-const ACROSS = [0, 0.55, 1, 0.55, 0];
+// ---------- 코스: 정밀 지면(±8 m) + 평평한 흙길 노면 ----------
+// 정밀 지면 단면 (m). ±6.5 m 밖은 원래 지형과 같고, 거친 지형은 ±6.5 m 안을 그리지 않는다
+const CORR = [-8, -6.5, -5, -4, -3.2, -2.4, -1.6, -0.8, 0, 0.8, 1.6, 2.4, 3.2, 4, 5, 6.5, 8];
+// 흙길: 노면(±1.6 m) + 가장자리 풀이 침범하는 구간(±2.4 m). 정밀 지면 단면과 같은 위치라 정확히 겹침
+const RIB = [-2.4, -1.6, 0, 1.6, 2.4];
+const RIB_ACROSS = [0, 0.6, 1, 0.6, 0];
 
-function TrailRibbon({ data, model }: { data: TerrainData; model: RouteModel }) {
-  const geo = useMemo(() => {
-    const { h, grid } = data.near;
-    const step = 2.5;
-    const n = Math.floor(model.total / step) + 1;
-    const pos: number[] = [];
-    const col: number[] = [];
-    const idx: number[] = [];
-    for (let s = 0; s < n; s++) {
-      const { p, dir } = sampleRoute(model, s * step);
-      const nx = -dir.z;
-      const nz = dir.x;
-      COLS.forEach((o, c) => {
-        const x = p.x + nx * o;
-        const z = p.z + nz * o;
-        pos.push(x, heightTri(h, grid, x, z) + 0.06, z);
-        col.push(ACROSS[c], (s * step) / 100, 0);
-      });
-      if (s > 0) {
-        const b0 = (s - 1) * COLS.length;
-        const b1 = s * COLS.length;
-        for (let c = 0; c < COLS.length - 1; c++) {
-          idx.push(b0 + c, b1 + c, b0 + c + 1, b0 + c + 1, b1 + c, b1 + c + 1);
-        }
-      }
+function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 0) {
+  const pos: number[] = [];
+  const col: number[] = [];
+  const idx: number[] = [];
+  const nc = cols.length;
+  for (let i = 0; i < ground.n; i++) {
+    const nx = -ground.tz[i];
+    const nz = ground.tx[i];
+    cols.forEach((o, c) => {
+      const x = ground.cx[i] + nx * o;
+      const z = ground.cz[i] + nz * o;
+      const t = ground.terrain(x, z);
+      const w = bedWeight(o);
+      pos.push(x, t + (ground.bed[i] - t) * w + lift, z);
+      if (color) col.push(color[c], (i * STEP) / 100, 0);
+    });
+    if (i > 0) {
+      const b0 = (i - 1) * nc;
+      const b1 = i * nc;
+      for (let c = 0; c < nc - 1; c++) idx.push(b0 + c, b1 + c, b0 + c + 1, b0 + c + 1, b1 + c, b1 + c + 1);
     }
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  if (color) g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  // 노멀이 아래를 향하면 감기 방향 뒤집기
+  if (g.getAttribute("normal").getY(Math.floor(nc / 2)) < 0) {
+    for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
     g.setIndex(idx);
     g.computeVertexNormals();
-    // 노멀이 아래를 향하면 뒤집기 (감기 방향 보정)
-    const nrm = g.getAttribute("normal");
-    if (nrm.getY(0) < 0) {
-      for (let i = 0; i < idx.length; i += 3) [idx[i + 1], idx[i + 2]] = [idx[i + 2], idx[i + 1]];
-      g.setIndex(idx);
-      g.computeVertexNormals();
-    }
-    return g;
-  }, [data, model]);
-  const mat = useMemo(() => makeTrailMaterial(), []);
-  return <mesh geometry={geo} material={mat} receiveShadow />;
+  }
+  return g;
+}
+
+function TrailBed({ data, ground }: { data: TerrainData; ground: Ground }) {
+  const [corrGeo, corrMat, ribGeo, ribMat] = useMemo(() => {
+    const g = data.near.grid;
+    const tr = data.features.trailsRaster;
+    const rect = new THREE.Vector4(g.x0, g.z0, g.x0 + (g.width - 1) * g.cell, g.z0 + (g.height - 1) * g.cell);
+    const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
+    return [
+      stripGeometry(ground, CORR),
+      makeTerrainMaterial(false, rect, { tex: data.trails, rect: trailRect }, true),
+      stripGeometry(ground, RIB, RIB_ACROSS, 0.03),
+      makeTrailMaterial(),
+    ] as const;
+  }, [data, ground]);
+  return (
+    <>
+      <mesh geometry={corrGeo} material={corrMat} receiveShadow castShadow />
+      <mesh geometry={ribGeo} material={ribMat} receiveShadow />
+    </>
+  );
 }
 
 // ---------- 초록 화살표 이정표 (머리 위, 앞쪽 300 m 만) ----------
@@ -101,7 +118,7 @@ function arrowGeometry() {
   return g;
 }
 
-function GuideArrows({ model }: { model: RouteModel }) {
+function GuideArrows({ model, ground }: { model: RouteModel; ground: Ground }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const on = useLookDev((s) => s.mode === "walk" && s.route);
   const [geo, mat] = useMemo(() => {
@@ -114,10 +131,11 @@ function GuideArrows({ model }: { model: RouteModel }) {
     const out: { p: THREE.Vector3; yaw: number; d: number }[] = [];
     for (let d = ARROW_GAP; d < model.total - 10; d += ARROW_GAP) {
       const { p, dir } = sampleRoute(model, d);
+      p.y = ground.height(p.x, p.z);
       out.push({ p, yaw: Math.atan2(dir.x, dir.z), d });
     }
     return out;
-  }, [model]);
+  }, [model, ground]);
   const m4 = useMemo(() => new THREE.Matrix4(), []);
   const q = useMemo(() => new THREE.Quaternion(), []);
   const sc = useMemo(() => new THREE.Vector3(), []);
@@ -149,9 +167,8 @@ function GuideArrows({ model }: { model: RouteModel }) {
 }
 
 // ---------- 체크포인트 이정표 (나무 기둥 + 빨강·흰색 안내판) ----------
-function Signposts({ data, model }: { data: TerrainData; model: RouteModel }) {
+function Signposts({ data, model, ground }: { data: TerrainData; model: RouteModel; ground: Ground }) {
   const meshes = useMemo(() => {
-    const { h, grid } = data.near;
     const wood: THREE.BufferGeometry[] = [];
     const white: THREE.BufferGeometry[] = [];
     const red: THREE.BufferGeometry[] = [];
@@ -162,7 +179,7 @@ function Signposts({ data, model }: { data: TerrainData; model: RouteModel }) {
       const nz = dir.x;
       const x = p.x + nx * 3.2;
       const z = p.z + nz * 3.2;
-      const y = heightTri(h, grid, x, z);
+      const y = ground.height(x, z);
       const pole = new THREE.CylinderGeometry(0.07, 0.08, 2.6, 6).toNonIndexed();
       pole.translate(x, y + 1.3, z);
       wood.push(pole);
@@ -190,7 +207,7 @@ function Signposts({ data, model }: { data: TerrainData; model: RouteModel }) {
       { geo: make(white), mat: makeFlatMaterial(0.95, 0.94, 0.9, "signwhite") },
       { geo: make(red), mat: makeFlatMaterial(0.82, 0.16, 0.14, "signred") },
     ];
-  }, [data, model]);
+  }, [data, model, ground]);
   return (
     <>
       {meshes.map((m, i) => (
@@ -200,13 +217,101 @@ function Signposts({ data, model }: { data: TerrainData; model: RouteModel }) {
   );
 }
 
-export default function RouteMarkers({ data }: { data: TerrainData }) {
-  const model = useMemo(() => buildRouteModel(data.features.route), [data]);
+// ---------- 갈림길 이정표: 나무 기둥 + 코스 방향(빨강·흰) / 다른 길(흰) 안내판 + 멀리서 보이는 표식 ----------
+function JunctionSigns({ data, ground }: { data: TerrainData; ground: Ground }) {
+  const junctions = data.features.junctions;
+  const meshes = useMemo(() => {
+    const wood: THREE.BufferGeometry[] = [];
+    const white: THREE.BufferGeometry[] = [];
+    const red: THREE.BufferGeometry[] = [];
+    for (const j of junctions) {
+      // 길에서 2.8 m 옆 (코스 진행 방향의 오른쪽)
+      const x = j.x - j.route[1] * 2.8;
+      const z = j.z + j.route[0] * 2.8;
+      const y = ground.height(x, z);
+      const pole = new THREE.CylinderGeometry(0.07, 0.08, 2.4, 6).toNonIndexed();
+      pole.translate(x, y + 1.2, z);
+      wood.push(pole);
+      const board = (dir: [number, number], k: number, isRoute: boolean) => {
+        const yaw = Math.atan2(dir[0], dir[1]);
+        const b = new THREE.BoxGeometry(0.1, 0.18, 0.85).toNonIndexed();
+        b.translate(0, 0, 0.45);
+        const m = new THREE.Matrix4().makeTranslation(x, y + 2.15 - k * 0.24, z).multiply(new THREE.Matrix4().makeRotationY(yaw));
+        white.push(b.applyMatrix4(m));
+        if (isRoute) {
+          const tip = new THREE.BoxGeometry(0.11, 0.19, 0.15).toNonIndexed();
+          tip.translate(0, 0, 0.82);
+          red.push(tip.applyMatrix4(m));
+        }
+      };
+      board(j.route, 0, true);
+      j.branches.slice(0, 2).forEach((b, k) => board(b, k + 1, false));
+    }
+    const make = (gs: THREE.BufferGeometry[]) => {
+      const g = mergeGeometries(gs);
+      g.computeVertexNormals();
+      return g;
+    };
+    return [
+      { geo: make(wood), mat: makeFlatMaterial(0.45, 0.33, 0.22, "signwood") },
+      { geo: make(white), mat: makeFlatMaterial(0.95, 0.94, 0.9, "signwhite") },
+      ...(red.length ? [{ geo: make(red), mat: makeFlatMaterial(0.82, 0.16, 0.14, "signred") }] : []),
+    ];
+  }, [junctions, ground]);
+
+  // 멀리서 보이는 표식: 앞쪽 갈림길 3곳 위에 흰·빨강 마름모 (거리에 따라 커져 화면에서 비슷한 크기)
+  const ref = useRef<THREE.InstancedMesh>(null);
+  const on = useLookDev((s) => s.mode === "walk" && s.route);
+  const [mGeo, mMat] = useMemo(() => {
+    const g = new THREE.OctahedronGeometry(0.5, 0);
+    g.scale(1, 1.4, 0.25);
+    const m = makeFlatMaterial(0.96, 0.95, 0.92, "jmark");
+    m.emissive = new THREE.Color("#7a1f18");
+    return [g, m] as const;
+  }, []);
+  const pos = useMemo(
+    () => junctions.map((j) => new THREE.Vector3(j.x - j.route[1] * 2.8, ground.height(j.x - j.route[1] * 2.8, j.z + j.route[0] * 2.8) + 4.2, j.z + j.route[0] * 2.8)),
+    [junctions, ground]
+  );
+  const m4 = useMemo(() => new THREE.Matrix4(), []);
+  const q = useMemo(() => new THREE.Quaternion(), []);
+  const sc = useMemo(() => new THREE.Vector3(), []);
+  const up = useMemo(() => new THREE.Vector3(0, 1, 0), []);
+  useFrame(({ camera, clock }) => {
+    const im = ref.current;
+    if (!im) return;
+    let n = 0;
+    for (let i = 0; i < junctions.length && n < 3; i++) {
+      if (junctions[i].d < walkState.d - 15) continue;
+      const p = pos[i];
+      const dist = camera.position.distanceTo(p);
+      if (dist > 900) continue;
+      const s = THREE.MathUtils.clamp(dist / 45, 0.8, 14) * (1 - THREE.MathUtils.smoothstep(dist, 700, 900));
+      q.setFromAxisAngle(up, clock.elapsedTime * 1.2 + i);
+      m4.compose(sc.copy(p).setY(p.y + Math.sin(clock.elapsedTime * 2 + i) * 0.15 + (s - 1) * 0.3), q, new THREE.Vector3(s, s, s));
+      im.setMatrixAt(n++, m4);
+    }
+    im.count = n;
+    im.instanceMatrix.needsUpdate = true;
+  });
   return (
     <>
-      <TrailRibbon data={data} model={model} />
-      <Signposts data={data} model={model} />
-      <GuideArrows model={model} />
+      {meshes.map((m, i) => (
+        <mesh key={i} geometry={m.geo} material={m.mat} castShadow />
+      ))}
+      {on && <instancedMesh ref={ref} args={[mGeo, mMat, 3]} frustumCulled={false} />}
+    </>
+  );
+}
+
+export default function RouteMarkers({ data }: { data: TerrainData }) {
+  const ground = useMemo(() => getGround(data), [data]);
+  return (
+    <>
+      <TrailBed data={data} ground={ground} />
+      <Signposts data={data} model={ground.model} ground={ground} />
+      <JunctionSigns data={data} ground={ground} />
+      <GuideArrows model={ground.model} ground={ground} />
     </>
   );
 }

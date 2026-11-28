@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { DEV_MODE } from "../game/profile";
+import { worldHour } from "./worldClock";
 import type { PresetId, ViewId } from "./presets";
 
 export type Mode = "free" | "walk";
@@ -18,6 +19,7 @@ export interface WalkHud {
   offRoute: number; // 코스에서 떨어진 거리 (m)
   stamina: number; // 0~1
   exhausted: boolean;
+  onTrail: boolean;
 }
 
 export interface Toast {
@@ -34,6 +36,8 @@ interface LookDevState {
   route: boolean;
   mode: Mode;
   playing: boolean; // 자동 걷기 켜짐
+  run: boolean; // 빨리 걷기 (토글)
+  timeOffset: number; // 월드 시계를 옮긴 양 (시간)
   timeScale: number;
   hud: WalkHud;
   toast: Toast | null;
@@ -50,6 +54,9 @@ interface LookDevState {
   toggleRoute: () => void;
   setMode: (m: Mode) => void;
   setPlaying: (p: boolean) => void;
+  setRun: (v: boolean) => void;
+  toggleRun: () => void;
+  jumpTo: (hour: number) => void;
   setTimeScale: (s: number) => void;
   setHud: (h: WalkHud) => void;
   showToast: (t: Omit<Toast, "id">) => void;
@@ -69,8 +76,10 @@ export const useLookDev = create<LookDevState>((set) => ({
   route: true,
   mode: "free",
   playing: false,
+  run: false,
+  timeOffset: 0,
   timeScale: 6,
-  hud: { d: 0, y: 0, trekSeconds: 0, speedKmh: 0, manual: false, offRoute: 0, stamina: 1, exhausted: false },
+  hud: { d: 0, y: 0, trekSeconds: 0, speedKmh: 0, manual: false, offRoute: 0, stamina: 1, exhausted: false, onTrail: true },
   toast: null,
   restartToken: 0,
   pointerLocked: false,
@@ -85,6 +94,10 @@ export const useLookDev = create<LookDevState>((set) => ({
   toggleRoute: () => set((s) => ({ route: !s.route })),
   setMode: (mode) => set({ mode, playing: false }),
   setPlaying: (playing) => set({ playing }),
+  setRun: (run) => set({ run }),
+  toggleRun: () => set((s) => ({ run: !s.run })),
+  // 월드 시계를 지정한 시각으로 (실제 시간과의 차이를 offset 으로 기억)
+  jumpTo: (hour) => set({ timeOffset: (((hour - worldHour(0)) % 24) + 24) % 24 }),
   setTimeScale: (timeScale) => set({ timeScale }),
   setHud: (hud) => set({ hud }),
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),

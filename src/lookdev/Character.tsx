@@ -8,8 +8,8 @@ import { makeFlatMaterial } from "./materials";
 // 로우폴리 트레커 (키 약 1.75 m). 장비 색은 나중에 커스터마이징으로 바뀐다.
 export interface CharacterHandle {
   root: THREE.Group;
-  /** phase: 걸음 주기(라디안), amount: 0=서 있음 ~ 1=걷기 */
-  pose: (phase: number, amount: number) => void;
+  /** phase: 걸음 주기(라디안), amount: 0=서 있음 ~ 1=걷기, rest: 0~1 지쳐서 주저앉음 */
+  pose: (phase: number, amount: number, rest?: number) => void;
 }
 
 const hex = (h: string) => {
@@ -60,13 +60,17 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
     get root() {
       return root.current!;
     },
-    pose(phase: number, amount: number) {
-      const s = Math.sin(phase) * 0.6 * amount;
-      if (legL.current) legL.current.rotation.x = s;
-      if (legR.current) legR.current.rotation.x = -s;
-      if (armL.current) armL.current.rotation.x = -s * 0.8;
-      if (armR.current) armR.current.rotation.x = s * 0.8;
-      if (body.current) body.current.position.y = Math.abs(Math.cos(phase)) * 0.04 * amount;
+    pose(phase: number, amount: number, rest = 0) {
+      const s = Math.sin(phase) * 0.6 * amount * (1 - rest);
+      // 주저앉기: 엉덩이를 내리고 다리를 앞으로 뻗고 상체를 숙임
+      if (legL.current) legL.current.rotation.x = s - 1.45 * rest;
+      if (legR.current) legR.current.rotation.x = -s - 1.45 * rest;
+      if (armL.current) armL.current.rotation.x = -s * 0.8 - 0.5 * rest;
+      if (armR.current) armR.current.rotation.x = s * 0.8 - 0.5 * rest;
+      if (body.current) {
+        body.current.position.y = Math.abs(Math.cos(phase)) * 0.04 * amount * (1 - rest) - 0.72 * rest;
+        body.current.rotation.x = 0.25 * rest + Math.sin(phase * 0.3) * 0.03 * rest;
+      }
     },
   }));
 

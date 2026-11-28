@@ -10,7 +10,7 @@ import { touchInput } from "./touchInput";
  * - 화면 왼쪽 절반: 짚은 자리에 떠오르는 가상 조이스틱 (살짝 = 걷기, 끝까지 = 보통 속도)
  * - 화면 오른쪽 절반: 드래그로 시점 회전
  * - 두 손가락: 확대·축소
- * - 오른쪽 아래 둥근 버튼: 달리기(누르는 동안), 자동 걷기
+ * - 오른쪽 아래 둥근 버튼: 걷기/빨리 걷기 전환(한 번 누르면 바뀜), 자동 걷기
  */
 const RADIUS = 56; // px, 조이스틱 반경
 
@@ -20,7 +20,8 @@ export default function MobileControls() {
   const playing = useLookDev((s) => s.playing);
   const setPlaying = useLookDev((s) => s.setPlaying);
   const level = useProfile((p) => levelFromXp(p.xp));
-  const [sprint, setSprint] = useState(false);
+  const run = useLookDev((s) => s.run);
+  const toggleRun = useLookDev((s) => s.toggleRun);
   const [portrait, setPortrait] = useState(false);
 
   useEffect(() => {
@@ -111,10 +112,7 @@ export default function MobileControls() {
   }, []);
 
   const autoOk = canUseAuto(level);
-  const setSp = (v: boolean) => {
-    touchInput.sprint = v;
-    setSprint(v);
-  };
+
 
   return (
     <>
@@ -125,17 +123,8 @@ export default function MobileControls() {
         </div>
       )}
       <div className="touch-btns">
-        <button
-          className={sprint ? "tb on" : "tb"}
-          onTouchStart={(e) => {
-            e.preventDefault();
-            setSp(true);
-          }}
-          onTouchEnd={() => setSp(false)}
-          onTouchCancel={() => setSp(false)}
-          aria-label="달리기"
-        >
-          달리기
+        <button className={run ? "tb on" : "tb"} onClick={toggleRun} aria-label="걷기/빨리 걷기 전환">
+          {run ? "빨리" : "걷기"}
         </button>
         <button
           className={playing ? "tb small on" : "tb small"}

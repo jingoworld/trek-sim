@@ -36,10 +36,20 @@ export interface RouteData {
   profile: [number, number][]; // 거리(m), 고도(m)
 }
 
+export interface Junction {
+  x: number;
+  z: number;
+  d: number; // 코스 위 거리
+  route: [number, number]; // 코스 진행 방향
+  branches: [number, number][]; // 갈라지는 길 방향
+}
+
 export interface Features {
   trailsRaster: { x0: number; z0: number; width: number; height: number; res: number };
   route: RouteData;
   buildings: Building[];
+  junctions: Junction[];
+  corridorHalfWidth: number;
 }
 
 export interface TerrainData {
@@ -48,6 +58,8 @@ export interface TerrainData {
   landmarks: Landmark[];
   features: Features;
   trails: THREE.Texture;
+  /** 길 마스크 (CPU 용): R 채널 = 모든 등산로 (0~255), 2.5 m/px */
+  trailMask: Uint8Array;
 }
 
 // 정적 단일 페이지 빌드(standalone)에서는 window.TERRAIN_BASE = "terrain/" 로 상대 경로를 쓴다
@@ -73,7 +85,8 @@ export async function loadTerrain(decimateBy = 1): Promise<TerrainData> {
   ]);
   return {
     features,
-    trails,
+    trails: trails.tex,
+    trailMask: trails.mask,
     near: decimate(nearBuf, meta.near, decimateBy),
     far: decimate(farBuf, meta.far, decimateBy),
     landmarks: meta.landmarks,
@@ -81,9 +94,18 @@ export async function loadTerrain(decimateBy = 1): Promise<TerrainData> {
 }
 
 /** 데이터용 PNG → 텍스처 (색 변환 없음, 1행 = 북쪽 = v 0) */
-async function loadDataTexture(url: string): Promise<THREE.Texture> {
+async function loadDataTexture(url: string): Promise<{ tex: THREE.Texture; mask: Uint8Array }> {
   const blob = await fetch(url).then((r) => r.blob());
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  // CPU 쪽 길 판정용으로 R 채널만 따로 보관
+  const canvas = document.createElement("canvas");
+  canvas.width = bmp.width;
+  canvas.height = bmp.height;
+  const ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+  ctx.drawImage(bmp, 0, 0);
+  const px = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
+  const mask = new Uint8Array(bmp.width * bmp.height);
+  for (let i = 0; i < mask.length; i++) mask[i] = px[i * 4];
   const tex = new THREE.Texture(bmp);
   tex.flipY = false;
   tex.colorSpace = THREE.NoColorSpace;
@@ -91,7 +113,7 @@ async function loadDataTexture(url: string): Promise<THREE.Texture> {
   tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
-  return tex;
+  return { tex, mask };
 }
 
 /** 높이 PNG 디코딩: h = (R*256 + G) / 10 - 100 (m). 색 변환 없이 원본 바이트를 읽는다 */
