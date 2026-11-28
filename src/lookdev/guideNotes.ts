@@ -44,6 +44,30 @@ export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
     title: "마르촌 계곡 등산로 · 약 1,400m",
     note: "임도가 끝나고 등산로가 시작됩니다. 산장까지 약 900 m를 더 오릅니다. 페이스를 조절하세요.",
   },
+  Rienztal: {
+    title: "리엔츠 계곡 · 약 1,700m",
+    note: "리엔츠 강이 시작되는 계곡을 따라 내려가는 길입니다. 뒤를 돌아보면 트레치메 북벽이 계곡 끝에 서 있습니다.",
+  },
+  Landro: {
+    title: "란드로 · 약 1,400m",
+    note: "도착! 란드로 호수(뒤렌 호수)와 드라이 친넨 호텔이 있는 SS51 도로입니다. 버스로 도비아코·코르티나 방향으로 이동할 수 있습니다.",
+  },
+  "Galleria del Paterno": {
+    title: "파테르노 갤러리",
+    note: "1차 세계대전 때 이탈리아군이 판 터널을 지나 북릉으로 올라왔습니다. 여기서부터 쇠줄 구간이 이어집니다.",
+  },
+  "Forcella del Camoscio": {
+    title: "포르첼라 델 카모시오 · 약 2,680m",
+    note: "세 갈래 길이 만나는 안부. 정상까지는 짧고 가파른 쇠줄 구간입니다.",
+  },
+  "Monte Paterno": {
+    title: "몬테 파테르노 정상 · 2,744m",
+    note: "정상! 바로 앞에 트레치메 북벽이 펼쳐집니다. 같은 길로 카모시오 안부로 내려가 남쪽으로 하산합니다.",
+  },
+  "Forcella Passaporto": {
+    title: "포르첼라 파사포르토 · 약 2,520m",
+    note: "남쪽 하산길. 좁은 턱과 쇠줄을 지나 포르첼라 라바레도로 내려갑니다.",
+  },
   "Cadini Viewpoint": {
     title: "카디니 디 미수리나 전망대",
     note: "카디니 디 미수리나의 뾰족한 암봉들이 남쪽으로 펼쳐지는 능선 전망대입니다. 좁고 가파른 곳이 있으니 발밑을 조심하세요. 같은 길로 아우론초 산장에 돌아갑니다.",
@@ -55,6 +79,9 @@ const COURSE_EXTRA: Record<string, string> = {
   "trecime:Rifugio Auronzo": " 출발점입니다. 반시계 방향으로 동쪽 넓은 길을 따라 출발합니다.",
   "cadini:Rifugio Auronzo": " 출발점입니다. 남쪽 117번 길(폰다 사비오 산장 방향)로 출발합니다.",
   "misurina:Rifugio Auronzo": " 도착! 미수리나에서 이어진 길의 끝입니다. 여기서 트레치메 일주를 시작할 수 있습니다.",
+  "landro:Rifugio Locatelli": " 출발점입니다. 산장 서쪽 102번 길로 리엔츠 계곡을 따라 내려갑니다.",
+  "paterno:Rifugio Locatelli": " 출발점입니다. 헬멧·하네스를 착용하고 산장 뒤 파테르노 갤러리 입구로 향합니다.",
+  "paterno:Forcella Lavaredo": " 비아페라타가 끝났습니다. 넓은 길로 로카텔리 산장에 돌아갑니다.",
   "auronzo:Rifugio Auronzo": " 도착! 마을에서 약 1,450 m를 올라왔습니다. 여기서 트레치메 일주를 시작할 수 있습니다.",
 };
 

@@ -12,13 +12,19 @@ export const BED_HALF = 1.6; // m, 평평한 노면 반폭 (전체 3.2 m: 2~3명
 export const BLEND_TO = 6.5; // m, 여기서 원래 지형과 완전히 같아짐
 export const STEP = 2; // m, 코스 단면 간격
 
-export function bedWeight(o: number) {
+export function bedWeight(o: number, half = BED_HALF, to = BLEND_TO) {
   const a = Math.abs(o);
-  if (a <= BED_HALF) return 1;
-  if (a >= BLEND_TO) return 0;
-  const t = (a - BED_HALF) / (BLEND_TO - BED_HALF);
+  if (a <= half) return 1;
+  if (a >= to) return 0;
+  const t = (a - half) / (to - half);
   return 1 - t * t * (3 - 2 * t);
 }
+
+// 비아페라타: 바위 턱(레지) 수준의 좁은 발 디딤 — 절벽을 크게 깎지 않도록
+export const FERRATA_HALF = 0.6;
+export const FERRATA_BLEND = 2.2;
+// 터널: 중심 ±1 m 는 터널 바닥, 그 밖은 산 표면 그대로
+export const TUNNEL_HALF = 1.0;
 
 export class Ground {
   /** 코스별 단면 구간 [시작, 끝) — 노면 보간이 다른 코스로 넘어가지 않게 */
@@ -30,6 +36,8 @@ export class Ground {
   readonly tx: Float32Array; // 진행 방향
   readonly tz: Float32Array;
   readonly bed: Float32Array; // 노면 높이
+  /** 0 일반, 1 비아페라타, 2 터널 */
+  readonly kind: Uint8Array;
   private hash = new Map<number, number[]>();
   private data: TerrainData;
 
@@ -44,6 +52,7 @@ export class Ground {
     this.tz = new Float32Array(this.n);
     this.bed = new Float32Array(this.n);
     this.sec = new Int16Array(this.n);
+    this.kind = new Uint8Array(this.n);
     const raw = new Float32Array(this.n);
     let o = 0;
     models.forEach(({ id, m }, si) => {
@@ -84,6 +93,21 @@ export class Ground {
           w += ww;
         }
         this.bed[o + k] = s / w;
+      }
+      // 비아페라타·터널 구간 표시
+      const cd = data.features.courses[id];
+      for (const [a, b] of cd.ferrata ?? []) for (let k = Math.ceil(a / STEP); k <= Math.floor(b / STEP) && k < cnt; k++) this.kind[o + k] = 1;
+      for (const [a, b] of cd.tunnels ?? []) {
+        const k0 = Math.max(0, Math.floor(a / STEP));
+        const k1 = Math.min(cnt - 1, Math.ceil(b / STEP));
+        const y0 = this.bed[o + k0];
+        const y1 = this.bed[o + k1];
+        for (let k = k0; k <= k1; k++) {
+          this.kind[o + k] = 2;
+          // 터널 바닥: 두 입구를 잇는 경사, 산 표면보다 최소 3 m 아래
+          const f = (k - k0) / Math.max(1, k1 - k0);
+          this.bed[o + k] = Math.min(y0 + (y1 - y0) * f, raw[o + k] - 3);
+        }
       }
       o += cnt;
     });
@@ -137,12 +161,43 @@ export class Ground {
   }
 
   /** 실제 걷는 지면 높이 */
+  /** 단면 i 에서 가로 o 의 노면 비중. surface=true 면 지표면(터널 위 산 표면은 그대로) */
+  weight(i: number, o: number, surface = false) {
+    const k = this.kind[i];
+    if (k === 2) return surface ? 0 : Math.abs(o) <= TUNNEL_HALF ? 1 : 0;
+    if (k === 1) return bedWeight(o, FERRATA_HALF, FERRATA_BLEND);
+    return bedWeight(o);
+  }
+
   height(x: number, z: number) {
     const t = this.terrain(x, z);
     const c = this.nearest(x, z);
     if (!c) return t;
-    const w = bedWeight(c.lateral);
+    const w = this.weight(c.i, c.lateral);
     return w > 0 ? t + (c.bed - t) * w : t;
+  }
+
+  /** 지표면 높이 (터널 위에서는 산 표면) — 카메라용 */
+  surface(x: number, z: number) {
+    const t = this.terrain(x, z);
+    const c = this.nearest(x, z);
+    if (!c) return t;
+    const w = this.weight(c.i, c.lateral, true);
+    return w > 0 ? t + (c.bed - t) * w : t;
+  }
+
+  /** 카메라용 지면: 터널 중심 ±3 m 안은 터널 바닥, 그 밖은 산 표면 */
+  cameraGround(x: number, z: number) {
+    const c = this.nearest(x, z);
+    if (c && this.kind[c.i] === 2 && Math.abs(c.lateral) < 3) return c.bed;
+    return this.surface(x, z);
+  }
+
+  /** 이 위치의 코스 구간 종류: 0 일반·코스 밖, 1 비아페라타, 2 터널 */
+  kindAt(x: number, z: number) {
+    const c = this.nearest(x, z);
+    if (!c || Math.abs(c.lateral) > 2.5) return 0;
+    return this.kind[c.i];
   }
 
   /** 등산로 위인가 (코스 노면 또는 OSM 등산로) */

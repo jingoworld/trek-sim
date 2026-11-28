@@ -95,7 +95,7 @@ export default function LookDev() {
       <header className="hud-title">
         <button className="back" onClick={() => s.setScreen("globe")}>← 지구본</button>
         <h1>{s.mode === "walk" ? (COURSES.find((c) => c.id === s.course)?.name ?? "돌로미티") : "돌로미티"}</h1>
-        <p>트레치메 디 라바레도 · 카디니 · 미수리나 · 아우론초</p>
+        <p>트레치메 · 카디니 · 미수리나 · 아우론초 · 란드로 · 파테르노</p>
       </header>
 
       {data && <CoursePanel route={data.features.route} />}

@@ -9,7 +9,7 @@ import { makeFlatMaterial } from "./materials";
 export interface CharacterHandle {
   root: THREE.Group;
   /** phase: 걸음 주기(라디안), amount: 0=서 있음 ~ 1=걷기, rest: 0~1 지쳐서 주저앉음 */
-  pose: (phase: number, amount: number, rest?: number) => void;
+  pose: (phase: number, amount: number, rest?: number, climb?: number) => void;
 }
 
 const hex = (h: string) => {
@@ -43,15 +43,15 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
   }, [equipped]);
   const m = useMemo(
     () => ({
-      jacket: makeFlatMaterial(look.jacket.r, look.jacket.g, look.jacket.b, "jacket-" + look.key),
-      pants: makeFlatMaterial(0.24, 0.27, 0.32, "pants"),
-      skin: makeFlatMaterial(0.93, 0.76, 0.62, "skin"),
-      pack: makeFlatMaterial(look.pack.r, look.pack.g, look.pack.b, "pack-" + look.key),
-      hat: makeFlatMaterial(0.93, 0.88, 0.74, "hat"),
-      helmet: makeFlatMaterial(0.95, 0.76, 0.19, "helmet"),
-      harness: makeFlatMaterial(0.2, 0.2, 0.22, "harness"),
-      boot: makeFlatMaterial(look.boot.r, look.boot.g, look.boot.b, "boot-" + look.key),
-      pole: makeFlatMaterial(look.pole.r, look.pole.g, look.pole.b, "pole-" + look.key),
+      jacket: makeFlatMaterial(look.jacket.r, look.jacket.g, look.jacket.b, "jacket-" + look.key, true),
+      pants: makeFlatMaterial(0.24, 0.27, 0.32, "pants", true),
+      skin: makeFlatMaterial(0.93, 0.76, 0.62, "skin", true),
+      pack: makeFlatMaterial(look.pack.r, look.pack.g, look.pack.b, "pack-" + look.key, true),
+      hat: makeFlatMaterial(0.93, 0.88, 0.74, "hat", true),
+      helmet: makeFlatMaterial(0.95, 0.76, 0.19, "helmet", true),
+      harness: makeFlatMaterial(0.2, 0.2, 0.22, "harness", true),
+      boot: makeFlatMaterial(look.boot.r, look.boot.g, look.boot.b, "boot-" + look.key, true),
+      pole: makeFlatMaterial(look.pole.r, look.pole.g, look.pole.b, "pole-" + look.key, true),
     }),
     [look]
   );
@@ -60,13 +60,15 @@ const Character = forwardRef<CharacterHandle, { equipped: Record<Slot, string> }
     get root() {
       return root.current!;
     },
-    pose(phase: number, amount: number, rest = 0) {
+    pose(phase: number, amount: number, rest = 0, climb = 0) {
       const s = Math.sin(phase) * 0.6 * amount * (1 - rest);
+      // 사다리·쇠줄 오르기: 팔을 번갈아 위로 뻗음
+      const reach = Math.sin(phase) * 0.5 * amount;
       // 주저앉기: 엉덩이를 내리고 다리를 앞으로 뻗고 상체를 숙임
       if (legL.current) legL.current.rotation.x = s - 1.45 * rest;
       if (legR.current) legR.current.rotation.x = -s - 1.45 * rest;
-      if (armL.current) armL.current.rotation.x = -s * 0.8 - 0.5 * rest;
-      if (armR.current) armR.current.rotation.x = s * 0.8 - 0.5 * rest;
+      if (armL.current) armL.current.rotation.x = (-s * 0.8 - 0.5 * rest) * (1 - climb) + (-2.5 + reach) * climb;
+      if (armR.current) armR.current.rotation.x = (s * 0.8 - 0.5 * rest) * (1 - climb) + (-2.5 - reach) * climb;
       if (body.current) {
         body.current.position.y = Math.abs(Math.cos(phase)) * 0.04 * amount * (1 - rest) - 0.72 * rest;
         body.current.rotation.x = 0.25 * rest + Math.sin(phase * 0.3) * 0.03 * rest;

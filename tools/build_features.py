@@ -20,7 +20,7 @@ from shapely.geometry import LineString, Point, box, shape
 
 HERE = os.path.dirname(__file__)
 TERRAIN = os.path.join(HERE, "..", "public", "terrain")
-RES = 5.0  # m/px (넓어진 지도: 텍스처 한 변 4096 px 이하)
+RES = 5.5  # m/px (넓어진 지도: 텍스처 한 변 4096 px 이하)
 HYST = 5.0  # m, 누적 상승 계산 임계값
 
 # 트레치메 일주 (반시계 방향, 일반적인 코스). 좌표: OSM
@@ -52,18 +52,46 @@ AURONZO_VILLAGE = [
     ("Sentiero Val Marzon", 46.59927, 12.32206),
     ("Rifugio Auronzo", 46.61220, 12.29610),
 ]
+# 로카텔리 산장 → 리엔츠 계곡(102번) → 란드로 (바우어스 호텔 드라이 친넨, SS51 도로)
+LANDRO = [
+    ("Rifugio Locatelli", 46.63693, 12.31048),
+    ("Rienztal", 46.63122, 12.27670),
+    ("Landro", 46.64127, 12.23180),
+]
+# 몬테 파테르노 비아페라타 (De Luca–Innerkofler): 로카텔리 → 파테르노 갤러리(1차대전 터널) → 포르첼라 델 카모시오
+# → 정상 → 카모시오 → 포르첼라 파사포르토 → 파스포르텐 길(터널) → 포르첼라 라바레도 → 로카텔리
+# OSM 에 끊긴 구간(갤러리 끝–카모시오–정상–파사포르토)은 지점 사이 직선(direct)으로 잇는다 (근사)
+PATERNO = [
+    ("Rifugio Locatelli", 46.63693, 12.31048),
+    ("Galleria del Paterno", 46.63128, 12.31509),
+    ("Forcella del Camoscio", 46.63012, 12.31644, {"direct": True, "ferrata": True}),
+    ("Monte Paterno", 46.63041, 12.31518, {"direct": True, "ferrata": True}),
+    ("Forcella del Camoscio", 46.63012, 12.31644, {"direct": True, "ferrata": True, "silent": True}),
+    ("Forcella Passaporto", 46.62618, 12.31490, {"direct": True, "ferrata": True}),
+    ("Forcella Lavaredo", 46.62250, 12.31145),
+    ("Rifugio Locatelli", 46.63693, 12.31048),
+]
+import re as _re
+FERRATA_RE = _re.compile(r"ferrata|klettersteig|gallerie|galleria|kriegssteig|passportensteig|schartensteig", _re.I)
+# OSM 에 터널 표시가 없는 갤러리: 길 이름 → 터널 구간(길 진행 비율, 근사). 파테르노 갤러리는 로카텔리 쪽 아랫부분
+TUNNEL_BY_NAME = {"Patern Gallerie": [0.5, 0.85]}
+
 # 모드: loop(일주) / outback(왕복) / oneway(편도)
 COURSES = {
     "trecime": (ROUTE, "loop"),
     "cadini": (CADINI, "outback"),
     "misurina": (MISURINA, "oneway", "wpen"),
     "auronzo": (AURONZO_VILLAGE, "oneway", "wpen"),
+    "landro": (LANDRO, "oneway", "wpen"),
+    "paterno": (PATERNO, "loop", "wpen"),
 }
 COURSE_NAMES = {
     "trecime": "Giro delle Tre Cime",
     "cadini": "Cadini di Misurina viewpoint",
     "misurina": "Lago di Misurina - Rifugio Auronzo",
     "auronzo": "Auronzo di Cadore - Rifugio Auronzo",
+    "landro": "Rifugio Locatelli - Landro (Rienztal)",
+    "paterno": "Via ferrata De Luca-Innerkofler (Monte Paterno)",
 }
 # 경로 탐색 가중치: 등산객이 걷는 길 우선, 차도는 불리하게
 PEN = {"path": 1, "footway": 1, "bridleway": 1.2, "steps": 1.2, "track": 1.4, "unknown": 1.5, "pedestrian": 1.5,
@@ -102,12 +130,28 @@ def main():
     lines = []
     for f in segs:
         cls = f["properties"].get("class") or "unknown"
+        nm = ((f["properties"].get("names") or {}) or {}).get("primary") or ""
+        # 터널 구간 (Overture road_flags: is_tunnel, between=[시작, 끝] 비율)
+        tun_ranges = []
+        for fl in f["properties"].get("road_flags") or []:
+            if "is_tunnel" in (fl.get("values") or []):
+                tun_ranges.append(fl.get("between") or [0, 1])
+        for nmre, rng in TUNNEL_BY_NAME.items():
+            if nmre in nm:
+                tun_ranges.append(rng)
         geom = shape(f["geometry"])
         parts = [geom] if geom.geom_type == "LineString" else list(geom.geoms)
         for ln in parts:
             pts = [loc(x, y) for x, y in ln.coords]
             lines.append((cls, pts))
-            for a, b in zip(pts[:-1], pts[1:]):
+            seglen = [math.dist(a, b) for a, b in zip(pts[:-1], pts[1:])]
+            tot = sum(seglen) or 1
+            acc = 0.0
+            for (a, b), sl in zip(zip(pts[:-1], pts[1:]), seglen):
+                mid = (acc + sl / 2) / tot
+                acc += sl
+                tun = any(r[0] <= mid <= r[1] for r in tun_ranges)
+                fer = bool(FERRATA_RE.search(nm))
                 ka = (round(a[0], 1), round(a[1], 1))
                 kb = (round(b[0], 1), round(b[1], 1))
                 d = math.dist(a, b)
@@ -116,7 +160,7 @@ def main():
                 w = d * (1.15 if cls in ("service", "unclassified", "residential") else 1)
                 wp = d * PEN.get(cls, 2)
                 if not g.has_edge(ka, kb) or g[ka][kb]["wpen"] > wp:
-                    g.add_edge(ka, kb, weight=w, wpen=wp, c=cls)
+                    g.add_edge(ka, kb, weight=w, wpen=wp, c=cls, n=nm, tun=tun, fer=fer)
     nodes = np.array(list(g.nodes))
 
     def snap(lat, lon):
@@ -127,14 +171,52 @@ def main():
     def build_course(waypoints, mode="loop", wkey="weight"):
         out_and_back = mode == "outback"
         path = []
-        for (n0, la0, lo0), (n1, la1, lo1) in zip(waypoints[:-1], waypoints[1:]):
-            a, da = snap(la0, lo0)
-            b, db = snap(la1, lo1)
-            p = nx.shortest_path(g, a, b, weight=wkey)
-            print(f"  {n0} -> {n1}: snap {da:.0f}/{db:.0f} m")
-            path += p if not path else p[1:]
+        wp_idx = [0]  # 각 경유지가 path 에서 끝나는 위치
+        flags = []  # path[k] → path[k+1] 구간의 (비아페라타, 터널)
+        wps = [(w[0], w[1], w[2], (w[3] if len(w) > 3 else {})) for w in waypoints]
+        for (n0, la0, lo0, o0), (n1, la1, lo1, o1) in zip(wps[:-1], wps[1:]):
+            if o1.get("direct"):
+                # 지도 데이터에 길이 없는 구간(비아페라타 정상부 등): 지점 사이를 직선으로 5 m 간격
+                a = np.array(path[-1] if path else loc(lo0, la0))
+                b = np.array(loc(lo1, la1))
+                m = max(1, int(np.linalg.norm(b - a) / 5))
+                seg = [tuple((a + (b - a) * t).tolist()) for t in np.linspace(0, 1, m + 1)]
+                fl = [(bool(o1.get("ferrata")), False)] * (len(seg) - 1)
+                print(f"  {n0} -> {n1}: direct {np.linalg.norm(b - a):.0f} m")
+            else:
+                b, db = snap(la1, lo1)
+                if path and path[-1] in g and nx.has_path(g, path[-1], b):
+                    a, da = path[-1], 0.0
+                elif path:  # 직선 구간 끝 → 목적지와 이어진 길 중 가장 가까운 노드로 이어 붙임
+                    comp = np.array(list(nx.node_connected_component(g, b)))
+                    i_ = int(np.argmin(((comp - np.array(path[-1])) ** 2).sum(1)))
+                    a, da = tuple(comp[i_]), math.dist(comp[i_], path[-1])
+                else:
+                    a, da = snap(la0, lo0)
+                seg = nx.shortest_path(g, a, b, weight=wkey)
+                if path and a != path[-1]:
+                    seg = [path[-1]] + seg
+                    fl0 = [(flags[-1][0] if flags else False, False)]
+                    print(f"    (지도 데이터 끊김: {da:.0f} m 직선으로 연결)")
+                else:
+                    fl0 = []
+                seg_g = seg[len(fl0):]
+                fl = fl0 + [(g[u][v].get("fer", False), g[u][v].get("tun", False)) for u, v in zip(seg_g[:-1], seg_g[1:])]
+                names = sorted({g[u][v].get("n") for u, v in zip(seg_g[:-1], seg_g[1:]) if g[u][v].get("n")})
+                print(f"  {n0} -> {n1}: snap {da:.0f}/{db:.0f} m  {names[:4]}")
+            if path:
+                seg = seg[1:]
+            else:
+                pass
+            path += seg
+            flags += fl
+            wp_idx.append(len(path) - 1)
+        # 비아페라타 코스가 아니면 이름 때문에 걸린 짧은 구간(트레치메 일주가 갤러리 길 입구를 스치는 곳 등)은 무시
+        if not any(w[3].get("ferrata") for w in wps):
+            flags = [(False, t) for _, t in flags]
         if out_and_back:
             path = path + path[-2::-1]  # 같은 길로 되돌아옴
+            flags = flags + flags[::-1]
 
         # ---- 코스 재샘플(5 m) + 고도 ----
         ls = LineString(path)
@@ -160,11 +242,36 @@ def main():
         hours = float(max(th, tv) + min(th, tv) / 2)
         cum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(pts, axis=0).T))])
 
-        # 체크포인트: 코스 위 거리
+        # 비아페라타·터널 구간 (코스 거리 범위)
+        raw = np.array(path)
+        rawcum = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(raw, axis=0).T))])
+        def ranges(idx):
+            out = []
+            for i in range(n):
+                dl = i * ls.length / (n - 1)
+                e = min(len(flags) - 1, max(0, int(np.searchsorted(rawcum, dl, side="right")) - 1))
+                on = flags[e][idx] if flags else False
+                if on and (not out or out[-1][1] < cum[i] - 6):
+                    out.append([float(cum[i]), float(cum[i])])
+                elif on:
+                    out[-1][1] = float(cum[i])
+            return [[round(a, 1), round(b, 1)] for a, b in out if b - a >= 25]
+        ferrata = ranges(0)
+        tunnels = ranges(1)
+        if ferrata or tunnels:
+            print(f"  ferrata {ferrata}  tunnels {tunnels}")
+
+        # 체크포인트: 코스 위 거리 (순서대로, 앞 체크포인트 이후에서 가장 가까운 점)
+        # 경유지가 path 에 들어간 위치의 거리를 재샘플 거리로 환산 (같은 지점을 두 번 지나도 순서가 맞음)
         checkpoints = []
-        for j, (name, la, lo) in enumerate(waypoints[:-1] if mode == "loop" else waypoints):
-            x, z = loc(lo, la)
-            i = 0 if j == 0 else int(np.argmin(((pts - (x, z)) ** 2).sum(1)))
+        scale = cum[-1] / max(rawcum[-1], 1e-6)
+        last = len(wps) - 1 if mode == "loop" else len(wps)
+        for j in range(last):
+            name, la, lo, o = wps[j]
+            if o.get("silent") or j >= len(wp_idx):
+                continue
+            dcp = 0.0 if j == 0 else rawcum[wp_idx[j]] * scale
+            i = int(np.argmin(np.abs(cum - dcp)))
             checkpoints.append(dict(name=name, d=round(float(cum[i]), 1), y=round(float(ys[i]), 1)))
 
         stats = dict(km=round(km, 2), ascent=round(up), descent=round(down), hours=round(hours, 2),
@@ -174,10 +281,10 @@ def main():
         # ---- 갈림길: 코스 위 노드 중 다른 길이 갈라지는 곳 ----
         on_path = set(path)
         junctions = []
-        cp_xy = [loc(lo, la) for _, la, lo in waypoints]
+        cp_xy = [loc(w[2], w[1]) for w in waypoints]
         for k in range(1, len(path) - 1):
             node = path[k]
-            if g.degree(node) < 3:
+            if node not in g or g.degree(node) < 3:
                 continue
             branches = []
             for nb in g.neighbors(node):
@@ -203,7 +310,7 @@ def main():
         print(f"  junctions: {len(junctions)}")
 
         return dict(path=path, pts=pts, ys=ys, ys_s=ys_s, cum=cum, n=n, stats=stats,
-                    checkpoints=checkpoints, junctions=junctions)
+                    checkpoints=checkpoints, junctions=junctions, ferrata=ferrata, tunnels=tunnels)
 
     courses = {cid: build_course(*spec) for cid, spec in COURSES.items()}
     route = courses["trecime"]
@@ -226,8 +333,18 @@ def main():
     imb = Image.new("L", (W * ss, Ht * ss), 0)
     dbb = ImageDraw.Draw(imb)
     for c in courses.values():
-        centre = [(float(x), float(z)) for (x, z) in c["pts"][::2]]  # 화면의 코스 모델과 같은 10 m 간격 점
-        dbb.line([px(p) for p in centre], fill=255, width=round(13.0 / RES * ss), joint="curve")
+        # 비아페라타·터널 구간은 원래 지형을 그대로 두고(좁은 턱만 얹음) 정밀 지면 구역에서 뺀다
+        skip = c["ferrata"] + c["tunnels"]
+        run = []
+        for (x, z), d in zip(c["pts"][::2], c["cum"][::2]):  # 화면의 코스 모델과 같은 10 m 간격 점
+            if any(a - 8 <= d <= b + 8 for a, b in skip):
+                if len(run) > 1:
+                    dbb.line([px(p) for p in run], fill=255, width=round(13.0 / RES * ss), joint="curve")
+                run = []
+            else:
+                run.append((float(x), float(z)))
+        if len(run) > 1:
+            dbb.line([px(p) for p in run], fill=255, width=round(13.0 / RES * ss), joint="curve")
     bch = np.array(imb.resize((W, Ht), Image.BILINEAR))
     r = np.array(imr.resize((W, Ht), Image.BILINEAR))
     gch = np.array(img.resize((W, Ht), Image.BILINEAR))
@@ -298,6 +415,7 @@ def main():
     def course_json(c, name):
         n, pts, ys, ys_s, cum = c["n"], c["pts"], c["ys"], c["ys_s"], c["cum"]
         return dict(name=name, stats=c["stats"], checkpoints=c["checkpoints"], junctions=c["junctions"],
+                    ferrata=c["ferrata"], tunnels=c["tunnels"],
                     points=[[round(float(x), 1), round(float(y), 1), round(float(z), 1)] for (x, z), y in zip(pts[::2], ys[::2])],
                     profile=[[round(float(cum[i]), 1), round(float(ys_s[i]), 1)] for i in range(0, n, 4)])
 

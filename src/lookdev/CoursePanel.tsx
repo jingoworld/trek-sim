@@ -18,6 +18,12 @@ const SHORT: Record<string, string> = {
   "Auronzo di Cadore": "아우론초 마을",
   "Val Marzon": "마르촌 입구",
   "Sentiero Val Marzon": "등산로 시작",
+  Rienztal: "리엔츠 계곡",
+  Landro: "란드로",
+  "Galleria del Paterno": "갤러리",
+  "Forcella del Camoscio": "카모시오",
+  "Monte Paterno": "정상",
+  "Forcella Passaporto": "파사포르토",
 };
 
 const W = 300;

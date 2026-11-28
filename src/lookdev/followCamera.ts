@@ -95,6 +95,10 @@ export class FollowCamera {
     return this.yaw + Math.PI;
   }
 
+  /** 터널 안: 캐릭터 바로 뒤 낮게 (산 밖에서 보면 안 보이므로) */
+  tunnel = false;
+  private tunnelBlend = 0;
+
   /** 마우스 이동량 적용 */
   rotate(dx: number, dy: number, locked: boolean) {
     const s = locked ? this.t.mouseSens : this.t.dragSens;
@@ -151,14 +155,17 @@ export class FollowCamera {
       this.yaw += diff * damp(t.followRate * w, dt) * blend;
     }
 
-    // 줌은 부드럽게
-    this.distNow += (this.dist - this.distNow) * damp(10, dt);
+    // 줌은 부드럽게 (터널 안에서는 2.6 m 로 바짝)
+    this.tunnelBlend += ((this.tunnel ? 1 : 0) - this.tunnelBlend) * damp(this.tunnel ? 12 : 4, dt);
+    const wantDist = this.dist + (2.6 - this.dist) * this.tunnelBlend;
+    this.distNow += (wantDist - this.distNow) * damp(10, dt);
 
     // 방향 벡터 (바라보는 점 → 카메라)
     // 시야를 가리는 지형·물체는 당기지 않고 점무늬로 비워 보여준다(materials.ts seeThrough).
     // 예전처럼 가릴 때마다 카메라를 당겼다 놓으면 먼 거리에서 덜덜 떨림 → 거리는 사용자가 정한 대로 유지
-    const cp = Math.cos(this.pitch);
-    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(this.pitch), Math.cos(this.yaw) * cp);
+    const pitch = this.pitch + (0.12 - this.pitch) * this.tunnelBlend;
+    const cp = Math.cos(pitch);
+    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
     const r = this.distNow;
     this.camDist = r;
 
@@ -167,7 +174,8 @@ export class FollowCamera {
     const gy = this.groundUnder(f, camera.position.x, camera.position.z) + CLEARANCE;
     // 지면 위로 올리는 양도 부드럽게 (울퉁불퉁한 땅에서 떨리지 않게)
     const push = Math.max(0, gy - camera.position.y);
-    this.push = push > this.push ? push : this.push + (push - this.push) * damp(4, dt);
+    // 터널 안에서는 바로 내려옴 (산 표면에 걸려 있지 않게)
+    this.push = push > this.push || this.tunnel ? push : this.push + (push - this.push) * damp(4, dt);
     camera.position.y += this.push;
     if (camera.position.y < gy) camera.position.y = gy;
     camera.lookAt(this.target);

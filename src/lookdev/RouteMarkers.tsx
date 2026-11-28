@@ -7,7 +7,8 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { makeFlatMaterial, makeTerrainMaterial, makeTrailMaterial } from "./materials";
 import { useLookDev } from "./store";
-import { bedWeight, getGround, STEP, type Ground } from "./ground";
+import Ferrata from "./Ferrata";
+import { getGround, STEP, type Ground } from "./ground";
 import type { TerrainData } from "./terrainData";
 import { buildRouteModel, locate, walkState, type RouteModel } from "./walk";
 
@@ -35,28 +36,35 @@ const RIB = [-2.4, -1.6, 0, 1.6, 2.4];
 const RIB_ACROSS = [0, 0.6, 1, 0.6, 0];
 
 /** stride: 단면을 몇 개마다 쓸지 (2 = 4 m 간격). 노면은 σ 6 m 로 다듬어져 있어 4~6 m 간격이면 충분 */
-function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 0, stride = 2) {
-  const parts = ground.sections.map((s) => stripSection(ground, s.start, s.end, cols, color, lift, stride));
+function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 0, stride = 2, surface = false) {
+  const parts = ground.sections.map((s) => stripSection(ground, s.start, s.end, cols, color, lift, stride, surface));
   const g = mergeGeometries(parts);
   return g;
 }
 
-function stripSection(ground: Ground, start: number, end: number, cols: number[], color: number[] | undefined, lift: number, stride: number) {
+function stripSection(ground: Ground, start: number, end: number, cols: number[], color: number[] | undefined, lift: number, stride: number, surface: boolean) {
   const pos: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
   const nc = cols.length;
   const rows: number[] = [];
-  for (let i = start; i < end; i += stride) rows.push(i);
+  // 비아페라타·터널 구간은 단면을 모두 사용 (좁고 가팔라서)
+  for (let i = start; i < end; ) {
+    rows.push(i);
+    i += ground.kind[i] ? 1 : stride;
+  }
   if (rows[rows.length - 1] !== end - 1) rows.push(end - 1);
   rows.forEach((i, r) => {
     const nx = -ground.tz[i];
     const nz = ground.tx[i];
-    cols.forEach((o, c) => {
+    // 비아페라타·터널 구간은 좁게 (원래 지형 위에 바위 턱만 얹음)
+    const narrow = ground.kind[i] ? Math.min(1, 2.2 / Math.max(...cols.map(Math.abs))) : 1;
+    cols.forEach((o0, c) => {
+      const o = o0 * narrow;
       const x = ground.cx[i] + nx * o;
       const z = ground.cz[i] + nz * o;
       const t = ground.terrain(x, z);
-      const w = bedWeight(o);
+      const w = ground.weight(i, o, surface);
       pos.push(x, t + (ground.bed[i] - t) * w + lift, z);
       if (color) col.push(color[c], ((i - start) * STEP) / 100, 0);
     });
@@ -87,7 +95,7 @@ function TrailBed({ data, ground, stride }: { data: TerrainData; ground: Ground;
     const rect = new THREE.Vector4(g.x0, g.z0, g.x0 + (g.width - 1) * g.cell, g.z0 + (g.height - 1) * g.cell);
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     return [
-      stripGeometry(ground, CORR, undefined, 0, stride),
+      stripGeometry(ground, CORR, undefined, 0, stride, true),
       makeTerrainMaterial(false, rect, { tex: data.trails, rect: trailRect }, true),
       stripGeometry(ground, RIB, RIB_ACROSS, 0.03, stride),
       makeTrailMaterial(),
@@ -321,6 +329,7 @@ export default function RouteMarkers({ data, stride = 2 }: { data: TerrainData; 
   return (
     <>
       <TrailBed data={data} ground={ground} stride={stride} />
+      <Ferrata ground={ground} />
       <Signposts data={data} model={model} ground={ground} />
       <JunctionSigns data={data} ground={ground} />
       <GuideArrows model={model} ground={ground} />

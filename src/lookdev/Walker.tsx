@@ -78,6 +78,9 @@ export default function Walker({ data }: { data: TerrainData }) {
   const offRoute = useRef(0);
   const stamina = useRef(100);
   const restAmt = useRef(0);
+  const climbAmt = useRef(0);
+  const lastWarn = useRef(0);
+  const lastKind = useRef(0);
   const exhausted = useRef(false);
   const walkAcc = useRef({ m: 0, up: 0, t: 0, off: 0 });
   const onTrail = useRef(true);
@@ -212,7 +215,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       useLookDev.getState().resume();
     };
     (globalThis as Record<string, unknown>).__junctions = data.features.junctions;
-  }, [mode, data]);
+    Object.assign(globalThis, { __gnd: gnd, __ws: walkState, __cam: camera });
+  }, [mode, data, gnd, camera]);
 
   // 코스로 복귀
   useEffect(() => {
@@ -415,8 +419,16 @@ export default function Walker({ data }: { data: TerrainData }) {
       const h1 = ground(ws.pos.x + mv.x * 2, ws.pos.z + mv.z * 2);
       const slope = (h1 - h0) / 2;
       slopeNow = slope;
+      // 비아페라타·터널: 하네스가 있어야 들어감, 있으면 경사 제한 없이 쇠줄·사다리로 오름
+      const kAhead = gnd.kindAt(ws.pos.x + mv.x * 2, ws.pos.z + mv.z * 2);
+      const roped = kAhead === 1 || kAhead === 2;
+      const blockedFerrata = kAhead === 1 && !stats.tags.has("harness");
+      if (blockedFerrata && performance.now() - lastWarn.current > 4000) {
+        lastWarn.current = performance.now();
+        st.showToast({ title: "비아페라타 구간", note: "헬멧과 하네스(비아페라타 세트)가 있어야 들어갈 수 있습니다. 장비 창에서 구입하세요." });
+      }
       // 오를 수 있는 경사는 신발에 따라 다름 (운동화 0.8 ~ 어프로치화 1.1)
-      if (slope < stats.slopeLimit) {
+      if (!blockedFerrata && (slope < stats.slopeLimit || roped)) {
         // 급한 내리막에서 거의 멈춘 듯 느려지지 않게 최저 1.2 km/h. 내리막은 신발·스틱 효과
         const down = slope < -0.05 ? stats.downhill : 1;
         speed = ((Math.max(toblerKmh(slope), MIN_KMH) * 1000) / 3600) * sprint * gearSpeed * down * stickScale;
@@ -523,7 +535,20 @@ export default function Walker({ data }: { data: TerrainData }) {
     phase.current += Math.min((vis / STRIDE) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
     amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * 8);
     restAmt.current += ((resting ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
-    char.current.pose(phase.current, amount.current, restAmt.current);
+    // 비아페라타에서 가파르게 오르내릴 때 팔을 뻗어 쇠줄·사다리를 잡는 자세
+    const kindHere = gnd.kindAt(ws.pos.x, ws.pos.z);
+    follow.tunnel = kindHere === 2;
+    const climbing = kindHere === 1 && Math.abs(slopeNow) > 0.6 && ws.moving;
+    climbAmt.current += ((climbing ? 1 : 0) - climbAmt.current) * Math.min(1, dt * 5);
+    char.current.pose(phase.current, amount.current, restAmt.current, climbAmt.current);
+    // 구간 안내 (들어설 때 한 번)
+    if (kindHere !== lastKind.current) {
+      if (kindHere === 1 && lastKind.current === 0)
+        st.showToast({ title: "비아페라타 구간 시작", note: "쇠줄에 랜야드 두 개를 걸고 이동하세요. 급경사는 철제 사다리로 오릅니다. 낙석에 주의하세요." });
+      if (kindHere === 2)
+        st.showToast({ title: "터널(갤러리)", note: "1차 세계대전 때 산 속에 판 통로입니다. 안은 어둡고 미끄러우니 헤드랜턴을 켜세요." });
+      lastKind.current = kindHere;
+    }
 
     // 카메라 (followCamera.ts: 원신식 마우스 시점 + 완만한 자동 좌우 추적)
     follow.update(camera, {
@@ -531,7 +556,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       pos: ws.pos,
       moving: ws.moving,
       moveYaw: ws.moving ? (auto ? routeAt(ws.d + 25).heading : ws.heading) : null,
-      ground,
+      // 터널 안에서는 터널 바닥 기준, 밖에서는 산 표면 기준으로 카메라를 지면 위에 둠
+      ground: kindHere === 2 ? (x, z) => gnd.cameraGround(x, z) : (x, z) => gnd.surface(x, z),
     });
     // 시야를 가리는 지형·산장·바위는 점무늬로 비워 보여줌 (원신 등 3인칭 게임 방식)
     seeThrough.uSeeOn.value = 1;

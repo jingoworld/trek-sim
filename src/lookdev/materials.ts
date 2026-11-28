@@ -143,6 +143,8 @@ function injectAtmosphere(
     albedoPre?: string;
     /** 정점 색을 albedo 계산에만 쓰고 곱하지 않음 */
     noColorMul?: boolean;
+    /** 시야 가림 투명 처리를 하지 않음 (캐릭터) */
+    noSeeThrough?: boolean;
   }
 ) {
   Object.assign(shader.uniforms, atmo, seeThrough);
@@ -213,7 +215,7 @@ function injectAtmosphere(
     }`
   );
   // 시야 가림 디더링: 시선(카메라→캐릭터) 둘레 원뿔 안의 조각을 점무늬로 버림 (그림자 계산에는 영향 없음)
-  frag = frag.replace(
+  if (!opts.noSeeThrough) frag = frag.replace(
     "void main() {",
     `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn;
     void main() {
@@ -294,10 +296,11 @@ export function makeTerrainMaterial(
 }
 
 /** 단색 툰 재질(건물 등). color 는 sRGB 0~1 */
-export function makeFlatMaterial(r: number, g: number, b: number, key: string) {
+export function makeFlatMaterial(r: number, g: number, b: number, key: string, noSeeThrough = false) {
   const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap() });
-  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: `srgb(${r.toFixed(3)},${g.toFixed(3)},${b.toFixed(3)})` });
-  m.customProgramCacheKey = () => "flat-" + key + FBM_OCTAVES;
+  m.onBeforeCompile = (s) =>
+    injectAtmosphere(s, { albedo: `srgb(${r.toFixed(3)},${g.toFixed(3)},${b.toFixed(3)})`, noSeeThrough });
+  m.customProgramCacheKey = () => "flat-" + key + (noSeeThrough ? "-ns" : "") + FBM_OCTAVES;
   return m;
 }
 

@@ -375,6 +375,8 @@ const KO: Record<string, string> = {
   "Cima Cadin di Misurina": "치마 카딘 디 미수리나 2,670m",
   "Lago di Misurina": "미수리나 호수 1,754m",
   "Auronzo di Cadore": "아우론초 디 카도레",
+  Landro: "란드로 · 드라이 친넨 호텔",
+  "Forcella del Camoscio": "포르첼라 델 카모시오",
 };
 
 function Labels({ data }: { data: TerrainData }) {

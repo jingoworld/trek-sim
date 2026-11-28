@@ -14,12 +14,12 @@ import pyarrow.parquet as pq
 from shapely import wkb
 from shapely.geometry import mapping
 
-BBOX = (12.235, 46.535, 12.460, 46.648)  # xmin, ymin, xmax, ymax
+BBOX = (12.205, 46.535, 12.460, 46.648)  # xmin, ymin, xmax, ymax
 RELEASE = sys.argv[2] if len(sys.argv) > 2 else "2026-11-18.0"
 BUCKET = "overturemaps-us-west-2/release/" + RELEASE
 
 THEMES = {
-    "segments": ("theme=transportation/type=segment", ["id", "geometry", "bbox", "class", "subtype", "names", "routes"]),
+    "segments": ("theme=transportation/type=segment", ["id", "geometry", "bbox", "class", "subclass", "subtype", "names", "routes", "road_flags", "sources"]),
     "places": ("theme=places/type=place", ["id", "geometry", "bbox", "names", "categories"]),
     "water": ("theme=base/type=water", ["id", "geometry", "bbox", "names", "subtype", "class"]),
     "land": ("theme=base/type=land", ["id", "geometry", "bbox", "names", "subtype", "class", "elevation"]),
