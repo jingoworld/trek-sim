@@ -16,7 +16,7 @@ import { touchInput } from "./touchInput";
 import { getGround } from "./ground";
 import { atmo, seeThrough } from "./materials";
 import type { TerrainData } from "./terrainData";
-import { buildRouteModel, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
+import { buildRouteModel, ferrataSpeed, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
 
 const STRIDE = 1.5; // m, 한 걸음 주기
 const MAX_ANIM_HZ = 3.0; // 배속이 커도 다리가 너무 빨리 돌지 않게
@@ -80,6 +80,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   const stamina = useRef(100);
   const restAmt = useRef(0);
   const climbAmt = useRef(0);
+  const steepTimer = useRef(0);
   const lastWarn = useRef(0);
   const lastDarkWarn = useRef(-1e9);
   const lamp = useRef<THREE.SpotLight>(null);
@@ -226,6 +227,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       if (acc.m > 0) useProfile.getState().addWalk(acc.m, acc.up, acc.off / acc.m);
       walkAcc.current = { m: 0, up: 0, t: 0, off: 0 };
       seeThrough.uSeeOn.value = 0;
+      follow.fpv = false;
+      useLookDev.getState().setFpvActive(false);
       useLookDev.getState().setInteract([]);
       useLookDev.getState().setOpenInteract(null);
       camera.fov = 45;
@@ -243,8 +246,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       useLookDev.getState().resume();
     };
     (globalThis as Record<string, unknown>).__junctions = data.features.junctions;
-    Object.assign(globalThis, { __gnd: gnd, __ws: walkState, __cam: camera });
-  }, [mode, data, gnd, camera]);
+    Object.assign(globalThis, { __gnd: gnd, __ws: walkState, __cam: camera, __follow: follow });
+  }, [mode, data, gnd, camera, follow]);
 
   // 코스로 복귀
   useEffect(() => {
@@ -280,6 +283,11 @@ export default function Walker({ data }: { data: TerrainData }) {
       }
       if (e.code === "Escape" && useLookDev.getState().openInteract) {
         useLookDev.getState().setOpenInteract(null);
+        return;
+      }
+      // 1인칭 전환 (V)
+      if (e.code === "KeyV") {
+        useLookDev.getState().toggleFpv();
         return;
       }
       if (e.code === "KeyC") {
@@ -435,6 +443,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     const xBefore = ws.pos.x;
     const zBefore = ws.pos.z;
     let slopeNow = 0;
+    let railSgn = 0;
 
     if (auto && ws.d < model.total) {
       // 자동 걷기: 코스를 따라감 (멀리 벗어나 있었으면 먼저 코스로)
@@ -455,6 +464,17 @@ export default function Walker({ data }: { data: TerrainData }) {
       fwd.set(Math.sin(follow.viewYaw), 0, Math.cos(follow.viewYaw));
       right.set(-fwd.z, 0, fwd.x);
       mv.set(0, 0, 0).addScaledVector(fwd, az).addScaledVector(right, ax).normalize();
+      // 비아페라타: 쇠줄에 묶여 있으므로 코스를 따라 앞(W)·뒤(S)로만 (카메라 방향과 무관).
+      // 위치를 코스 거리로 직접 진행시켜, 정상 구간처럼 같은 쇠줄을 오르내리는 겹친 구간에서도 방향이 뒤집히지 않음
+      railSgn = 0;
+      if (gnd.kindAt(ws.pos.x, ws.pos.z) === 1 && stats.tags.has("harness") && Math.abs(az) > 0.2) {
+        railSgn = az > 0 ? 1 : -1;
+        const ahead = routeAt(ws.d + railSgn * 2);
+        const dx = ahead.p.x - ws.pos.x;
+        const dz = ahead.p.z - ws.pos.z;
+        const l = Math.hypot(dx, dz);
+        if (l > 0.01) mv.set(dx / l, 0, dz / l);
+      }
       const h0 = ground(ws.pos.x, ws.pos.z);
       const h1 = ground(ws.pos.x + mv.x * 2, ws.pos.z + mv.z * 2);
       const slope = (h1 - h0) / 2;
@@ -471,13 +491,24 @@ export default function Walker({ data }: { data: TerrainData }) {
       if (!blockedFerrata && (slope < stats.slopeLimit || roped)) {
         // 급한 내리막에서 거의 멈춘 듯 느려지지 않게 최저 1.2 km/h. 내리막은 신발·스틱 효과
         const down = slope < -0.05 ? stats.downhill : 1;
-        speed = ((Math.max(toblerKmh(slope), MIN_KMH) * 1000) / 3600) * sprint * gearSpeed * down * stickScale;
+        speed = roped
+          ? ferrataSpeed(slope) * gearSpeed * stickScale // 비아페라타: 수직 속도 기준, 빨리 걷기 없음
+          : ((Math.max(toblerKmh(slope), MIN_KMH) * 1000) / 3600) * sprint * gearSpeed * down * stickScale;
         const step = speed * st.timeScale * dt;
+        if (railSgn !== 0) {
+          // 쇠줄 위: 코스 거리를 직접 진행 (겹친 구간에서 다른 쪽 길로 튀지 않게)
+          ws.d = THREE.MathUtils.clamp(ws.d + railSgn * step, 0, model.total);
+          const r = routeAt(ws.d);
+          ws.pos.x = r.p.x;
+          ws.pos.z = r.p.z;
+        }
         const nx = ws.pos.x + mv.x * step;
         const nz = ws.pos.z + mv.z * step;
         // 건물에 막히면 벽을 따라 미끄러지도록 축별로 시도
         const probe = (x: number, z: number) => insideBuilding(tmpP.set(x, 0, z), 0.6, false);
-        if (!probe(nx, nz)) {
+        if (railSgn !== 0) {
+          /* 이미 위에서 이동 */
+        } else if (!probe(nx, nz)) {
           ws.pos.x = nx;
           ws.pos.z = nz;
         } else if (!probe(nx, ws.pos.z)) ws.pos.x = nx;
@@ -497,7 +528,9 @@ export default function Walker({ data }: { data: TerrainData }) {
     onTrail.current = trail;
     let drain = 0;
     if (ws.moving && sprint > 1) drain += SPRINT_DRAIN;
-    if (ws.moving && slopeNow > 0.15) drain += (slopeNow - 0.15) * UPHILL_DRAIN * stats.uphillStamina * (trail ? 1 : 1.6);
+    // 쇠줄 구간은 경사 대신 '오르는 속도'로: 수직 500 m/h ≈ 등산로 경사 0.4(약 22°)를 걷는 정도의 부담
+    const drainSlope = railSgn !== 0 || kindNow === 1 ? Math.min(slopeNow, 0.4) : slopeNow;
+    if (ws.moving && drainSlope > 0.15) drain += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * (trail || kindNow === 1 ? 1 : 1.6);
     if (ws.moving && !trail) drain += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
     if (drain > 0) stamina.current -= drain * dt;
     else stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;
@@ -537,7 +570,9 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
 
     // 코스 진행도 (직접 조종 시 근처 코스 지점으로)
-    if (!auto && ws.moving) {
+    if (railSgn !== 0) {
+      offRoute.current = 0;
+    } else if (!auto && ws.moving) {
       const n = nearestWindowed(model, ws.pos, ws.d);
       ws.d = n.d;
       offRoute.current = n.dist;
@@ -572,16 +607,37 @@ export default function Walker({ data }: { data: TerrainData }) {
     const root = char.current.root;
     root.position.copy(ws.pos);
     root.rotation.y = ws.heading;
-    const vis = speed * st.timeScale;
+    // 오를 때는 수직 이동까지 합친 실제 몸 이동량으로 팔다리 주기를 맞춤 (수직 벽에서도 손발이 꾸준히 움직이게)
+    const vis = speed * st.timeScale * Math.sqrt(1 + slopeNow * slopeNow);
     phase.current += Math.min((vis / STRIDE) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
     amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * 8);
     restAmt.current += ((resting ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
     // 비아페라타에서 가파르게 오르내릴 때 팔을 뻗어 쇠줄·사다리를 잡는 자세
     const kindHere = gnd.kindAt(ws.pos.x, ws.pos.z);
     follow.tunnel = kindHere === 2;
-    const climbing = kindHere === 1 && Math.abs(slopeNow) > 0.6 && ws.moving;
+    // 1인칭: 직접 켰거나, 비아페라타 급경사(약 45° 이상)를 오를 때 자동
+    const steepRope = kindHere === 1 && gnd.slopeAt(ws.pos.x, ws.pos.z) > 1.0;
+    if (steepRope) steepTimer.current = 1.2;
+    else steepTimer.current = Math.max(0, steepTimer.current - dt);
+    const wantFpv = st.fpv || (st.fpvAuto && steepTimer.current > 0);
+    if (wantFpv && !follow.fpv) {
+      if (kindHere === 1 && !st.fpv) {
+        // 자동 1인칭: 벽만 보이지 않게, 쇠줄 진행 방향에서 바깥(내리막) 쪽으로 비스듬히 돌려 계곡이 보이게
+        const T = (x: number, z: number) => gnd.terrain(x, z);
+        const gx = (T(ws.pos.x + 3, ws.pos.z) - T(ws.pos.x - 3, ws.pos.z)) / 6;
+        const gz = (T(ws.pos.x, ws.pos.z + 3) - T(ws.pos.x, ws.pos.z - 3)) / 6;
+        const gl = Math.hypot(gx, gz) || 1;
+        const hx = Math.sin(ws.heading) * 0.55 - (gx / gl) * 0.85;
+        const hz = Math.cos(ws.heading) * 0.55 - (gz / gl) * 0.85;
+        follow.yaw = Math.atan2(hx, hz) + Math.PI;
+        follow.fpvPitch = -0.08;
+      } else follow.fpvPitch = 0;
+    }
+    follow.fpv = wantFpv;
+    st.setFpvActive(wantFpv);
+    const climbing = kindHere === 1 && gnd.slopeAt(ws.pos.x, ws.pos.z) > 0.6;
     climbAmt.current += ((climbing ? 1 : 0) - climbAmt.current) * Math.min(1, dt * 5);
-    char.current.pose(phase.current, amount.current, restAmt.current, climbAmt.current);
+    char.current.pose(phase.current, amount.current, restAmt.current, climbAmt.current, kindHere === 1);
     // 구간 안내 (들어설 때 한 번)
     if (kindHere !== lastKind.current) {
       if (kindHere === 1 && lastKind.current === 0)

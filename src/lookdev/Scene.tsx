@@ -19,12 +19,15 @@ import type { QualitySpec } from "./quality";
 import { type ViewId } from "./presets";
 import { moonAt, newBlended, paletteAt, sunAt, worldHour } from "./worldClock";
 import { useLookDev } from "./store";
-import { buildGeometry, heightAt, type TerrainData } from "./terrainData";
+import { buildChunk, buildGeometry, heightAt, type TerrainData } from "./terrainData";
 
 // ---------- 지형 ----------
-function Terrain({ data }: { data: TerrainData }) {
+// 근경 지형: 조각(청크)으로 나눠 화면 밖은 그리지 않고, 멀수록 거칠게 (LOD)
+const CHUNK = 64; // 칸
+
+function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
   const { near, far, trails, features } = data;
-  const [nearGeo, farGeo, nearMat, farMat, nearDepth] = useMemo(() => {
+  const [chunks, farGeo, farMat] = useMemo(() => {
     const tr = features.trailsRaster;
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     const g = near.grid;
@@ -35,17 +38,38 @@ function Terrain({ data }: { data: TerrainData }) {
       g.x0 + (g.width - 1) * g.cell - inset,
       g.z0 + (g.height - 1) * g.cell - inset
     );
-    return [
-      buildGeometry(near.h, near.grid),
-      buildGeometry(far.h, far.grid, -4),
-      makeTerrainMaterial(false, rect, { tex: trails, rect: trailRect }),
-      makeTerrainMaterial(true, rect),
-      makeTerrainDepthMaterial({ tex: trails, rect: trailRect }),
-    ] as const;
-  }, [near, far, trails, features]);
+    const mat = makeTerrainMaterial(false, rect, { tex: trails, rect: trailRect });
+    const depth = makeTerrainDepthMaterial({ tex: trails, rect: trailRect });
+    const lods: THREE.LOD[] = [];
+    for (let r0 = 0; r0 < g.height - 1; r0 += CHUNK)
+      for (let c0 = 0; c0 < g.width - 1; c0 += CHUNK) {
+        const c1 = Math.min(g.width - 1, c0 + CHUNK);
+        const r1 = Math.min(g.height - 1, r0 + CHUNK);
+        // LOD는 객체 위치와 카메라 거리로 단계를 고르므로, 조각 중심에 놓는다 (원점 기준이면 모든 조각이 같은 단계가 됨)
+        const L = new THREE.LOD();
+        const cx = g.x0 + ((c0 + c1) / 2) * g.cell;
+        const cz = g.z0 + ((r0 + r1) / 2) * g.cell;
+        const cy = near.h[Math.round((r0 + r1) / 2) * g.width + Math.round((c0 + c1) / 2)];
+        L.position.set(cx, cy, cz);
+        [1, 2, 4].forEach((step, k) => {
+          const geo = buildChunk(near.h, g, c0, r0, c1, r1, step);
+          geo.translate(-cx, -cy, -cz);
+          const m = new THREE.Mesh(geo, mat);
+          m.customDepthMaterial = depth;
+          m.castShadow = true;
+          m.receiveShadow = true;
+          L.addLevel(m, lod[k]);
+        });
+        lods.push(L);
+      }
+    return [lods, buildGeometry(far.h, far.grid, -4), makeTerrainMaterial(true, rect)] as const;
+  }, [near, far, trails, features, lod]);
+  useEffect(() => () => chunks.forEach((L) => L.levels.forEach((l) => (l.object as THREE.Mesh).geometry.dispose())), [chunks]);
   return (
     <>
-      <mesh geometry={nearGeo} material={nearMat} customDepthMaterial={nearDepth} castShadow receiveShadow />
+      {chunks.map((L, i) => (
+        <primitive key={i} object={L} />
+      ))}
       <mesh geometry={farGeo} material={farMat} />
     </>
   );
@@ -169,7 +193,7 @@ function sunDir(azDeg: number, elDeg: number, out = new THREE.Vector3()) {
   return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 }
 
-function Atmosphere({ outline, shadowMap }: { outline: OutlineEffect; shadowMap: number }) {
+function Atmosphere({ outline, shadowMap, fogMul = 1 }: { outline: OutlineEffect; shadowMap: number; fogMul?: number }) {
   const gl = useThree((s) => s.gl);
   const controls = useThree((s) => s.controls);
   const outlines = useLookDev((s) => s.outlines);
@@ -221,7 +245,7 @@ function Atmosphere({ outline, shadowMap }: { outline: OutlineEffect; shadowMap:
     lerpC(atmo.uCloudShade.value, pc.cloudShade);
     atmo.uGlowStrength.value += (p.glowStrength - atmo.uGlowStrength.value) * k;
     atmo.uCloudCover.value += (p.cloudCover - atmo.uCloudCover.value) * k;
-    atmo.uFogDensity.value += (p.fogDensity - atmo.uFogDensity.value) * k;
+    atmo.uFogDensity.value += (p.fogDensity * fogMul - atmo.uFogDensity.value) * k;
     atmo.uNight.value += (p.night - atmo.uNight.value) * k;
     atmo.uTime.value += dt;
 
@@ -457,10 +481,10 @@ export default function Scene({ data, q }: { data: TerrainData; q: QualitySpec }
     <>
       <DevHook />
       <Sky octaves={q.fbmOctaves} />
-      <Atmosphere outline={outline} shadowMap={q.shadowMap} />
-      <Terrain data={data} />
+      <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} />
+      <Terrain data={data} lod={q.lod} />
       <Boulders data={data} count={q.boulders} />
-      <Huts buildings={data.features.buildings} />
+      <Huts buildings={data.features.buildings} viewDist={q.buildingDist} />
       <Lakes data={data} />
       <RouteMarkers data={data} stride={q.corridorStride} />
       <Labels data={data} />

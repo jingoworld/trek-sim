@@ -212,3 +212,59 @@ export function buildGeometry(h: Float32Array, g: Grid, yOffset = 0): THREE.Buff
   geo.computeBoundingSphere();
   return geo;
 }
+
+/**
+ * 지형 조각(청크) 하나를 step 칸 간격으로 만든다. 가장자리에 아래로 내린 '치마'를 둘러
+ * 서로 다른 해상도의 이웃 조각 사이 틈이 보이지 않게 한다.
+ */
+export function buildChunk(h: Float32Array, g: Grid, c0: number, r0: number, c1: number, r1: number, step: number): THREE.BufferGeometry {
+  const { width: w, height: ht, cell } = g;
+  const cols: number[] = [];
+  for (let c = c0; c < c1; c += step) cols.push(c);
+  cols.push(c1);
+  const rows: number[] = [];
+  for (let r = r0; r < r1; r += step) rows.push(r);
+  rows.push(r1);
+  const nc = cols.length + 2;
+  const nr = rows.length + 2;
+  const pos = new Float32Array(nc * nr * 3);
+  const nor = new Float32Array(nc * nr * 3);
+  const at = (c: number, r: number) => h[Math.min(ht - 1, Math.max(0, r)) * w + Math.min(w - 1, Math.max(0, c))];
+  const SKIRT = 30 + step * cell * 0.5;
+  for (let j = 0; j < nr; j++) {
+    const jj = Math.min(rows.length - 1, Math.max(0, j - 1));
+    const r = rows[jj];
+    for (let i = 0; i < nc; i++) {
+      const ii = Math.min(cols.length - 1, Math.max(0, i - 1));
+      const c = cols[ii];
+      const k = (j * nc + i) * 3;
+      const ring = i === 0 || j === 0 || i === nc - 1 || j === nr - 1;
+      pos[k] = g.x0 + c * cell;
+      pos[k + 1] = at(c, r) - (ring ? SKIRT : 0);
+      pos[k + 2] = g.z0 + r * cell;
+      const dx = (at(c + 1, r) - at(c - 1, r)) / (2 * cell);
+      const dz = (at(c, r + 1) - at(c, r - 1)) / (2 * cell);
+      const l = Math.hypot(dx, 1, dz);
+      nor[k] = -dx / l;
+      nor[k + 1] = 1 / l;
+      nor[k + 2] = -dz / l;
+    }
+  }
+  const idx = new Uint32Array((nc - 1) * (nr - 1) * 6);
+  let q = 0;
+  for (let j = 0; j < nr - 1; j++)
+    for (let i = 0; i < nc - 1; i++) {
+      const a = j * nc + i;
+      const b = a + 1;
+      const d = a + nc;
+      const e = d + 1;
+      idx[q++] = a; idx[q++] = d; idx[q++] = b;
+      idx[q++] = b; idx[q++] = d; idx[q++] = e;
+    }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  geo.setIndex(new THREE.BufferAttribute(idx, 1));
+  geo.computeBoundingSphere();
+  return geo;
+}

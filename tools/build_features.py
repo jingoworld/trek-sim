@@ -73,8 +73,9 @@ PATERNO = [
 ]
 import re as _re
 FERRATA_RE = _re.compile(r"ferrata|klettersteig|gallerie|galleria|kriegssteig|passportensteig|schartensteig", _re.I)
-# OSM 에 터널 표시가 없는 갤러리: 길 이름 → 터널 구간(길 진행 비율, 근사). 파테르노 갤러리는 로카텔리 쪽 아랫부분
-TUNNEL_BY_NAME = {"Patern Gallerie": [0.5, 0.85]}
+# OSM 에 터널 표시가 없는 갤러리: 길 이름 → 터널 구간들(길 진행 비율 0=위쪽 끝, 1=로카텔리 쪽, 근사).
+# 자료(via-ferrata.de, ferrate365, bergsteigen.com 등): 터널 두 개 — 아래쪽 짧은 것, 위쪽 약 300 m. 안은 캄캄함
+TUNNEL_BY_NAME = {"Patern Gallerie": [[0.80, 0.88], [0.40, 0.76]]}
 
 # 모드: loop(일주) / outback(왕복) / oneway(편도)
 COURSES = {
@@ -136,9 +137,9 @@ def main():
         for fl in f["properties"].get("road_flags") or []:
             if "is_tunnel" in (fl.get("values") or []):
                 tun_ranges.append(fl.get("between") or [0, 1])
-        for nmre, rng in TUNNEL_BY_NAME.items():
+        for nmre, rngs in TUNNEL_BY_NAME.items():
             if nmre in nm:
-                tun_ranges.append(rng)
+                tun_ranges.extend(rngs)
         geom = shape(f["geometry"])
         parts = [geom] if geom.geom_type == "LineString" else list(geom.geoms)
         for ln in parts:

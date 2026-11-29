@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo } from "react";
+import { useFrame } from "@react-three/fiber";
+import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { makeFlatMaterial } from "./materials";
@@ -41,55 +42,82 @@ function place(g: THREE.BufferGeometry, b: Building, yOff: number) {
   return g.applyMatrix4(m);
 }
 
-export default function Huts({ buildings }: { buildings: Building[] }) {
-  const meshes = useMemo(() => {
-    const walls: THREE.BufferGeometry[] = [];
-    const stone: THREE.BufferGeometry[] = [];
-    const roofs: THREE.BufferGeometry[] = [];
-    const wins: THREE.BufferGeometry[] = [];
-    for (const b of buildings) {
-      const h = b.height;
-      const plinth = Math.min(2.2, h * 0.3);
-      // 석조 기단 + 회반죽 벽
-      stone.push(place(new THREE.BoxGeometry(b.length, plinth + SINK, b.width).toNonIndexed(), b, (plinth - SINK) / 2));
-      walls.push(
-        place(new THREE.BoxGeometry(b.length - 0.1, h - plinth, b.width - 0.1).toNonIndexed(), b, plinth + (h - plinth) / 2)
-      );
-      const rise = b.kind === "chapel" ? b.width * 0.8 : Math.max(1.6, b.width * 0.36);
-      roofs.push(place(gableRoof(b.length, b.width, rise), b, h));
-      // 창문 줄 (긴 벽 양쪽, 층마다)
-      const floors = Math.max(1, Math.round((h - plinth) / 3));
-      const n = Math.max(1, Math.floor(b.length / 4));
-      for (let f = 0; f < floors; f++) {
-        for (let i = 0; i < n; i++) {
-          const x = -b.length / 2 + (i + 0.5) * (b.length / n);
-          for (const side of [-1, 1]) {
-            // 창문은 벽에 붙인 평면 한 장 (삼각형 2개) — 마을 건물이 많아져 상자 대신
-            const w = new THREE.PlaneGeometry(1.0, 1.2).toNonIndexed();
-            if (side < 0) w.rotateY(Math.PI);
-            w.translate(x, plinth + 1.6 + f * 3, side * (b.width / 2 + 0.06));
-            wins.push(place(w, b, 0));
-          }
+const TILE = 1500; // m, 건물을 이 크기 구역으로 묶어 멀면 통째로 숨김
+
+function buildTile(buildings: Building[]) {
+  const walls: THREE.BufferGeometry[] = [];
+  const stone: THREE.BufferGeometry[] = [];
+  const roofs: THREE.BufferGeometry[] = [];
+  const wins: THREE.BufferGeometry[] = [];
+  for (const b of buildings) {
+    const h = b.height;
+    const plinth = Math.min(2.2, h * 0.3);
+    // 석조 기단 + 회반죽 벽
+    stone.push(place(new THREE.BoxGeometry(b.length, plinth + SINK, b.width).toNonIndexed(), b, (plinth - SINK) / 2));
+    walls.push(place(new THREE.BoxGeometry(b.length - 0.1, h - plinth, b.width - 0.1).toNonIndexed(), b, plinth + (h - plinth) / 2));
+    const rise = b.kind === "chapel" ? b.width * 0.8 : Math.max(1.6, b.width * 0.36);
+    roofs.push(place(gableRoof(b.length, b.width, rise), b, h));
+    // 창문 줄 (긴 벽 양쪽, 층마다) — 벽에 붙인 평면 한 장
+    const floors = Math.max(1, Math.round((h - plinth) / 3));
+    const n = Math.max(1, Math.floor(b.length / 4));
+    for (let f = 0; f < floors; f++)
+      for (let i = 0; i < n; i++) {
+        const x = -b.length / 2 + (i + 0.5) * (b.length / n);
+        for (const side of [-1, 1]) {
+          const w = new THREE.PlaneGeometry(1.0, 1.2).toNonIndexed();
+          if (side < 0) w.rotateY(Math.PI);
+          w.translate(x, plinth + 1.6 + f * 3, side * (b.width / 2 + 0.06));
+          wins.push(place(w, b, 0));
         }
       }
-    }
-    const make = (gs: THREE.BufferGeometry[]) => {
-      const g = mergeGeometries(gs);
-      g.computeVertexNormals();
-      return g;
-    };
-    return [
-      { geo: make(stone), mat: makeFlatMaterial(0.6, 0.57, 0.52, "stone") },
-      { geo: make(walls), mat: makeFlatMaterial(0.93, 0.9, 0.84, "plaster") },
-      { geo: make(roofs), mat: makeFlatMaterial(0.5, 0.42, 0.37, "roof") },
-      { geo: make(wins), mat: makeFlatMaterial(0.28, 0.2, 0.15, "window") },
-    ];
-  }, [buildings]);
+  }
+  const make = (gs: THREE.BufferGeometry[]) => {
+    const g = mergeGeometries(gs);
+    g.computeVertexNormals();
+    return g;
+  };
+  return [make(stone), make(walls), make(roofs), make(wins)];
+}
 
+export default function Huts({ buildings, viewDist = 3500 }: { buildings: Building[]; viewDist?: number }) {
+  const mats = useMemo(
+    () => [
+      makeFlatMaterial(0.6, 0.57, 0.52, "stone"),
+      makeFlatMaterial(0.93, 0.9, 0.84, "plaster"),
+      makeFlatMaterial(0.5, 0.42, 0.37, "roof"),
+      makeFlatMaterial(0.28, 0.2, 0.15, "window"),
+    ],
+    []
+  );
+  const tiles = useMemo(() => {
+    const groups = new Map<string, Building[]>();
+    for (const b of buildings) {
+      const k = `${Math.floor(b.x / TILE)},${Math.floor(b.z / TILE)}`;
+      if (!groups.has(k)) groups.set(k, []);
+      groups.get(k)!.push(b);
+    }
+    return [...groups.values()].map((bs) => ({
+      geos: buildTile(bs),
+      cx: bs.reduce((a, b) => a + b.x, 0) / bs.length,
+      cz: bs.reduce((a, b) => a + b.z, 0) / bs.length,
+    }));
+  }, [buildings]);
+  const refs = useRef<(THREE.Group | null)[]>([]);
+  // 카메라에서 먼 구역은 숨김 (멀리는 안개에 묻혀 거의 안 보임)
+  useFrame(({ camera }) => {
+    tiles.forEach((t, i) => {
+      const g = refs.current[i];
+      if (g) g.visible = Math.hypot(t.cx - camera.position.x, t.cz - camera.position.z) < viewDist + TILE * 0.7;
+    });
+  });
   return (
     <>
-      {meshes.map((m, i) => (
-        <mesh key={i} geometry={m.geo} material={m.mat} castShadow receiveShadow />
+      {tiles.map((t, i) => (
+        <group key={i} ref={(g) => { refs.current[i] = g; }}>
+          {t.geos.map((g, k) => (
+            <mesh key={k} geometry={g} material={mats[k]} castShadow receiveShadow />
+          ))}
+        </group>
       ))}
     </>
   );

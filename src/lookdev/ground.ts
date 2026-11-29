@@ -193,6 +193,24 @@ export class Ground {
     return this.surface(x, z);
   }
 
+  /** 코스 노면의 진행 방향 경사 (절댓값, 앞뒤 단면 기준) — 서 있어도 알 수 있음 */
+  slopeAt(x: number, z: number) {
+    const c = this.nearest(x, z);
+    if (!c || Math.abs(c.lateral) > 2.5) return 0;
+    const sec = this.sections[this.sec[c.i]];
+    const a = Math.max(sec.start, c.i - 1);
+    const b = Math.min(sec.end - 1, c.i + 1);
+    const h = Math.hypot(this.cx[b] - this.cx[a], this.cz[b] - this.cz[a]) || 1;
+    return Math.abs(this.bed[b] - this.bed[a]) / h;
+  }
+
+  /** 비아페라타 위라면 그 지점의 쇠줄(코스) 진행 방향 (수평 단위 벡터) */
+  ropeDir(x: number, z: number) {
+    const c = this.nearest(x, z);
+    if (!c || Math.abs(c.lateral) > 2.5 || this.kind[c.i] !== 1) return null;
+    return { x: this.tx[c.i], z: this.tz[c.i] };
+  }
+
   /** 이 위치의 코스 구간 종류: 0 일반·코스 밖, 1 비아페라타, 2 터널 */
   kindAt(x: number, z: number) {
     const c = this.nearest(x, z);

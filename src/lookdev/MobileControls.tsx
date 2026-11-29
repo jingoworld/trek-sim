@@ -22,6 +22,8 @@ export default function MobileControls() {
   const level = useProfile((p) => levelFromXp(p.xp));
   const run = useLookDev((s) => s.run);
   const toggleRun = useLookDev((s) => s.toggleRun);
+  const fpvActive = useLookDev((s) => s.fpvActive);
+  const toggleFpv = useLookDev((s) => s.toggleFpv);
   const [portrait, setPortrait] = useState(false);
 
   useEffect(() => {
@@ -125,6 +127,9 @@ export default function MobileControls() {
       <div className="touch-btns">
         <button className={run ? "tb on" : "tb"} onClick={toggleRun} aria-label="걷기/빨리 걷기 전환">
           {run ? "빨리" : "걷기"}
+        </button>
+        <button className={fpvActive ? "tb small on" : "tb small"} onClick={toggleFpv} aria-label="1인칭 시점">
+          1인칭
         </button>
         <button
           className={playing ? "tb small on" : "tb small"}

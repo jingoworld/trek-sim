@@ -99,11 +99,21 @@ export class FollowCamera {
   tunnel = false;
   private tunnelBlend = 0;
 
+  /** 1인칭: 캐릭터 눈높이에서 보기 (비아페라타 급경사 등) */
+  fpv = false;
+  /** 1인칭 시선 위아래 (라디안, + 위) */
+  fpvPitch = 0;
+  private fpvBlend = 0;
+  private eye = new THREE.Vector3();
+  private look = new THREE.Vector3();
+  private tpPos = new THREE.Vector3();
+
   /** 마우스 이동량 적용 */
   rotate(dx: number, dy: number, locked: boolean) {
     const s = locked ? this.t.mouseSens : this.t.dragSens;
     this.yaw -= dx * s;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + dy * s, this.t.minPitch, this.t.maxPitch);
+    if (this.fpv) this.fpvPitch = THREE.MathUtils.clamp(this.fpvPitch - dy * s, -1.35, 1.35);
+    else this.pitch = THREE.MathUtils.clamp(this.pitch + dy * s, this.t.minPitch, this.t.maxPitch);
     this.lastInput = performance.now();
   }
 
@@ -146,7 +156,7 @@ export class FollowCamera {
     // 자동 좌우 추적: 움직이는 중이고 잠시 마우스를 쓰지 않을 때만
     const since = (performance.now() - this.lastInput) / 1000;
     const blend = THREE.MathUtils.clamp((since - t.idleDelay) / t.blendIn, 0, 1);
-    if (f.moving && f.moveYaw !== null && blend > 0) {
+    if (!this.fpv && f.moving && f.moveYaw !== null && blend > 0) {
       const want = f.moveYaw + Math.PI;
       const diff = wrap(want - this.yaw);
       // 카메라 쪽으로 걸어올 때는 돌지 않음, 옆걸음은 천천히
@@ -178,6 +188,24 @@ export class FollowCamera {
     this.push = push > this.push || this.tunnel ? push : this.push + (push - this.push) * damp(4, dt);
     camera.position.y += this.push;
     if (camera.position.y < gy) camera.position.y = gy;
-    camera.lookAt(this.target);
+
+    // 1인칭 섞기: 눈높이(1.62 m)에서 시선 방향으로. 전환은 0.3초 정도에 부드럽게
+    this.fpvBlend += ((this.fpv ? 1 : 0) - this.fpvBlend) * damp(9, dt);
+    if (this.fpvBlend > 0.001) {
+      const vy = this.viewYaw;
+      const cp2 = Math.cos(this.fpvPitch);
+      this.eye.set(this.smoothPos.x, this.smoothPos.y + 1.62, this.smoothPos.z);
+      // 눈이 바위 속으로 들어가지 않게 (가파른 벽에서는 주변 지면이 눈보다 높을 수 있음)
+      const ge = this.groundUnder(f, this.eye.x, this.eye.z) + 0.35;
+      if (this.eye.y < ge) this.eye.y = ge;
+      this.look.set(Math.sin(vy) * cp2, Math.sin(this.fpvPitch), Math.cos(vy) * cp2).add(this.eye);
+      this.tpPos.copy(camera.position);
+      camera.position.lerpVectors(this.tpPos, this.eye, this.fpvBlend);
+      this.look.lerp(this.target, 1 - this.fpvBlend);
+      camera.lookAt(this.look);
+      this.camDist = r * (1 - this.fpvBlend);
+    } else {
+      camera.lookAt(this.target);
+    }
   }
 }

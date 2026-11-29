@@ -95,6 +95,9 @@ export default function WalkHud({ route }: { route: RouteData }) {
         >
           {s.run ? "빨리 걷기" : "걷기"}
         </button>
+        <button className={s.fpvActive ? "on" : ""} onClick={s.toggleFpv} title="1인칭 시점 (V). 비아페라타 급경사에서는 자동">
+          1인칭
+        </button>
         <button onClick={s.restart}>처음부터</button>
         {lost && <button className="accent" onClick={s.resume}>코스로 복귀</button>}
         {!s.hud.onTrail && <span className="offtrail">등산로 밖 · 경험치 25% · 체력 소모</span>}

@@ -47,6 +47,9 @@ interface LookDevState {
   mode: Mode;
   playing: boolean; // 자동 걷기 켜짐
   run: boolean; // 빨리 걷기 (토글)
+  fpv: boolean; // 1인칭 (직접 켬)
+  fpvAuto: boolean; // 비아페라타 급경사에서 자동 1인칭
+  fpvActive: boolean; // 지금 1인칭인가 (표시용)
   timeOffset: number; // 월드 시계를 옮긴 양 (시간)
   course: string; // 지금 걷는 코스 id
   reverse: boolean; // 역방향으로 걷는가
@@ -72,6 +75,9 @@ interface LookDevState {
   setPlaying: (p: boolean) => void;
   setRun: (v: boolean) => void;
   toggleRun: () => void;
+  toggleFpv: () => void;
+  toggleFpvAuto: () => void;
+  setFpvActive: (v: boolean) => void;
   jumpTo: (hour: number) => void;
   setCourse: (id: string, reverse?: boolean) => void;
   continueCourse: (id: string, reverse: boolean) => void;
@@ -98,6 +104,9 @@ export const useLookDev = create<LookDevState>((set) => ({
   mode: "free",
   playing: false,
   run: false,
+  fpv: false,
+  fpvAuto: true,
+  fpvActive: false,
   timeOffset: 0,
   course: "trecime",
   reverse: false,
@@ -123,6 +132,9 @@ export const useLookDev = create<LookDevState>((set) => ({
   setPlaying: (playing) => set({ playing }),
   setRun: (run) => set({ run }),
   toggleRun: () => set((s) => ({ run: !s.run })),
+  toggleFpv: () => set((s) => ({ fpv: !s.fpvActive, fpvAuto: s.fpvActive ? false : s.fpvAuto })),
+  toggleFpvAuto: () => set((s) => ({ fpvAuto: !s.fpvAuto })),
+  setFpvActive: (fpvActive) => set((s) => (s.fpvActive === fpvActive ? {} : { fpvActive })),
   setCourse: (course, reverse = false) => set({ course, reverse, finished: false }),
   continueCourse: (course, reverse) =>
     set((s) => ({ course, reverse, finished: false, playing: false, continueToken: s.continueToken + 1 })),

@@ -17,12 +17,15 @@ export interface QualitySpec {
   boulders: number;
   fbmOctaves: number; // 지형·하늘 셰이더 노이즈 겹 수
   corridorStride: number; // 코스 정밀 지면 단면 간격 (×2 m)
+  lod: number[]; // 지형 조각 해상도 전환 거리 (원본, 1/2, 1/4)
+  buildingDist: number; // 건물을 그리는 최대 거리 (m)
+  fogMul: number; // 대기 안개 배율 (멀리 흐리게 → 조각 전환이 덜 보임)
 }
 
 export const QUALITY: Record<Quality, QualitySpec> = {
-  high: { label: "보통", dprMax: 2, dprMin: 1, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 7000, fbmOctaves: 4, corridorStride: 2 },
+  high: { label: "보통", dprMax: 2, dprMin: 1, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 7000, fbmOctaves: 4, corridorStride: 2, lod: [0, 2600, 6000], buildingDist: 3500, fogMul: 1 },
   // 지도가 넓어져(약 17×13 km) 휴대폰은 지형 격자 37.5 m, 코스 정밀 지면 6 m 간격
-  low: { label: "가볍게", dprMax: 1, dprMin: 0.7, decimate: 3, shadowMap: 2048, postFx: false, antialias: true, boulders: 1500, fbmOctaves: 2, corridorStride: 3 },
+  low: { label: "가볍게", dprMax: 1, dprMin: 0.7, decimate: 3, shadowMap: 2048, postFx: false, antialias: true, boulders: 1500, fbmOctaves: 2, corridorStride: 3, lod: [0, 2300, 5000], buildingDist: 2200, fogMul: 1.5 },
 };
 
 const KEY = "trek-sim-quality";
