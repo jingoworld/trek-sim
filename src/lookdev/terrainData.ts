@@ -70,6 +70,8 @@ export interface TerrainData {
   trails: THREE.Texture;
   /** 길 마스크 (CPU 용): R 채널 = 모든 등산로 (0~255), 2.5 m/px */
   trailMask: Uint8Array;
+  /** 식생 (근경 범위, 10 m/px): R = 숲, G = 눈잣나무 덤불, B = 물. 없으면 null */
+  veg: { tex: THREE.Texture; px: Uint8ClampedArray; width: number; height: number } | null;
 }
 
 // 정적 단일 페이지 빌드(standalone)에서는 window.TERRAIN_BASE = "terrain/" 로 상대 경로를 쓴다
@@ -86,17 +88,19 @@ function decimate(h: Float32Array, g: Grid, f: number): { h: Float32Array; grid:
 }
 
 export async function loadTerrain(decimateBy = 1): Promise<TerrainData> {
-  const [meta, nearBuf, farBuf, features, trails] = await Promise.all([
+  const [meta, nearBuf, farBuf, features, trails, veg] = await Promise.all([
     fetch(`${BASE}meta.json`).then((r) => r.json()),
     decodeHeightPng(`${BASE}near.png`),
     decodeHeightPng(`${BASE}far.png`),
     fetch(`${BASE}features.json`).then((r) => r.json()),
     loadDataTexture(`${BASE}trails.png`),
+    loadDataTexture(`${BASE}veg.png`).catch(() => null),
   ]);
   return {
     features,
     trails: trails.tex,
     trailMask: trails.mask,
+    veg: veg && { tex: veg.tex, px: veg.px, width: veg.width, height: veg.height },
     near: decimate(nearBuf, meta.near, decimateBy),
     far: decimate(farBuf, meta.far, decimateBy),
     landmarks: meta.landmarks,
@@ -104,8 +108,12 @@ export async function loadTerrain(decimateBy = 1): Promise<TerrainData> {
 }
 
 /** 데이터용 PNG → 텍스처 (색 변환 없음, 1행 = 북쪽 = v 0) */
-async function loadDataTexture(url: string): Promise<{ tex: THREE.Texture; mask: Uint8Array }> {
-  const blob = await fetch(url).then((r) => r.blob());
+async function loadDataTexture(
+  url: string
+): Promise<{ tex: THREE.Texture; mask: Uint8Array; px: Uint8ClampedArray; width: number; height: number }> {
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`${url} ${res.status}`);
+  const blob = await res.blob();
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
   // CPU 쪽 길 판정용으로 R 채널만 따로 보관
   const canvas = document.createElement("canvas");
@@ -123,7 +131,7 @@ async function loadDataTexture(url: string): Promise<{ tex: THREE.Texture; mask:
   tex.magFilter = THREE.LinearFilter;
   tex.anisotropy = 8;
   tex.needsUpdate = true;
-  return { tex, mask };
+  return { tex, mask, px, width: bmp.width, height: bmp.height };
 }
 
 /** 높이 PNG 디코딩: h = (R*256 + G) / 10 - 100 (m). 색 변환 없이 원본 바이트를 읽는다 */
@@ -267,4 +275,11 @@ export function buildChunk(h: Float32Array, g: Grid, c0: number, r0: number, c1:
   geo.setIndex(new THREE.BufferAttribute(idx, 1));
   geo.computeBoundingSphere();
   return geo;
+}
+
+/** 셰이더용 식생 텍스처 정보 (원점은 근경 격자 원점, 10 m/px) */
+export function vegTex(d: TerrainData): { tex: THREE.Texture; rect: THREE.Vector4 } | undefined {
+  if (!d.veg) return undefined;
+  const g = d.near.grid;
+  return { tex: d.veg.tex, rect: new THREE.Vector4(g.x0, g.z0, d.veg.width, d.veg.height) };
 }

@@ -9,7 +9,7 @@ import { makeFlatMaterial, makeTerrainMaterial, makeTrailMaterial } from "./mate
 import { useLookDev } from "./store";
 import Ferrata from "./Ferrata";
 import { getGround, STEP, type Ground } from "./ground";
-import type { TerrainData } from "./terrainData";
+import { vegTex, type TerrainData } from "./terrainData";
 import { buildRouteModel, locate, walkState, type RouteModel } from "./walk";
 
 /** 코스 위 거리 d 의 위치·진행 방향 */
@@ -96,7 +96,7 @@ function TrailBed({ data, ground, stride }: { data: TerrainData; ground: Ground;
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     return [
       stripGeometry(ground, CORR, undefined, 0, stride, true),
-      makeTerrainMaterial(false, rect, { tex: data.trails, rect: trailRect }, true),
+      makeTerrainMaterial(false, rect, { tex: data.trails, rect: trailRect, veg: vegTex(data) }, true),
       stripGeometry(ground, RIB, RIB_ACROSS, 0.03, stride),
       makeTrailMaterial(),
     ] as const;

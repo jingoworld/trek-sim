@@ -26,6 +26,13 @@ body {
 }
 .hud-panel button:hover { background: rgba(255,255,255,.18); }
 .hud-panel button.on { background: #f3e6c8; color: #2a2a2a; border-color: #f3e6c8; font-weight: 600; }
+.hud-panel .qsel { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; opacity: .9; }
+.hud-panel .qsel select {
+  font: inherit; font-size: 13px; color: #e8edf3; cursor: pointer;
+  background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.14);
+  padding: 5px 8px; border-radius: 8px;
+}
+.hud-panel .qsel option { color: #222; }
 
 .hud-credit { position: absolute; right: 16px; bottom: 10px; font-size: 11px; opacity: .6; pointer-events: none; }
 

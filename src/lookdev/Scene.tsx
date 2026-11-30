@@ -12,6 +12,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { atmo, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
 import Huts from "./Huts";
+import Forest from "./Forest";
 import RouteMarkers from "./RouteMarkers";
 import Walker from "./Walker";
 import { OutlineEffect } from "./OutlineEffect";
@@ -19,7 +20,7 @@ import type { QualitySpec } from "./quality";
 import { type ViewId } from "./presets";
 import { moonAt, newBlended, paletteAt, sunAt, worldHour } from "./worldClock";
 import { useLookDev } from "./store";
-import { buildChunk, buildGeometry, heightAt, type TerrainData } from "./terrainData";
+import { buildChunk, buildGeometry, heightAt, vegTex, type TerrainData } from "./terrainData";
 
 // ---------- 지형 ----------
 // 근경 지형: 조각(청크)으로 나눠 화면 밖은 그리지 않고, 멀수록 거칠게 (LOD)
@@ -38,7 +39,7 @@ function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
       g.x0 + (g.width - 1) * g.cell - inset,
       g.z0 + (g.height - 1) * g.cell - inset
     );
-    const mat = makeTerrainMaterial(false, rect, { tex: trails, rect: trailRect });
+    const mat = makeTerrainMaterial(false, rect, { tex: trails, rect: trailRect, veg: vegTex(data) });
     const depth = makeTerrainDepthMaterial({ tex: trails, rect: trailRect });
     const lods: THREE.LOD[] = [];
     for (let r0 = 0; r0 < g.height - 1; r0 += CHUNK)
@@ -63,7 +64,7 @@ function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
         lods.push(L);
       }
     return [lods, buildGeometry(far.h, far.grid, -4), makeTerrainMaterial(true, rect)] as const;
-  }, [near, far, trails, features, lod]);
+  }, [data, near, far, trails, features, lod]);
   useEffect(() => () => chunks.forEach((L) => L.levels.forEach((l) => (l.object as THREE.Mesh).geometry.dispose())), [chunks]);
   return (
     <>
@@ -484,6 +485,7 @@ export default function Scene({ data, q }: { data: TerrainData; q: QualitySpec }
       <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} />
       <Terrain data={data} lod={q.lod} />
       <Boulders data={data} count={q.boulders} />
+      {q.trees && data.veg && <Forest data={data} spec={q.trees} />}
       <Huts buildings={data.features.buildings} viewDist={q.buildingDist} />
       <Lakes data={data} />
       <RouteMarkers data={data} stride={q.corridorStride} />

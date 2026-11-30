@@ -18,7 +18,7 @@ import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
 import { loadTerrain, type TerrainData } from "./terrainData";
 import { setShaderOctaves } from "./materials";
-import { initialQuality, QUALITY, saveQuality, type Quality } from "./quality";
+import { initialQuality, QUALITY, QUALITY_ORDER, saveQuality, type Quality } from "./quality";
 
 /** 월드 시계 표시 (실제 6시간 = 게임 하루) */
 function WorldClockChip({ offset }: { offset: number }) {
@@ -56,6 +56,18 @@ export default function LookDev() {
     setQuality(nq);
   };
   const [touch] = useState(isTouchDevice);
+  const qualitySelect = (
+    <label className="qsel" title="화질: 숲(나무)은 상급 이상. 휴대폰은 처음에 하급으로 시작합니다">
+      화질
+      <select value={quality} onChange={(e) => changeQuality(e.target.value as Quality)}>
+        {QUALITY_ORDER.map((k) => (
+          <option key={k} value={k}>
+            {QUALITY[k].label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
 
   useEffect(() => {
     // 화질에 따라 지형 격자를 솎아서 불러옴 (바뀌면 다시 불러옴)
@@ -144,6 +156,7 @@ export default function LookDev() {
             <span className="sep" />
             <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
             <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
+            {qualitySelect}
           </div>
         </nav>
       ) : (
@@ -175,9 +188,7 @@ export default function LookDev() {
             {q.postFx && (
               <button className={s.outlines ? "on" : ""} onClick={s.toggleOutlines}>외곽선</button>
             )}
-            <button onClick={() => changeQuality(quality === "high" ? "low" : "high")} title="휴대폰은 자동으로 '가볍게'">
-              화질: {q.label}
-            </button>
+            {qualitySelect}
           </div>
         </nav>
       )}

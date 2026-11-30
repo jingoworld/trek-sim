@@ -71,6 +71,9 @@ const TERRAIN_ALBEDO = /* glsl */ `
 #ifdef TERRAIN_TRAILS
 uniform sampler2D uTrail; uniform vec4 uTrailRect;
 #endif
+#ifdef TERRAIN_VEG
+uniform sampler2D uVeg; uniform vec4 uVegRect; // xy = 원점, zw = 텍스처 크기(px)
+#endif
 vec3 srgb(float r, float g, float b){ return pow(vec3(r,g,b), vec3(2.2)); }
 vec3 terrainAlbedo(vec3 p, vec3 n){
   float slope = 1.0 - n.y;
@@ -102,10 +105,21 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 
   float treeLine = 2020.0 + n1 * 160.0;
   vec3 col = meadow;
+#ifdef TERRAIN_VEG
+  // 실제 숲·눈잣나무 분포(OSM). 10 m 격자 경계는 노이즈로 들쭉날쭉하게
+  vec2 vuv = ((p.xz - uVegRect.xy) / 10.0 + 0.5) / uVegRect.zw;
+  vec4 veg = texture2D(uVeg, vuv);
+  float edge = (n3 - 0.5) * 0.35 + (vnoise(p * 0.05) - 0.5) * 0.25;
+  float mugoAmt = smoothstep(0.4, 0.6, veg.g + edge) * (1.0 - smoothstep(2300.0, 2450.0, h));
+  col = mix(col, mugo * mix(0.85, 1.08, n3), mugoAmt);
+  float forestAmt = smoothstep(0.4, 0.6, veg.r + edge) * (1.0 - smoothstep(2150.0, 2300.0, h));
+  col = mix(col, forest * mix(0.85, 1.1, n2), forestAmt);
+#else
   // 눈잣나무(무고소나무) 군락
   float mugoAmt = smoothstep(0.52, 0.6, n2 + 0.25 * (1.0 - smoothstep(2050.0, 2350.0, h)) - 0.12);
   col = mix(col, mugo, mugoAmt * (1.0 - smoothstep(2250.0, 2380.0, h)));
   col = mix(forest, col, smoothstep(treeLine - 25.0, treeLine + 25.0, h));
+#endif
   // 너덜: 경사 + 고도
   float screeAmt = smoothstep(0.16, 0.26, slope + (h - 2300.0) / 800.0 + (n2 - 0.5) * 0.3);
   col = mix(col, scree, screeAmt);
@@ -265,10 +279,16 @@ export function makeGradientMap(): THREE.DataTexture {
 let gradient: THREE.DataTexture | null = null;
 const gradientMap = () => (gradient ??= makeGradientMap());
 
+/** 식생 래스터 (10 m/px). rect: xy = 원점(m), zw = 텍스처 크기(px) */
+export interface VegTex {
+  tex: THREE.Texture;
+  rect: THREE.Vector4;
+}
+
 export function makeTerrainMaterial(
   far: boolean,
   nearRect: THREE.Vector4,
-  trails?: { tex: THREE.Texture; rect: THREE.Vector4 },
+  trails?: { tex: THREE.Texture; rect: THREE.Vector4; veg?: VegTex },
   corridor = false
 ) {
   const m = new THREE.MeshToonMaterial({ gradientMap: gradientMap() });
@@ -278,6 +298,7 @@ export function makeTerrainMaterial(
     m.shadowSide = THREE.FrontSide;
   }
   if (trails) m.defines = corridor ? { TERRAIN_TRAILS: "", CORRIDOR_MESH: "" } : { TERRAIN_TRAILS: "" };
+  if (trails?.veg) m.defines = { ...m.defines, TERRAIN_VEG: "" };
   if (corridor) {
     // 정밀 지면이 경계에서 거친 지형과 겹쳐도 앞에 보이도록
     m.polygonOffset = true;
@@ -288,10 +309,15 @@ export function makeTerrainMaterial(
     if (trails) {
       s.uniforms.uTrail = { value: trails.tex };
       s.uniforms.uTrailRect = { value: trails.rect };
+      if (trails.veg) {
+        s.uniforms.uVeg = { value: trails.veg.tex };
+        s.uniforms.uVegRect = { value: trails.veg.rect };
+      }
     }
     injectAtmosphere(s, { terrain: true, far, nearRect });
   };
-  m.customProgramCacheKey = () => (far ? "terrain-far" : corridor ? "terrain-corridor" : "terrain-near") + FBM_OCTAVES;
+  m.customProgramCacheKey = () =>
+    (far ? "terrain-far" : corridor ? "terrain-corridor" : "terrain-near") + (trails?.veg ? "-veg" : "") + FBM_OCTAVES;
   return m;
 }
 
