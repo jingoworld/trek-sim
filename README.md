@@ -55,6 +55,27 @@
 - 정밀 지면 ±11 m로 넓혀 경사지 찢어짐 보완, 카메라 기본 12 m·최대 40 m
 - 개발용(`?dev`): `__walkTo(거리)`로 코스 위 순간 이동
 
+## v1.7: 회원가입·로그인 · 캐릭터 만들기 · 브랜드 장비와 꾸미기
+- **흐름**: 로그인/회원가입 → (처음이면) 캐릭터 만들기 → 지구본 → 지역. 세션은 브라우저에 유지(다시 열면 바로 지구본)
+- **서버: Supabase 무료 요금제** 프로젝트 `jingoworld-trek` (서울 ap-northeast-2, ref `ephistrmxldsbitznnfj`)
+  - 인증: 이메일 + 비밀번호, 비밀번호 재설정 메일(링크로 돌아오면 새 비밀번호 입력)
+  - 데이터: `public.players` (계정당 한 줄: 닉네임·성별·외형 JSON·진행 JSON). RLS 로 자기 줄만 읽기·만들기·고치기. 보안 점검(advisors) 경고 없음
+  - 진행(레벨·포인트·보유/착용 장비·숙련도·완주)은 바뀌고 2초 뒤, 창을 닫을 때 자동 저장. 다른 기기에서 로그인하면 이어짐
+  - 코드: `src/game/cloud.ts` (공개용 publishable 키만 브라우저에 들어감)
+  - **대시보드에서 해 둘 일**: ① Authentication → URL Configuration → Site URL·Redirect URL 에 실제 주소(예: dolomiti.co.kr 게임 페이지) 추가 ② 기본 메일 서버는 시간당 발송 수가 매우 적고 조직 구성원 주소로만 보내므로, 공개 전 Custom SMTP(무료 Resend 등) 연결 또는 'Confirm email' 끄기 결정 필요
+  - 서버에 닿지 않는 곳(Claude 공개 페이지는 외부 접속 차단)에서는 '체험 모드' — 이 브라우저에만 저장
+- **캐릭터 만들기** (`CharacterCreate.tsx`): 남성·여성, 피부 5단계, 머리 모양(남 5·여 5)·색 6, 수염, 닉네임(2~12자). 예전에 이 기기에서 쌓은 진행은 가져오기 선택
+- **캐릭터 모델** (`Character.tsx`): 머리가 조금 크고 손발이 뭉툭한 로우폴리 스타일. 성별 체형(어깨·골반·키), 입은 장비의 모양이 그대로 보임
+  - 신발 5종(운동화·러닝화·하이킹화·미드컷·어프로치), 겉옷 4종(바람막이·소프트쉘 칼라·하드쉘 후드·패딩 줄), 반팔/긴팔, 바지/반바지, 모자 4종(사파리·부니·트러커·비니), 선글라스 2종, 배낭 크기(용량 L), 스틱, 헬멧·하네스·헤드랜턴
+- **브랜드 장비·의류** (`src/game/gear.ts`, 50개 상품): 칸 10개 — 장비(신발·스틱·배낭·겉옷·안전장비·조명) + 의류(모자·상의·하의·선글라스)
+  - HOKA·Salomon·Merrell·LOWA·La Sportiva·SCARPA·Black Diamond·LEKI·deuter·Osprey·Gregory·Patagonia·Arc'teryx·Petzl·Columbia·icebreaker·Fjällräven·Julbo·Oakley 의 실제 대표 모델명. 색상 이름·능력치·가격은 게임용
+  - 상품마다 색 2~4가지. **색마다 따로 산다**(같은 상품 다른 색은 반값, '한 벌 더'). 보유·착용 단위는 `상품id:색상id`
+  - 기능 차이: 러닝화(빠르지만 급경사 약함) vs 미드컷(내리막·발목) vs 어프로치(바위), 하드쉘·패딩·소프트쉘 회복/체력 차이 등. 의류는 대부분 겉모습만
+  - 예전 저장본의 장비는 비슷한 등급의 브랜드 상품으로 자동 변환
+- **꾸미기·장비 창** (지구본·지역의 '꾸미기'): 돌려 보는 3D 미리보기, 색을 누르면 사기 전에 입어 보기, 구매·입기, 능력치, 머리 모양·색 무료 변경
+- **지구본**: 지역 카드가 모든 지역에서 같은 구성(코스 수 → 그 지역 코스만 → 입장). 예전엔 돌로미티 카드에 모든 지역 코스가 나왔음. 오른쪽 위 계정(닉네임·저장 상태·로그아웃)
+- 한계: 포인트·구매는 아직 브라우저가 계산해 저장(서버 검증 없음) — 랭킹·실물 보상을 붙이기 전에 서버 함수로 옮겨야 함. 상표 사용은 정식 서비스 전 검토 필요
+
 ## v1.6: 사진 명소 · 로카텔리 동굴 · 사진 앨범
 - **사진 명소** (`photoSpots.ts`): 걷는 중 600 m 안에 **카메라 표시**가 떠 있고, 140 m 안에 들어오면 안내. 7 m 안에서 **[F]**(모바일은 버튼)로 사진 찍기 화면
   - 로카텔리 동굴 ①②③: 산장 뒤(북서쪽 약 150 m) 사소 디 세스토(2,539 m) 남쪽 기슭의 1차 대전 진지 동굴. 동굴 안쪽에서 입구 너머 트레치메 북벽을 담음
@@ -241,7 +262,7 @@ npm run build:standalone   # → standalone/dist/
 - 파타고니아 코스 수치 대조: [andeshandbook 트레스 호수](https://www.andeshandbook.org/senderismo/ruta/824/laguna_de_los_tres) · [andeshandbook 토레 호수](https://www.andeshandbook.org/senderismo/ruta/825/laguna_torre) · [elchalten.com 트레스 호수](https://elchalten.com/v4/en/laguna-de-los-tres-trek-el-chalten.php) · [elchalten.com 토레 호수](https://elchalten.com/v4/en/laguna-torre-trek-el-chalten.php) · [국립공원 북부 등산로 안내(APN)](https://www.argentina.gob.ar/sites/default/files/2019/06/folleto_senderos_zona_norte_pnlg_espanol.pdf) · [Hiking Project 마드레 이 이하](https://www.hikingproject.com/trail/7022701/madre-e-hija) · [AllTrails](https://www.alltrails.com/trail/argentina/santa-cruz/el-chalten-laguna-torre-laguna-sucia)
 
 ## 다음 과제
-- 캐릭터 커스터마이징, 레벨·장비 시스템
+- 서버에서 포인트·구매 검증(Supabase Edge Function), 카카오 로그인(Supabase 기본 제공), 캐릭터 얼굴 표정·더 많은 의류
 - 파타고니아: 렌즈 구름·강풍 하늘, 첨봉 정밀 지형(고해상 DEM), 토레스 델 파이네(칠레)
 - 베네토 지오포털 DTM 으로 남쪽(아우론초 산장·카디니) 정밀화 (지금은 서버 접속 불가)
 - 근경 풀과 들꽃, 산장 디테일(실제 외관), 등산로 번호(101·105 등) 표시

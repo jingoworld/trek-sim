@@ -2,7 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { getRegion } from "../lookdev/region";
-import { CAI_INFO, COURSES, coursesIn, GEAR, GEAR_BY_ID, SLOT_LABEL, TAG_LABEL, type Gear, type Slot } from "./catalog";
+import { CAI_INFO, COURSES, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG_LABEL, WEAR_SLOTS, type Gear, type Slot } from "./catalog";
+import { defaultAppearance, HAIR_COLORS, HAIR_STYLES } from "./appearance";
+import CharacterPreview from "./CharacterPreview";
 import {
   computeStats,
   courseLock,
@@ -10,6 +12,7 @@ import {
   levelFromXp,
   masteryLevel,
   MAX_LEVEL,
+  priceOf,
   useProfile,
   xpToReach,
 } from "./profile";
@@ -55,7 +58,7 @@ export function PlayerBadge({ onGear, onCourses }: { onGear: () => void; onCours
         </div>
         <div className="row">
           <span>{fmtInt(points)} P</span>
-          <button onClick={onGear}>장비</button>
+          <button onClick={onGear}>꾸미기</button>
           <button onClick={onCourses}>코스</button>
         </div>
       </div>
@@ -93,7 +96,7 @@ export function LevelUpBanner() {
   }, [lv, clear]);
   if (lv === null) return null;
   const unlocks = [
-    ...GEAR.filter((g) => g.level === lv && g.cost > 0).map((g) => `${g.name} 구매 가능`),
+    ...GEAR.filter((g) => g.level === lv && g.cost > 0 && g.brand).slice(0, 3).map((g) => `${g.brand} ${g.name} 구매 가능`),
     ...COURSES.filter((c) => c.level === lv).map((c) => `${c.name} 레벨 조건 충족`),
     ...(lv === 5 ? ["자동 걷기 해금"] : []),
   ];
@@ -106,87 +109,182 @@ export function LevelUpBanner() {
   );
 }
 
-// ---------- 장비 ----------
-const SLOTS: Slot[] = ["shoes", "poles", "pack", "jacket", "safety", "lamp"];
+// ---------- 꾸미기 · 장비 상점 ----------
+const GROUPS: { label: string; slots: Slot[] }[] = [
+  { label: "장비", slots: GEAR_SLOTS },
+  { label: "의류", slots: WEAR_SLOTS },
+];
+
+function Stars({ n }: { n: number }) {
+  return (
+    <span className="mastery" title="숙련도: 장착하고 5 km 걸을 때마다 1단계, 단계당 효과 +1%">
+      {"●".repeat(n)}
+      {"○".repeat(5 - n)}
+    </span>
+  );
+}
 
 export function GearPanel({ onClose }: { onClose: () => void }) {
   const p = useProfile();
   const level = levelFromXp(p.xp);
   const stats = computeStats(level, p.equipped, p.mastery);
-  const [slot, setSlot] = useState<Slot>("shoes");
+  const [slot, setSlot] = useState<Slot | "look">("shoes");
+  // 입어 보기: 상품 id → 고른 색 (사지 않아도 미리보기에 입혀 봄)
+  const [pick, setPick] = useState<Record<string, string>>({});
+  const [trying, setTrying] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const completed = Object.values(p.completed).reduce((a, c) => a + c.count, 0);
+  const look = p.character ?? defaultAppearance();
+  const previewEq = trying ? { ...p.equipped, [parseRef(trying).gear!.slot]: trying } : p.equipped;
+  const setLook = (q: Partial<typeof look>) => p.setCharacter({ ...look, ...q });
 
   return (
-    <div className="modal" role="dialog" aria-label="장비" onClick={onClose}>
-      <div className="sheet" onClick={(e) => e.stopPropagation()}>
+    <div className="modal" role="dialog" aria-label="꾸미기·장비" onClick={onClose}>
+      <div className="sheet wide wardrobe" onClick={(e) => e.stopPropagation()}>
         <header>
-          <h2>장비</h2>
+          <h2>꾸미기 · 장비</h2>
           <span className="pts">{fmtInt(p.points)} P</span>
           <button className="x" onClick={onClose} aria-label="닫기">✕</button>
         </header>
-        <p className="record">
-          레벨 {level} · 누적 {(p.totalM / 1000).toFixed(1)} km · 상승 {fmtInt(p.totalAscent)} m · 완주 {completed}회
-        </p>
-        <dl className="statgrid">
-          <div><dt>보행 속도</dt><dd>{pct(stats.speed)}</dd></div>
-          <div><dt>내리막</dt><dd>{pct(stats.downhill)}</dd></div>
-          <div><dt>최대 경사</dt><dd>{Math.round((Math.atan(stats.slopeLimit) * 180) / Math.PI)}°</dd></div>
-          <div><dt>체력</dt><dd>{Math.round(stats.staminaMax)}</dd></div>
-          <div><dt>회복</dt><dd>{pct(stats.regen)}</dd></div>
-          <div><dt>오르막 소모</dt><dd>{pct(stats.uphillStamina)}</dd></div>
-        </dl>
-        <div className="gearcols">
-          <ul className="slots">
-            {SLOTS.map((s) => (
-              <li key={s}>
-                <button className={slot === s ? "on" : ""} onClick={() => setSlot(s)}>
-                  <small>{SLOT_LABEL[s]}</small>
-                  <span>{GEAR_BY_ID[p.equipped[s]]?.name ?? "없음"}</span>
+        <div className="wd-body">
+          <aside className="wd-left">
+            <CharacterPreview equipped={previewEq} look={look} className="char-preview" />
+            {trying && <p className="trying">입어 보는 중 · {parseRef(trying).gear!.name}</p>}
+            <p className="record">
+              {look.nickname || "트레커"} · 레벨 {level} · 누적 {(p.totalM / 1000).toFixed(1)} km · 상승 {fmtInt(p.totalAscent)} m · 완주 {completed}회
+            </p>
+            <dl className="statgrid">
+              <div><dt>보행 속도</dt><dd>{pct(stats.speed)}</dd></div>
+              <div><dt>내리막</dt><dd>{pct(stats.downhill)}</dd></div>
+              <div><dt>최대 경사</dt><dd>{Math.round((Math.atan(stats.slopeLimit) * 180) / Math.PI)}°</dd></div>
+              <div><dt>체력</dt><dd>{Math.round(stats.staminaMax)}</dd></div>
+              <div><dt>회복</dt><dd>{pct(stats.regen)}</dd></div>
+              <div><dt>오르막 소모</dt><dd>{pct(stats.uphillStamina)}</dd></div>
+            </dl>
+          </aside>
+          <section className="wd-right">
+            <nav className="wd-tabs" aria-label="칸">
+              {GROUPS.map((g) => (
+                <div key={g.label} className="grp">
+                  <small>{g.label}</small>
+                  {g.slots.map((s) => (
+                    <button key={s} className={slot === s ? "on" : ""} onClick={() => (setSlot(s), setTrying(null), setMsg(null))}>
+                      {SLOT_LABEL[s]}
+                    </button>
+                  ))}
+                </div>
+              ))}
+              <div className="grp">
+                <small>외형</small>
+                <button className={slot === "look" ? "on" : ""} onClick={() => (setSlot("look"), setTrying(null), setMsg(null))}>
+                  머리
                 </button>
-              </li>
-            ))}
-          </ul>
-          <ul className="items">
-            {GEAR.filter((g) => g.slot === slot).map((g) => {
-              const owned = p.owned.includes(g.id);
-              const on = p.equipped[g.slot] === g.id;
-              const lockedLv = level < g.level;
-              const ml = masteryLevel(p.mastery[g.id] ?? 0);
-              return (
-                <li key={g.id} className={on ? "on" : ""}>
-                  <div className="info">
-                    <strong>
-                      {g.name}
-                      {owned && g.cost > 0 && <span className="mastery" title="숙련도: 장착하고 5 km 걸을 때마다 1단계, 단계당 효과 +1%">{"●".repeat(ml)}{"○".repeat(5 - ml)}</span>}
-                    </strong>
-                    {g.desc && <p>{g.desc}</p>}
-                    {effectText(g) && <p className="fx">{effectText(g)}</p>}
-                  </div>
-                  <div className="act">
-                    {on ? (
-                      <span className="tag">장착 중</span>
-                    ) : owned ? (
-                      <button onClick={() => p.equip(g.id)}>장착</button>
-                    ) : lockedLv ? (
-                      <span className="tag lock">Lv.{g.level}</span>
-                    ) : (
-                      <button
-                        className="buy"
-                        disabled={p.points < g.cost}
-                        onClick={() => setMsg(p.buy(g.id) ?? `${g.name} 구매·장착 완료`)}
-                      >
-                        {g.cost} P
-                      </button>
-                    )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+              </div>
+            </nav>
+            {slot === "look" ? (
+              <div className="wd-look">
+                <p className="fine">머리 모양·색은 언제든 무료로 바꿀 수 있습니다. (성별·피부는 캐릭터를 만들 때 정함)</p>
+                <div className="chips">
+                  {HAIR_STYLES[look.gender].map((h) => (
+                    <button key={h.id} className={look.hair === h.id ? "on" : ""} onClick={() => setLook({ hair: h.id })}>
+                      {h.label}
+                    </button>
+                  ))}
+                  {look.gender === "male" && (
+                    <button className={look.beard ? "on" : ""} onClick={() => setLook({ beard: !look.beard })}>
+                      수염
+                    </button>
+                  )}
+                </div>
+                <div className="swatches">
+                  {HAIR_COLORS.map((h) => (
+                    <button key={h.id} className={look.hairColor === h.id ? "on" : ""} style={{ background: h.c }} title={h.label} aria-label={h.label} onClick={() => setLook({ hairColor: h.id })} />
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <ul className="items">
+                {GEAR.filter((g) => g.slot === slot).map((g) => {
+                  const eqRef = p.equipped[g.slot];
+                  const ownedColors = g.colors.filter((c) => p.owned.includes(refOf(g.id, c.id)));
+                  const col = pick[g.id] ?? (eqRef.startsWith(g.id + ":") ? eqRef.split(":")[1] : ownedColors[0]?.id ?? g.colors[0].id);
+                  const ref = refOf(g.id, col);
+                  const owned = p.owned.includes(ref);
+                  const on = eqRef === ref;
+                  const lockedLv = level < g.level;
+                  const price = priceOf(p.owned, g, col);
+                  const ml = masteryLevel(p.mastery[g.id] ?? 0);
+                  return (
+                    <li key={g.id} className={on ? "on" : ""}>
+                      <div className="info">
+                        {g.brand && <small className="brand">{g.brand}</small>}
+                        <strong>
+                          {g.name}
+                          {ownedColors.length > 0 && g.cost > 0 && Object.keys(g.effect).length > 0 && <Stars n={ml} />}
+                        </strong>
+                        {g.desc && <p>{g.desc}</p>}
+                        {effectText(g) && <p className="fx">{effectText(g)}</p>}
+                        {g.kind !== "none" && (
+                          <div className="swatches sm" role="radiogroup" aria-label="색상">
+                            {g.colors.map((c) => {
+                              const have = p.owned.includes(refOf(g.id, c.id));
+                              return (
+                                <button
+                                  key={c.id}
+                                  role="radio"
+                                  aria-checked={col === c.id}
+                                  className={`${col === c.id ? "on" : ""} ${have ? "have" : ""}`}
+                                  style={{ background: c.c2 ? `linear-gradient(135deg, ${c.c} 62%, ${c.c2} 62%)` : c.c }}
+                                  title={`${c.label}${have ? " · 보유" : ""}`}
+                                  aria-label={c.label}
+                                  onClick={() => {
+                                    setPick((o) => ({ ...o, [g.id]: c.id }));
+                                    setTrying(have ? null : refOf(g.id, c.id));
+                                    setMsg(null);
+                                  }}
+                                />
+                              );
+                            })}
+                            <span className="cname">
+                              {g.colors.find((c) => c.id === col)?.label}
+                              {ownedColors.length > 0 && ` · ${ownedColors.length}/${g.colors.length}벌`}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+                      <div className="act">
+                        {on ? (
+                          <span className="tag">착용 중</span>
+                        ) : owned ? (
+                          <button onClick={() => (p.equip(ref), setTrying(null))}>입기</button>
+                        ) : lockedLv ? (
+                          <span className="tag lock">Lv.{g.level}</span>
+                        ) : (
+                          <button
+                            className="buy"
+                            disabled={p.points < price}
+                            onClick={() => {
+                              const err = p.buy(ref);
+                              setTrying(null);
+                              setMsg(err ?? `${g.brand ? g.brand + " " : ""}${g.name} (${g.colors.find((c) => c.id === col)?.label}) 구매·착용`);
+                            }}
+                          >
+                            {price} P{ownedColors.length > 0 && <small> 한 벌 더</small>}
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </section>
         </div>
         {msg && <p className="msg">{msg}</p>}
-        <p className="hint">포인트는 걸은 거리(20 m당 1)·오른 고도(4 m당 1)·체크포인트·완주로 모입니다. 진행 상황은 이 브라우저에 저장됩니다.</p>
+        <p className="hint">
+          색을 누르면 사기 전에 입어 볼 수 있습니다. 같은 상품의 다른 색은 반값에 한 벌 더 살 수 있습니다. 포인트는 걸은 거리(20 m당 1)·오른 고도(4 m당 1)·체크포인트·완주·사진 명소로 모입니다.
+          상품명은 각 브랜드 대표 모델이며 능력치·가격은 게임용입니다.
+        </p>
         {DEV_MODE && (
           <div className="dev">
             개발용:

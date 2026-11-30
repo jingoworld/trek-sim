@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
-import { GEAR_BY_ID, STARTER, type Course, type Slot, type Tag } from "./catalog";
+import { gearOf, LEGACY_GEAR, parseRef, STARTER, STARTER_OWNED, type Course, type Gear, type Slot, type Tag } from "./catalog";
+import type { Appearance } from "./appearance";
 
 // ---------- 레벨 ----------
 export const MAX_LEVEL = 30;
@@ -51,10 +52,10 @@ export function computeStats(level: number, equipped: Record<Slot, string>, mast
     light: 0,
     tags: new Set(),
   };
-  for (const id of Object.values(equipped)) {
-    const g = GEAR_BY_ID[id];
+  for (const ref of Object.values(equipped)) {
+    const g = gearOf(ref);
     if (!g) continue;
-    const m = 1 + 0.01 * masteryLevel(mastery[id] ?? 0);
+    const m = 1 + 0.01 * masteryLevel(mastery[g.id] ?? 0);
     const e = g.effect;
     if (e.speed) s.speed *= 1 + (e.speed - 1) * m;
     if (e.downhill) s.downhill *= e.downhill * (e.downhill >= 1 ? m : 1);
@@ -109,14 +110,31 @@ export interface Gain {
   label?: string;
 }
 
-interface ProfileState {
+/** 저장·동기화되는 진행 상태 (Supabase players.state 와 같은 모양) */
+export interface SavedProfile {
   xp: number;
   points: number;
   totalM: number;
   totalAscent: number;
   owned: string[];
   equipped: Record<Slot, string>;
-  mastery: Record<string, number>; // 장비 id → 장착하고 걸은 거리 (m)
+  mastery: Record<string, number>;
+  completed: Record<string, { count: number; best: number }>;
+}
+
+interface ProfileState {
+  /** 캐릭터 외형 (만들기 전에는 null) */
+  character: Appearance | null;
+  setCharacter: (a: Appearance) => void;
+  /** 클라우드에서 받은 진행 상태로 바꿈 (로그인) */
+  load: (character: Appearance | null, saved: Partial<SavedProfile> | null) => void;
+  xp: number;
+  points: number;
+  totalM: number;
+  totalAscent: number;
+  owned: string[]; // "상품id:색상id"
+  equipped: Record<Slot, string>; // 칸 → "상품id:색상id"
+  mastery: Record<string, number>; // 상품 id → 장착하고 걸은 거리 (m)
   completed: Record<string, { count: number; best: number }>; // 코스 id → 완주 횟수, 최고 보행 시간(s)
   // 일시 상태 (저장 안 함)
   gains: Gain[];
@@ -124,11 +142,40 @@ interface ProfileState {
   addWalk: (meters: number, ascent: number, offTrailFrac?: number) => void;
   award: (xp: number, pt: number, label?: string) => void;
   completeCourse: (id: string, seconds: number) => void;
-  buy: (id: string) => string | null; // 실패 사유 또는 null
-  equip: (id: string) => void;
+  buy: (ref: string) => string | null; // 실패 사유 또는 null
+  equip: (ref: string) => void;
   clearGain: (id: number) => void;
   clearLevelUp: () => void;
   reset: () => void;
+}
+
+/** 이 상품·색을 사는 값: 처음 사는 상품은 정가, 이미 다른 색이 있으면 절반 */
+export function priceOf(owned: string[], g: Gear, color: string) {
+  if (owned.includes(`${g.id}:${color}`)) return 0;
+  const hasAny = owned.some((r) => r.split(":")[0] === g.id);
+  return hasAny || g.cost === 0 ? (g.cost > 0 ? Math.max(20, Math.round(g.cost * 0.5)) : 30) : g.cost;
+}
+
+/** 예전 저장본(단일 id)을 새 형식(상품:색상)으로 */
+function migrateRefs(p: Partial<SavedProfile>): Partial<SavedProfile> {
+  const conv = (id: string) => (id.includes(":") ? id : LEGACY_GEAR[id] ?? id);
+  const mastery: Record<string, number> = {};
+  for (const [k, v] of Object.entries(p.mastery ?? {})) {
+    const id = conv(k).split(":")[0];
+    mastery[id] = (mastery[id] ?? 0) + v;
+  }
+  const equipped = { ...STARTER } as Record<Slot, string>;
+  for (const [k, v] of Object.entries(p.equipped ?? {})) {
+    const r = conv(v);
+    const g = parseRef(r).gear;
+    if (g && g.slot === k) equipped[k as Slot] = r;
+  }
+  return {
+    ...p,
+    owned: [...new Set([...(p.owned ?? []).map(conv), ...STARTER_OWNED])].filter((r) => parseRef(r).gear),
+    equipped,
+    mastery,
+  };
 }
 
 const fresh = () => ({
@@ -136,7 +183,7 @@ const fresh = () => ({
   points: 0,
   totalM: 0,
   totalAscent: 0,
-  owned: Object.values(STARTER),
+  owned: [...STARTER_OWNED],
   equipped: { ...STARTER },
   mastery: {} as Record<string, number>,
   completed: {} as Record<string, { count: number; best: number }>,
@@ -156,12 +203,18 @@ export const useProfile = create<ProfileState>()(
       };
       return {
         ...fresh(),
+        character: null,
         gains: [],
         levelUp: null,
+        setCharacter: (character) => set({ character }),
+        load: (character, saved) => set({ ...fresh(), ...migrateRefs(saved ?? {}), character, gains: [], levelUp: null }),
         addWalk: (meters, ascent, offTrailFrac = 0) => {
           const s = get();
           const mastery = { ...s.mastery };
-          for (const id of Object.values(s.equipped)) mastery[id] = (mastery[id] ?? 0) + meters;
+          for (const ref of Object.values(s.equipped)) {
+            const g = gearOf(ref);
+            if (g && g.cost > 0) mastery[g.id] = (mastery[g.id] ?? 0) + meters;
+          }
           set({ totalM: s.totalM + meters, totalAscent: s.totalAscent + ascent, mastery });
           // 등산로 밖에서 걸은 몫은 보상 25%
           const f = 1 - offTrailFrac * (1 - REWARD.offTrailFactor);
@@ -182,41 +235,39 @@ export const useProfile = create<ProfileState>()(
             };
           });
         },
-        buy: (id) => {
-          const g = GEAR_BY_ID[id];
+        buy: (ref) => {
+          const { gear: g, swatch } = parseRef(ref);
           const s = get();
-          if (!g) return "없는 장비";
-          if (s.owned.includes(id)) return null;
+          if (!g || !swatch) return "없는 상품";
+          const r = `${g.id}:${swatch.id}`;
+          if (s.owned.includes(r)) return null;
           if (levelFromXp(s.xp) < g.level) return `레벨 ${g.level}부터 살 수 있습니다`;
-          if (s.points < g.cost) return `포인트가 ${Math.ceil(g.cost - s.points)} 부족합니다`;
-          set({ points: s.points - g.cost, owned: [...s.owned, id] });
-          get().equip(id);
+          const cost = priceOf(s.owned, g, swatch.id);
+          if (s.points < cost) return `포인트가 ${Math.ceil(cost - s.points)} 부족합니다`;
+          set({ points: s.points - cost, owned: [...s.owned, r] });
+          get().equip(r);
           return null;
         },
-        equip: (id) => {
-          const g = GEAR_BY_ID[id];
-          if (!g || !get().owned.includes(id)) return;
-          set((s) => ({ equipped: { ...s.equipped, [g.slot]: id } }));
+        equip: (ref) => {
+          const g = parseRef(ref).gear;
+          if (!g || !get().owned.includes(ref)) return;
+          set((s) => ({ equipped: { ...s.equipped, [g.slot]: ref } }));
         },
         clearGain: (id) => set((s) => ({ gains: s.gains.filter((g) => g.id !== id) })),
         clearLevelUp: () => set({ levelUp: null }),
-        reset: () => set({ ...fresh(), gains: [], levelUp: null }),
+        reset: () => set((s) => ({ ...fresh(), character: s.character, gains: [], levelUp: null })),
       };
     },
     {
       name: "trek-sim-profile-v1",
-      // 예전 저장본에 새 장비 칸(조명)이 없으면 기본 장비로 채움
+      // 예전 저장본(장비 id 하나)도 상품:색상 형식으로 바꾸고, 새 칸은 기본 지급품으로 채움
       merge: (persisted, current) => {
         const p = (persisted ?? {}) as Partial<ProfileState>;
-        return {
-          ...current,
-          ...p,
-          equipped: { ...STARTER, ...(p.equipped ?? {}) },
-          owned: [...new Set([...(p.owned ?? []), ...Object.values(STARTER)])],
-        };
+        return { ...current, ...p, ...migrateRefs(p) };
       },
       storage: createJSONStorage(() => safeStorage),
       partialize: (s) => ({
+        character: s.character,
         xp: s.xp,
         points: s.points,
         totalM: s.totalM,
@@ -229,6 +280,20 @@ export const useProfile = create<ProfileState>()(
     }
   )
 );
+
+/** 저장·동기화할 진행 상태만 */
+export function savedOf(s: SavedProfile): SavedProfile {
+  return {
+    xp: s.xp,
+    points: s.points,
+    totalM: s.totalM,
+    totalAscent: s.totalAscent,
+    owned: s.owned,
+    equipped: s.equipped,
+    mastery: s.mastery,
+    completed: s.completed,
+  };
+}
 
 /** 현재 레벨·능력치 (컴포넌트 밖에서도 사용) */
 export function currentStats() {

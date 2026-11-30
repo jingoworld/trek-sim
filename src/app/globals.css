@@ -518,3 +518,90 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .photo-bar .zoom { display: none; }
   .photo-top p { display: none; }
 }
+
+/* ---------- 로그인 · 캐릭터 만들기 ---------- */
+.auth-stage, .create-stage { position: fixed; inset: 0; display: grid; place-items: center; padding: 20px; overflow-y: auto;
+  background: radial-gradient(120% 90% at 70% 10%, #f3c98a 0%, #c9785a 28%, #3b4a6b 62%, #141a2a 100%); color: #1f2228; }
+.auth-stage .boot { color: #fff; font-weight: 700; }
+.auth-art { position: absolute; inset: auto 0 0 0; height: 46%; pointer-events: none;
+  background: linear-gradient(180deg, transparent, rgba(10, 14, 24, .55)),
+    conic-gradient(from 200deg at 30% 100%, #23304a 0 12deg, transparent 12deg 360deg),
+    linear-gradient(160deg, transparent 52%, #1b2438 52.2%);
+  clip-path: polygon(0 100%, 0 55%, 12% 30%, 18% 52%, 27% 8%, 33% 40%, 40% 22%, 47% 50%, 58% 16%, 66% 44%, 74% 26%, 82% 52%, 90% 34%, 100% 58%, 100% 100%); }
+.auth-card { position: relative; width: min(400px, 100%); background: rgba(250, 246, 238, .96); border-radius: 18px; padding: 26px 24px 20px;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, .35); display: flex; flex-direction: column; gap: 12px; }
+.auth-card h1 { font-size: 30px; font-weight: 800; letter-spacing: -0.02em; margin: 0; }
+.auth-card h1 span { font-size: 14px; font-weight: 600; opacity: .55; margin-left: 6px; }
+.auth-card .lead { margin: -6px 0 4px; font-size: 14px; opacity: .7; }
+.auth-card .tabs { display: grid; grid-template-columns: 1fr 1fr; background: rgba(0, 0, 0, .06); border-radius: 12px; padding: 4px; }
+.auth-card .tabs button { font: inherit; font-weight: 700; border: 0; background: none; border-radius: 9px; min-height: 40px; cursor: pointer; color: inherit; }
+.auth-card .tabs button.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.auth-card label, .create-form label.nick { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 700; }
+.auth-card input, .create-form input:not([type=checkbox]) { font: inherit; font-size: 16px; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(0, 0, 0, .2); background: #fff; }
+.auth-card input:focus-visible, .create-form input:focus-visible { outline: 3px solid #e86a2a; outline-offset: 1px; }
+.auth-card .primary, .create-form .primary { font: inherit; font-size: 16px; font-weight: 800; min-height: 48px; border: 0; border-radius: 12px; background: #e0562a; color: #fff; cursor: pointer; }
+.auth-card .primary:disabled, .create-form .primary:disabled { opacity: .6; cursor: progress; }
+.auth-card .links { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.auth-card .links button, .create-form .link { font: inherit; font-size: 13px; border: 0; background: none; color: #2f5e8a; text-decoration: underline; cursor: pointer; padding: 6px 0; min-height: 32px; }
+.auth-card .msg, .create-form .msg { margin: 0; font-size: 13px; line-height: 1.5; padding: 9px 11px; border-radius: 9px; }
+.msg.ok { background: rgba(79, 157, 87, .14); color: #2a5e30; }
+.msg.err { background: rgba(200, 60, 40, .12); color: #9a2f24; }
+.auth-card .note { margin: 0; font-size: 14px; line-height: 1.6; }
+.auth-card .fine, .create-form .fine, .wd-look .fine { margin: 0; font-size: 12px; opacity: .6; line-height: 1.5; }
+.create-card { width: min(920px, 100%); background: rgba(250, 246, 238, .97); border-radius: 18px; padding: 22px; box-shadow: 0 20px 60px rgba(0, 0, 0, .35); }
+.create-card header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.create-card h1 { font-size: 26px; margin: 0; }
+.create-card header p { margin: 0; font-size: 13px; opacity: .6; }
+.create-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; margin-top: 14px; }
+.create-form { display: flex; flex-direction: column; gap: 12px; }
+.create-form fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 7px; }
+.create-form legend { font-size: 13px; font-weight: 700; margin-bottom: 6px; }
+.create-form .keep { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.seg button, .chips button { font: inherit; font-weight: 700; min-height: 44px; border-radius: 11px; border: 1px solid rgba(0, 0, 0, .18); background: #fff; cursor: pointer; padding: 0 14px; color: inherit; }
+.seg button.on, .chips button.on { background: #2b2f38; color: #f6efe0; border-color: #2b2f38; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chips button { min-height: 38px; font-size: 13px; }
+.swatches { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.swatches button { width: 36px; height: 36px; border-radius: 50%; border: 2px solid rgba(0, 0, 0, .15); cursor: pointer; padding: 0; }
+.swatches button.on { outline: 3px solid #e0562a; outline-offset: 2px; }
+.swatches.sm { gap: 6px; margin-top: 6px; }
+.swatches.sm button { width: 26px; height: 26px; position: relative; }
+.swatches.sm button.have::after { content: "✓"; position: absolute; right: -6px; bottom: -6px; font-size: 10px; background: #2f6b34; color: #fff; border-radius: 50%; width: 14px; height: 14px; line-height: 14px; text-align: center; }
+.swatches .cname { font-size: 12px; opacity: .7; margin-left: 2px; }
+.char-preview { position: relative; height: 300px; border-radius: 14px; touch-action: none; cursor: grab;
+  background: radial-gradient(circle at 50% 35%, #fff 0%, #ece3d2 70%, #d9ccb4 100%); }
+.char-preview.big { height: min(62vh, 480px); }
+@media (max-width: 760px) {
+  .create-body { grid-template-columns: minmax(0, 1fr); }
+  .char-preview.big { height: 300px; }
+}
+
+/* ---------- 계정 ---------- */
+.account { position: absolute; top: 22px; right: 22px; z-index: 6; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: flex-end;
+  background: rgba(20, 26, 40, .55); color: #fff; padding: 8px 10px 8px 14px; border-radius: 12px; backdrop-filter: blur(6px); }
+.account .nick { font-weight: 800; }
+.account small { font-size: 11px; opacity: .75; }
+.account button { font: inherit; font-size: 12px; border: 1px solid rgba(255, 255, 255, .4); background: none; color: #fff; border-radius: 8px; padding: 6px 10px; cursor: pointer; min-height: 32px; }
+@media (max-width: 760px) { .account { top: auto; bottom: calc(92px + env(safe-area-inset-bottom)); right: 12px; padding: 6px 8px 6px 10px; } .account small { display: none; } }
+
+/* ---------- 꾸미기 · 장비 ---------- */
+.sheet.wardrobe { width: min(1080px, 100%); max-height: 94vh; overflow-y: auto; }
+.wd-body { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 1fr); gap: 18px; margin-top: 10px; }
+.wd-left .char-preview { height: 330px; }
+.wd-left .trying { margin: 6px 0 0; font-size: 12px; font-weight: 700; color: #b5461f; }
+.wd-left .record { margin-top: 8px; }
+.wd-tabs { display: flex; flex-wrap: wrap; gap: 12px 16px; margin-bottom: 10px; }
+.wd-tabs .grp { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.wd-tabs small { font-size: 11px; font-weight: 800; opacity: .55; width: 100%; }
+.wd-tabs button { font: inherit; font-size: 13px; font-weight: 700; min-height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(0, 0, 0, .15); background: #fff; cursor: pointer; color: inherit; }
+.wd-tabs button.on { background: #2b2f38; color: #f6efe0; border-color: #2b2f38; }
+.wardrobe .items { max-height: 56vh; overflow-y: auto; }
+.wardrobe .items .brand { display: block; font-size: 11px; font-weight: 800; letter-spacing: .02em; opacity: .6; }
+.wardrobe .buy small { font-size: 10px; font-weight: 600; margin-left: 4px; opacity: .85; }
+.wd-look { display: flex; flex-direction: column; gap: 14px; }
+@media (max-width: 760px) {
+  .wd-body { grid-template-columns: minmax(0, 1fr); }
+  .wd-left .char-preview { height: 240px; }
+  .wardrobe .items { max-height: none; }
+}

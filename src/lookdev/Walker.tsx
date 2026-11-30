@@ -53,6 +53,7 @@ function nearestWindowed(m: RouteModel, p: THREE.Vector3, d: number) {
 export default function Walker({ data }: { data: TerrainData }) {
   const mode = useLookDev((s) => s.mode);
   const equipped = useProfile((s) => s.equipped);
+  const look = useProfile((s) => s.character);
   const restartToken = useLookDev((s) => s.restartToken);
   const resumeToken = useLookDev((s) => s.resumeToken);
   const continueToken = useLookDev((s) => s.continueToken);
@@ -741,7 +742,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   if (mode !== "walk") return null;
   return (
     <>
-      <Character ref={char} equipped={equipped} />
+      <Character ref={char} equipped={equipped} look={look} />
       {/* 헤드랜턴 빛: 켜고 끌 때 셰이더가 다시 컴파일되지 않도록 늘 두고 세기만 바꿈 */}
       <primitive object={lampTarget} />
       <spotLight ref={lamp} target={lampTarget} intensity={0} angle={0.55} penumbra={0.5} decay={1.2} distance={25} color="#fff1d6" />

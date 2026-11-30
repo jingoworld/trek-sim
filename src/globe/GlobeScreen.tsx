@@ -6,9 +6,25 @@ import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { CAI_INFO, COURSES } from "../game/catalog";
+import { CAI_INFO, coursesIn } from "../game/catalog";
 import { GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
 import { isTouchDevice } from "../lookdev/touchInput";
+import { useLookDev } from "../lookdev/store";
+import { signOut, useAuth } from "../game/cloud";
+import { useProfile } from "../game/profile";
+
+/** 오른쪽 위: 닉네임 · 저장 상태 · 로그아웃 */
+function AccountChip() {
+  const { user, offline, saving } = useAuth();
+  const nick = useProfile((s) => s.character?.nickname);
+  return (
+    <div className="account">
+      <span className="nick">{nick ?? "트레커"}</span>
+      <small>{offline ? "체험 모드 · 이 기기에만 저장" : saving ? "저장 중…" : user ? "계정에 저장됨" : ""}</small>
+      {!offline && <button onClick={() => void signOut()}>로그아웃</button>}
+    </div>
+  );
+}
 import { latLonToVec, REGIONS, type Region } from "./regions";
 
 // 정적 단일 페이지 빌드에서는 상대 경로
@@ -280,7 +296,9 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
   const [diving, setDiving] = useState(false);
   const [fade, setFade] = useState(false);
   const [gear, setGear] = useState(false);
-  const dolomiti = REGIONS.find((r) => r.id === "dolomiti")!;
+  // '코스' 버튼: 마지막으로 들어간 지역 카드를 엶 (지명·점·아래 목록을 눌렀을 때와 같은 카드)
+  const lastRegion = useLookDev((s) => s.region);
+  const home = REGIONS.find((r) => r.id === lastRegion) ?? REGIONS.find((r) => r.active)!;
 
   const enter = () => {
     if (!sel?.active) return;
@@ -311,8 +329,9 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
         </h1>
         <p>두 발로 떠나는 세계 명산 트레킹</p>
       </header>
+      <AccountChip />
       <div className="globe-badge">
-        <PlayerBadge onGear={() => setGear(true)} onCourses={() => setSel(dolomiti)} />
+        <PlayerBadge onGear={() => setGear(true)} onCourses={() => setSel(home)} />
       </div>
       <GainsFeed />
       <LevelUpBanner />
@@ -323,24 +342,28 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
           <small>{sel.country}</small>
           <h2>{sel.name}</h2>
           <p>{sel.desc}</p>
-          {sel.id === "dolomiti" && (
-            <p className="rc-summary">
-              걸을 수 있는 코스 {COURSES.filter((c) => c.playable).length}개 · 준비 중 {COURSES.filter((c) => !c.playable).length}개
-            </p>
-          )}
-          {sel.id === "dolomiti" ? (
-            <ul className="rc-courses">
-              {COURSES.map((c) => (
-                <li key={c.id}>
-                  <span className={`cai cai-${c.cai}`}>{c.cai}</span>
-                  <span className="nm">{c.name}</span>
-                  <span className="st">{c.playable ? CAI_INFO[c.cai].stars : "준비 중"}</span>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="hl">대표 코스: {sel.highlight}</p>
-          )}
+          {/* 모든 지역 같은 구성: 코스 수 요약 → 이 지역 코스 목록(없으면 대표 코스) → 입장 */}
+          {(() => {
+            const list = coursesIn(sel.id);
+            if (!list.length) return <p className="hl">대표 코스: {sel.highlight}</p>;
+            const ready = list.filter((c) => c.playable).length;
+            return (
+              <>
+                <p className="rc-summary">
+                  걸을 수 있는 코스 {ready}개{list.length > ready ? ` · 준비 중 ${list.length - ready}개` : ""}
+                </p>
+                <ul className="rc-courses">
+                  {list.map((c) => (
+                    <li key={c.id}>
+                      <span className={`cai cai-${c.cai}`}>{c.cai}</span>
+                      <span className="nm">{c.name}</span>
+                      <span className="st">{c.playable ? CAI_INFO[c.cai].stars : "준비 중"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            );
+          })()}
           {sel.active ? (
             <button className="go" onClick={enter}>입장하기</button>
           ) : (
