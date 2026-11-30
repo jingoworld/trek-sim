@@ -3,16 +3,19 @@
 
 import { OrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { EffectComposer, Vignette } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { DEV_MODE } from "../game/profile";
 import { walkState } from "./walk";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { atmo, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
+import { atmo, isRealistic, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyFragmentReal, skyVertex } from "./materials";
+import { real } from "./realism";
 import Huts from "./Huts";
 import Forest from "./Forest";
+import Grass from "./Grass";
 import RouteMarkers from "./RouteMarkers";
 import Walker from "./Walker";
 import { OutlineEffect } from "./OutlineEffect";
@@ -80,8 +83,35 @@ function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
 function Boulders({ data, count }: { data: TerrainData; count: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const [geo, mat] = useMemo(() => {
-    const g = new THREE.IcosahedronGeometry(1, 0);
-    g.computeVertexNormals(); // 비인덱스 -> 면 노멀 (각진 바위)
+    let g: THREE.BufferGeometry;
+    if (isRealistic()) {
+      // 사실적: 잘게 나눈 구를 노이즈로 울퉁불퉁하게, 아래는 평평하게 (땅에 박힌 바위)
+      const ico = new THREE.IcosahedronGeometry(1, 2);
+      ico.deleteAttribute("normal");
+      ico.deleteAttribute("uv");
+      g = mergeVertices(ico);
+      const p = g.attributes.position;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        const n =
+          Math.sin(v.x * 2.1 + v.y * 1.3) * 0.13 +
+          Math.sin(v.y * 3.7 - v.z * 2.9) * 0.08 +
+          Math.sin(v.z * 6.3 + v.x * 5.1) * 0.04 +
+          Math.sin((v.x + v.y + v.z) * 11.0) * 0.015;
+        // 절리면: 몇 방향으로 깎인 평면
+        const cut = Math.max(0, v.x * 0.7 + v.y * 0.7 - 0.62) * 0.8 + Math.max(0, -v.z * 0.9 + v.y * 0.3 - 0.7) * 0.7;
+        v.multiplyScalar(1 + n - cut);
+        if (v.y < -0.35) v.y = -0.35 + (v.y + 0.35) * 0.3;
+        p.setXYZ(i, v.x, v.y, v.z);
+      }
+      // 면마다 각진 법선 (깨진 바위의 날카로운 면)
+      g = g.toNonIndexed();
+      g.computeVertexNormals();
+    } else {
+      g = new THREE.IcosahedronGeometry(1, 0);
+      g.computeVertexNormals(); // 비인덱스 -> 면 노멀 (각진 바위)
+    }
     return [g, makeRockMaterial()] as const;
   }, []);
   useEffect(() => {
@@ -152,7 +182,8 @@ function Lakes({ data }: { data: TerrainData }) {
     return parts.length ? mergeGeometries(parts) : null;
   }, [data]);
   const mat = useMemo(() => {
-    const m = makeFlatMaterial(0.42, 0.62, 0.66, "lake");
+    // 사실적: 깊은 청록 물빛 + 하늘 반사(프레넬)·잔물결
+    const m = makeFlatMaterial(0.42, 0.62, 0.66, "lake", false, { roughness: 0.15, water: true, albedo: "srgb(0.06, 0.16, 0.17)" });
     m.polygonOffset = true;
     m.polygonOffsetFactor = -1;
     return m;
@@ -168,8 +199,8 @@ function Sky({ octaves }: { octaves: number }) {
     () =>
       new THREE.ShaderMaterial({
         vertexShader: skyVertex,
-        fragmentShader: `#define FBM_OCT ${octaves}\n` + skyFragment,
-        uniforms: atmo,
+        fragmentShader: `#define FBM_OCT ${octaves}\n` + (isRealistic() ? skyFragmentReal : skyFragment),
+        uniforms: isRealistic() ? { ...atmo, ...real } : atmo,
         side: THREE.BackSide,
         depthWrite: false,
       }),
@@ -194,7 +225,21 @@ function sunDir(azDeg: number, elDeg: number, out = new THREE.Vector3()) {
   return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 }
 
-function Atmosphere({ outline, shadowMap, fogMul = 1 }: { outline: OutlineEffect; shadowMap: number; fogMul?: number }) {
+// 사실적 화질 빛 세기 배율 (ACES 톤매핑 기준 노출)
+const REAL_SUN = 1.1;
+const REAL_SKY = 1.4;
+
+function Atmosphere({
+  outline,
+  shadowMap,
+  fogMul = 1,
+  realistic = false,
+}: {
+  outline: OutlineEffect;
+  shadowMap: number;
+  fogMul?: number;
+  realistic?: boolean;
+}) {
   const gl = useThree((s) => s.gl);
   const controls = useThree((s) => s.controls);
   const outlines = useLookDev((s) => s.outlines);
@@ -246,6 +291,8 @@ function Atmosphere({ outline, shadowMap, fogMul = 1 }: { outline: OutlineEffect
     lerpC(atmo.uCloudShade.value, pc.cloudShade);
     atmo.uGlowStrength.value += (p.glowStrength - atmo.uGlowStrength.value) * k;
     atmo.uCloudCover.value += (p.cloudCover - atmo.uCloudCover.value) * k;
+    // 볼류메트릭 구름 덮임 정도 (팔레트의 셀 구름 문턱값 → 덮임 비율)
+    real.uCloudCov.value = THREE.MathUtils.clamp((0.98 - atmo.uCloudCover.value) * 1.5, 0.15, 0.7);
     atmo.uFogDensity.value += (p.fogDensity * fogMul - atmo.uFogDensity.value) * k;
     atmo.uNight.value += (p.night - atmo.uNight.value) * k;
     atmo.uTime.value += dt;
@@ -264,12 +311,12 @@ function Atmosphere({ outline, shadowMap, fogMul = 1 }: { outline: OutlineEffect
     if (sun.current) {
       sun.current.position.copy(SHADOW_CENTER).addScaledVector(atmo.uSunDir.value, 20000);
       lerpC(sun.current.color, pc.sunColor);
-      sun.current.intensity += (p.sunIntensity - sun.current.intensity) * k;
+      sun.current.intensity += (p.sunIntensity * (realistic ? REAL_SUN : 1) - sun.current.intensity) * k;
     }
     if (hemi.current) {
       lerpC(hemi.current.color, pc.hemiSky);
       lerpC(hemi.current.groundColor, pc.hemiGround);
-      hemi.current.intensity += (p.hemiIntensity - hemi.current.intensity) * k;
+      hemi.current.intensity += (p.hemiIntensity * (realistic ? REAL_SKY : 1) - hemi.current.intensity) * k;
     }
     outline.darken = outlines ? p.outlineDarken : 1;
 
@@ -292,6 +339,7 @@ function Atmosphere({ outline, shadowMap, fogMul = 1 }: { outline: OutlineEffect
         shadow-mapSize={[shadowMap, shadowMap]}
         shadow-bias={-0.0004}
         shadow-normalBias={1.5}
+        shadow-radius={realistic ? 2.5 : 1}
         shadow-camera-left={-4600}
         shadow-camera-right={4600}
         shadow-camera-top={4600}
@@ -468,6 +516,19 @@ function Effects({ outline }: { outline: OutlineEffect }) {
   );
 }
 
+/** 사실적 화질 후처리: 앰비언트 오클루전(틈·바위 밑·나무 밑동 그늘) → 블룸(해·반사광 번짐) → ACES 톤매핑(영화식 명암) → SMAA */
+function RealEffects() {
+  return (
+    <EffectComposer multisampling={0} frameBufferType={THREE.HalfFloatType}>
+      <N8AO aoRadius={3.5} distanceFalloff={1.5} intensity={2.2} quality="medium" halfRes depthAwareUpsampling />
+      <Bloom intensity={0.35} luminanceThreshold={1.0} luminanceSmoothing={0.3} mipmapBlur />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      <Vignette offset={0.3} darkness={0.28} />
+      <SMAA />
+    </EffectComposer>
+  );
+}
+
 function DevHook() {
   const { gl, scene } = useThree();
   useEffect(() => {
@@ -482,17 +543,18 @@ export default function Scene({ data, q }: { data: TerrainData; q: QualitySpec }
     <>
       <DevHook />
       <Sky octaves={q.fbmOctaves} />
-      <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} />
+      <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} realistic={q.realistic} />
       <Terrain data={data} lod={q.lod} />
       <Boulders data={data} count={q.boulders} />
       {q.trees && data.veg && <Forest data={data} spec={q.trees} />}
+      {q.realistic && q.grass > 0 && <Grass data={data} radius={q.grass} />}
       <Huts buildings={data.features.buildings} viewDist={q.buildingDist} />
       <Lakes data={data} />
       <RouteMarkers data={data} stride={q.corridorStride} />
       <Labels data={data} />
       <CameraRig data={data} />
       <Walker data={data} />
-      {q.postFx && <Effects outline={outline} />}
+      {q.realistic ? <RealEffects /> : q.postFx && <Effects outline={outline} />}
     </>
   );
 }

@@ -4,7 +4,8 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { makeFlatMaterial } from "./materials";
+import { isRealistic, makeFlatMaterial } from "./materials";
+import { getTreeAtlas, treeCardGeometry } from "./realism";
 import type { TreeSpec } from "./quality";
 import { heightTri, type TerrainData } from "./terrainData";
 
@@ -52,6 +53,20 @@ function conifer(tiers: [number, number, number][], seg: number, foliage: THREE.
   });
   const g = mergeGeometries(parts);
   g.computeVertexNormals();
+  if (isRealistic()) {
+    // 수관 전체를 하나의 둥근 덩어리처럼 비추도록 법선을 바깥·위로 (면마다 각진 빛 대신 부드러운 명암)
+    const pos = g.attributes.position;
+    const nor = g.attributes.normal;
+    const trunkVerts = trunk ? 30 : 0; // 줄기(5각 원통 = 10 삼각형)
+    for (let i = trunkVerts; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const l = Math.hypot(x, z);
+      const v = new THREE.Vector3(l > 1e-4 ? x / l : 0, 0.55, l > 1e-4 ? z / l : 0).normalize();
+      const f = new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)).lerp(v, 0.7).normalize();
+      nor.setXYZ(i, f.x, f.y, f.z);
+    }
+  }
   return g;
 }
 
@@ -66,7 +81,7 @@ function mugoGeo(detail: boolean) {
       ]
     : [[0, 0.15, 0, 0.55]];
   const parts = lumps.map(([x, y, z, r]) => {
-    const g = new THREE.IcosahedronGeometry(r, 0).toNonIndexed();
+    const g = new THREE.IcosahedronGeometry(r, 0);
     g.scale(1, 0.55, 1);
     g.translate(x, y, z);
     const n = g.attributes.position.count;
@@ -83,12 +98,19 @@ function mugoGeo(detail: boolean) {
 function treeGeometries() {
   const spruceC = new THREE.Color().setRGB(0.12, 0.24, 0.17, THREE.SRGBColorSpace);
   const larchC = new THREE.Color().setRGB(0.36, 0.5, 0.24, THREE.SRGBColorSpace);
+  if (isRealistic()) {
+    // 사실적: 가까운 나무는 붓질로 그린 십자 카드 (가지·바늘잎 실루엣)
+    return {
+      near: [treeCardGeometry(0, 0.25), treeCardGeometry(0.5, 0.23), mugoGeo(true)],
+      far: [conifer([[0.2, 0.08, 1.0]], 6, spruceC, false), conifer([[0.18, 0.12, 1.0]], 5, larchC, false), mugoGeo(false)],
+    };
+  }
+  const near = [
+    conifer([[0.21, 0.1, 0.5], [0.17, 0.3, 0.72], [0.12, 0.52, 0.9], [0.07, 0.72, 1.0]], 7, spruceC, true, 0.4),
+    conifer([[0.19, 0.16, 0.56], [0.14, 0.42, 0.82], [0.08, 0.66, 1.0]], 6, larchC, true, 0.5),
+  ];
   return {
-    near: [
-      conifer([[0.21, 0.1, 0.5], [0.17, 0.3, 0.72], [0.12, 0.52, 0.9], [0.07, 0.72, 1.0]], 7, spruceC, true, 0.4),
-      conifer([[0.19, 0.16, 0.56], [0.14, 0.42, 0.82], [0.08, 0.66, 1.0]], 6, larchC, true, 0.5),
-      mugoGeo(true),
-    ],
+    near: [...near, mugoGeo(true)],
     far: [
       conifer([[0.2, 0.08, 1.0]], 6, spruceC, false),
       conifer([[0.18, 0.12, 1.0]], 5, larchC, false),
@@ -114,8 +136,26 @@ interface TileTrees {
 export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSpec }) {
   const veg = data.veg!;
   const geos = useMemo(() => treeGeometries(), []);
+  // 카드 나무 재질 (사실적): 알파 잘라내기, 양면, 그림자도 잎 모양대로
+  const cardMat = useMemo(() => {
+    if (!isRealistic()) return null;
+    const m = makeFlatMaterial(1, 1, 1, "treecard", false, { roughness: 0.85, albedo: "vec3(1.0)" });
+    m.map = getTreeAtlas();
+    m.alphaTest = 0.45;
+    m.side = THREE.DoubleSide;
+    m.vertexColors = false;
+    const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: m.map, alphaTest: 0.45 });
+    return { m, depth };
+  }, []);
+  useEffect(() => () => cardMat?.m.dispose(), [cardMat]);
   const mat = useMemo(() => {
-    const m = makeFlatMaterial(1, 1, 1, "tree");
+    // 사실적 화질: 바늘잎 뭉치처럼 잔 명암(디테일 텍스처)과 요철
+    const m = makeFlatMaterial(1, 1, 1, "tree", false, {
+      roughness: 0.82,
+      bump: 1.2,
+      bumpScale: 1.1,
+      albedo: "vec3(1.0) * mix(0.55, 1.15, detailTri(vWPos, normalize(vWNor), 0.8).b)",
+    });
     m.vertexColors = true;
     return m;
   }, []);
@@ -145,7 +185,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
     const W = veg.width;
     const H = veg.height;
     const px = veg.px;
-    /** 식생 래스터 쌍선형 보간 (채널 0 = 숲, 1 = 덤불, 2 = 물) 0~1 */
+    /** 식생 래스터 쌍선형 보간 (채널 0 = 숲, 1 = 덤불, 2 = NDVI) 0~1 */
     const vegAt = (x: number, z: number, ch: number) => {
       const fx = (x - g.x0) / VEG_RES;
       const fz = (z - g.z0) / VEG_RES;
@@ -223,7 +263,6 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
           const forest = site.vegAt(x, z, 0);
           const scrub = site.vegAt(x, z, 1);
           if (forest < 0.3 && scrub < 0.3) continue;
-          if (site.vegAt(x, z, 2) > 0.25) continue;
           const y = site.hgt(x, z);
           // 숲 속 빈터·밀도 차 (100 m 규모 얼룩)
           const patch = hash(Math.floor(x / 90), Math.floor(z / 90), 7) * 0.5 + hash(Math.floor(x / 37), Math.floor(z / 37), 8) * 0.5;
@@ -273,7 +312,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
   const col = useMemo(() => new THREE.Color(), []);
   const up = useMemo(() => new THREE.Vector3(0, 1, 0), []);
 
-  useFrame(({ camera }) => {
+  useFrame(({ camera, gl }) => {
     const grp = group.current;
     if (!grp) return;
     const cx = camera.position.x;
@@ -330,7 +369,9 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
         }
         const near = id[0] === "n";
         const sp = +id[1];
-        m = new THREE.InstancedMesh((near ? geos.near : geos.far)[sp], mat, Math.ceil(n * 1.3) + 32);
+        const card = near && sp !== MUGO && cardMat;
+        m = new THREE.InstancedMesh((near ? geos.near : geos.far)[sp], card ? cardMat.m : mat, Math.ceil(n * 1.3) + 32);
+        if (card) m.customDepthMaterial = cardMat.depth;
         m.castShadow = near;
         m.receiveShadow = true;
         m.setColorAt(0, col.setRGB(1, 1, 1));
@@ -367,6 +408,8 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
       m.computeBoundingSphere(); // 화면 밖 구역은 그리지 않도록
     });
+    // 그림자는 정적 장면 기준으로 해가 움직일 때만 다시 그리므로, 나무를 바꿨으면 한 번 다시 그림
+    gl.shadowMap.needsUpdate = true;
   });
 
   return <group ref={group} />;

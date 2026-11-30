@@ -30,16 +30,19 @@ export interface QualitySpec {
   buildingDist: number; // 건물을 그리는 최대 거리 (m)
   fogMul: number; // 대기 안개 배율 (멀리 흐리게 → 조각 전환이 덜 보임)
   trees: TreeSpec | null; // 숲 (상급 이상)
+  /** 사실적 렌더링 (물리 기반 재질·위성 색·볼류메트릭 구름·AO). 최상급만 */
+  realistic: boolean;
+  grass: number; // 카메라 둘레 풀잎을 심는 반경 (m), 0 = 없음
 }
 
 export const QUALITY: Record<Quality, QualitySpec> = {
-  // 최상급: 원본 격자를 멀리까지(4.2 km), 숲은 3.5 km까지 촘촘하게·그림자 800 m, 지형 노이즈 5겹, 안개 옅게
-  ultra: { label: "최상급", dprMax: 2, dprMin: 1.25, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 14000, fbmOctaves: 5, corridorStride: 1, lod: [0, 4200, 9000], buildingDist: 7000, fogMul: 0.85, trees: { near: 800, far: 3500, density: 1.25 } },
-  high: { label: "상급", dprMax: 2, dprMin: 1, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 7000, fbmOctaves: 4, corridorStride: 2, lod: [0, 2600, 6000], buildingDist: 3500, fogMul: 1, trees: { near: 350, far: 1800, density: 1 } },
+  // 최상급: 사실적 렌더링(위성 색·PBR·볼류메트릭 구름·AO·풀잎). 원본 격자를 멀리까지(4.2 km), 숲은 3.5 km까지 촘촘하게·그림자 800 m, 지형 노이즈 5겹, 안개 옅게
+  ultra: { label: "최상급", dprMax: 2, dprMin: 1.25, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 9000, fbmOctaves: 5, corridorStride: 1, lod: [0, 4200, 9000], buildingDist: 7000, fogMul: 0.85, trees: { near: 800, far: 3500, density: 1.25 }, realistic: true, grass: 45 },
+  high: { label: "상급", dprMax: 2, dprMin: 1, decimate: 1, shadowMap: 4096, postFx: true, antialias: false, boulders: 7000, fbmOctaves: 4, corridorStride: 2, lod: [0, 2600, 6000], buildingDist: 3500, fogMul: 1, trees: { near: 350, far: 1800, density: 1 }, realistic: false, grass: 0 },
   // 중급: 지형 25 m 격자, 숲 없음 (바닥 색으로만 숲 표시)
-  medium: { label: "중급", dprMax: 1.5, dprMin: 0.85, decimate: 2, shadowMap: 2048, postFx: true, antialias: false, boulders: 3500, fbmOctaves: 3, corridorStride: 2, lod: [0, 2400, 5200], buildingDist: 2800, fogMul: 1.2, trees: null },
+  medium: { label: "중급", dprMax: 1.5, dprMin: 0.85, decimate: 2, shadowMap: 2048, postFx: true, antialias: false, boulders: 3500, fbmOctaves: 3, corridorStride: 2, lod: [0, 2400, 5200], buildingDist: 2800, fogMul: 1.2, trees: null, realistic: false, grass: 0 },
   // 하급(휴대폰): 지형 격자 37.5 m, 코스 정밀 지면 6 m 간격, 후처리 없음
-  low: { label: "하급", dprMax: 1, dprMin: 0.7, decimate: 3, shadowMap: 2048, postFx: false, antialias: true, boulders: 1500, fbmOctaves: 2, corridorStride: 3, lod: [0, 2300, 5000], buildingDist: 2200, fogMul: 1.5, trees: null },
+  low: { label: "하급", dprMax: 1, dprMin: 0.7, decimate: 3, shadowMap: 2048, postFx: false, antialias: true, boulders: 1500, fbmOctaves: 2, corridorStride: 3, lod: [0, 2300, 5000], buildingDist: 2200, fogMul: 1.5, trees: null, realistic: false, grass: 0 },
 };
 
 const KEY = "trek-sim-quality";

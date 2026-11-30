@@ -1,0 +1,126 @@
+"""
+위성 색(최상급 '사실적' 화질용): Copernicus Sentinel-2 L2A 지표 반사율(10 m) → 지도 범위 알베도 텍스처.
+
+입력: AWS 공개 버킷 sentinel-cogs (Element 84), 장면 S2A_32TQS_20230811 (2023-08-11 10:18 UTC, 구름 0.5%)
+      red/green/blue 밴드 COG 를 필요한 창만 HTTP 로 읽음
+출력: public/terrain/sat.jpg (근경 지형과 같은 범위, 10 m/px, sRGB, 1행 = 북쪽)
+      public/terrain/veg.png 의 B 채널 = NDVI (build_vegetation.py 다음에 실행)
+
+위성 사진에는 촬영 시각의 해 그늘(북벽·골짜기)이 찍혀 있어서 게임 조명과 겹치면 이중 그늘이 된다.
+DEM 으로 촬영 당시 해 방향(방위 154°, 고도 56.6°)의 조도를 계산해 나눠서 '그늘 없는 알베도'로 만든다.
+
+usage: python3 tools/build_satellite.py
+출처 표기: Contains modified Copernicus Sentinel data 2023
+"""
+import json
+import math
+import os
+
+import numpy as np
+import rasterio
+from PIL import Image
+from rasterio.warp import transform as warp_transform
+from rasterio.windows import from_bounds
+from scipy.ndimage import gaussian_filter, map_coordinates
+
+HERE = os.path.dirname(__file__)
+TERRAIN = os.path.join(HERE, "..", "public", "terrain")
+SCENE = "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/QS/2023/8/S2A_32TQS_20230811_0_L2A/"
+SUN_AZ, SUN_EL = 153.99, 56.59
+RES = 10.0
+
+meta = json.load(open(os.path.join(TERRAIN, "meta.json")))
+LAT0, LON0 = meta["origin"]["lat"], meta["origin"]["lon"]
+M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
+M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
+G = meta["near"]
+W = int((G["width"] - 1) * G["cell"] / RES) + 1
+H = int((G["height"] - 1) * G["cell"] / RES) + 1
+rgba = np.array(Image.open(os.path.join(TERRAIN, "near.png"))).astype(np.float64)
+DEM = (rgba[..., 0] * 256 + rgba[..., 1]) / 10 - 100
+
+
+def main():
+    # 출력 화소 중심의 지역 좌표 → 경위도 → UTM 32N
+    xs = G["x0"] + np.arange(W) * RES
+    zs = G["z0"] + np.arange(H) * RES
+    X, Z = np.meshgrid(xs, zs)
+    lon = LON0 + X / M_LON
+    lat = LAT0 - Z / M_LAT
+    e, n = warp_transform("EPSG:4326", "EPSG:32632", lon.ravel().tolist(), lat.ravel().tolist())
+    e = np.array(e).reshape(H, W)
+    n = np.array(n).reshape(H, W)
+    bands = []
+    for name, b in (("red", "B04"), ("green", "B03"), ("blue", "B02"), ("nir", "B08")):
+        with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif"):
+            with rasterio.open(SCENE + b + ".tif") as src:
+                win = from_bounds(e.min() - 50, n.min() - 50, e.max() + 50, n.max() + 50, src.transform).round_offsets().round_lengths()
+                arr = src.read(1, window=win).astype(np.float64)
+                t = src.window_transform(win)
+        col = (e - t.c) / t.a - 0.5
+        row = (n - t.f) / t.e - 0.5
+        v = map_coordinates(arr, [row, col], order=1, mode="nearest")
+        # 이 보관본은 값에 +1000 오프셋이 없음 (메타데이터의 offset -0.1 을 적용하면 어두운 곳이 0 이 됨; 중앙값 확인)
+        bands.append(np.clip(v * 0.0001, 0, 1))
+        print(f"  {name}: window {arr.shape}")
+    refl = np.stack(bands[:3], -1)
+    nir = bands[3]
+    ndvi = (nir - refl[..., 0]) / np.maximum(nir + refl[..., 0], 1e-4)
+
+    # ---- 촬영 당시 조도로 나눠 그늘 제거 ----
+    c = (X - G["x0"]) / G["cell"]
+    r = (Z - G["z0"]) / G["cell"]
+    hgt = map_coordinates(DEM, [r, c], order=1)
+    hs = gaussian_filter(hgt, 1.0)
+    gx = np.gradient(hs, RES, axis=1)  # 동쪽(+x)
+    gz = np.gradient(hs, RES, axis=0)  # 남쪽(+z)
+    nrm = np.stack([-gx, np.ones_like(gx), -gz], -1)
+    nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True)
+    az, el = math.radians(SUN_AZ), math.radians(SUN_EL)
+    # 방위각: 북=0, 동=90 → x=동, z=남
+    sun = np.array([math.sin(az) * math.cos(el), math.sin(el), -math.cos(az) * math.cos(el)])
+    cosi = np.clip((nrm * sun).sum(-1), 0, 1)
+    # 그림자 (해 쪽으로 지형 따라가며 가리는지 확인)
+    lit = np.ones_like(hgt)
+    hor = math.tan(el)
+    dx, dz = sun[0], sun[2]
+    dl = math.hypot(dx, dz)
+    dx, dz = dx / dl, dz / dl
+    for k in range(1, 40):
+        d = k * 15.0
+        hh = map_coordinates(DEM, [r + dz * d / G["cell"], c + dx * d / G["cell"]], order=1, mode="nearest")
+        lit = np.minimum(lit, np.clip((hgt + d * hor - hh) / 8.0 + 1.0, 0, 1))
+    AMB = 0.28  # 하늘빛 비율 (맑은 날 산악)
+    illum = AMB + (1 - AMB) * cosi * lit / math.sin(el)
+    flat = AMB + (1 - AMB)
+    gain = np.clip(flat / np.maximum(illum, 1e-3), 0.7, 2.6)[..., None]
+    alb = np.clip(refl * gain, 0, 1)
+    # 촬영 당시 깊은 그늘(그림자·급한 북벽)은 정보가 거의 없어 검푸르게 남음 → 주변 햇빛 받은 곳 색으로 채움
+    trust = np.clip((lit * cosi - 0.12) / 0.25, 0, 1)
+    for sig in (3, 8, 20):
+        wsum = gaussian_filter(trust, sig)
+        fill = np.stack([gaussian_filter(alb[..., k] * trust, sig) for k in range(3)], -1) / np.maximum(wsum, 1e-4)[..., None]
+        need = (1 - trust)[..., None]
+        ok = (wsum > 0.05)[..., None]
+        alb = np.where(ok, alb * (1 - need) + fill * need, alb)
+        trust = np.maximum(trust, np.clip(wsum * 3, 0, 1))
+    print(f"  shadowed {np.mean(lit < 0.5) * 100:.1f}%  gain p50 {np.median(gain):.2f} p95 {np.percentile(gain, 95):.2f}")
+
+    srgb = np.where(alb <= 0.0031308, alb * 12.92, 1.055 * np.power(alb, 1 / 2.4) - 0.055)
+    img = Image.fromarray((np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
+    img.save(os.path.join(TERRAIN, "sat.jpg"), quality=90, optimize=True)
+    print(f"sat.jpg {W}x{H}")
+    # 식생 지수(NDVI)를 veg.png 의 B 채널에 (풀잎 배치용: 0.3 이상이 풀밭·숲).
+    # A 채널에 넣으면 브라우저가 CPU 로 읽을 때 알파를 곱해 낮은 곳의 R·G 가 지워지므로 B 를 씀 (호수는 다각형으로 판정)
+    vp = os.path.join(TERRAIN, "veg.png")
+    if os.path.exists(vp):
+        veg = np.array(Image.open(vp).convert("RGBA"))
+        if veg.shape[:2] == ndvi.shape:
+            veg[..., 2] = np.clip(ndvi * 255, 0, 255).astype(np.uint8)
+            veg[..., 3] = 255
+            Image.fromarray(veg, "RGBA").save(vp, optimize=True)
+            print(f"veg.png B = NDVI (>0.3: {np.mean(ndvi > 0.3) * 100:.0f}%)")
+
+
+if __name__ == "__main__":
+    main()

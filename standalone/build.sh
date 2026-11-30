@@ -7,6 +7,6 @@ npx esbuild standalone/main.tsx --bundle --minify --format=iife --target=es2020 
   --jsx=automatic --define:process.env.NODE_ENV='"production"' --outfile=standalone/dist/app.js
 cp standalone/index.html standalone/dist/
 cp src/app/globals.css standalone/dist/
-cp public/terrain/*.png public/terrain/*.json standalone/dist/terrain/
+cp public/terrain/*.png public/terrain/*.jpg public/terrain/*.json standalone/dist/terrain/
 cp public/globe/* standalone/dist/globe/
 ls -la standalone/dist standalone/dist/terrain

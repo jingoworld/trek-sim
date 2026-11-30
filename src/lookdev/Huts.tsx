@@ -82,10 +82,24 @@ function buildTile(buildings: Building[]) {
 export default function Huts({ buildings, viewDist = 3500 }: { buildings: Building[]; viewDist?: number }) {
   const mats = useMemo(
     () => [
-      makeFlatMaterial(0.6, 0.57, 0.52, "stone"),
-      makeFlatMaterial(0.93, 0.9, 0.84, "plaster"),
-      makeFlatMaterial(0.5, 0.42, 0.37, "roof"),
-      makeFlatMaterial(0.28, 0.2, 0.15, "window"),
+      // 사실적 화질: 막돌 기단 · 거친 회반죽(얼룩) · 나무 너와 지붕(줄) · 유리창
+      makeFlatMaterial(0.6, 0.57, 0.52, "stone", false, {
+        bump: 1.4,
+        bumpScale: 1.2,
+        albedo: "srgb(0.5, 0.47, 0.42) * mix(0.55, 1.15, detailTri(vWPos, normalize(vWNor), 1.4).b)",
+      }),
+      makeFlatMaterial(0.93, 0.9, 0.84, "plaster", false, {
+        bump: 0.35,
+        bumpScale: 2.5,
+        albedo: "srgb(0.78, 0.75, 0.68) * mix(0.82, 1.03, detailTri(vWPos, normalize(vWNor), 5.0).a) * mix(0.9, 1.0, detailTri(vWPos, normalize(vWNor), 0.6).b) * mix(0.8, 1.0, smoothstep(0.0, 1.2, fract(vWPos.y) + 0.5))",
+      }),
+      makeFlatMaterial(0.5, 0.42, 0.37, "roof", false, {
+        roughness: 0.8,
+        bump: 0.8,
+        bumpScale: 0.9,
+        albedo: "srgb(0.24, 0.19, 0.16) * mix(0.6, 1.05, smoothstep(0.0, 0.25, fract(vWPos.y * 3.2))) * mix(0.75, 1.1, hash3(floor(vWPos * vec3(2.5, 3.2, 2.5))))",
+      }),
+      makeFlatMaterial(0.28, 0.2, 0.15, "window", false, { roughness: 0.1, albedo: "srgb(0.06, 0.07, 0.08)" }),
     ],
     []
   );

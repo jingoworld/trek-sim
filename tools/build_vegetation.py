@@ -4,6 +4,7 @@
 입력: tools/fetch_overture.py 결과(land.geojson, water.geojson), public/terrain/meta.json
 출력: public/terrain/veg.png  (근경 지형과 같은 범위, 10 m/px)
       R = 숲(OSM natural=wood / landuse=forest), G = 눈잣나무 덤불(natural=scrub), B = 물(호수)
+      (B 는 build_satellite.py 가 Sentinel-2 식생 지수(NDVI)로 덮어씀)
       가장자리는 부드럽게(2배 해상도로 그린 뒤 축소). 1행 = 북쪽.
 
 usage: python3 tools/build_vegetation.py <overture_dir>
