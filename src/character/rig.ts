@@ -1,0 +1,192 @@
+import * as THREE from "three";
+import type { Gender } from "../game/appearance";
+
+/**
+ * 공유 스켈레톤 (CLAUDE.md 2번): 모든 슬롯 메시(slot_head/torso/legs/feet/pack)가 이 뼈대 하나에 묶인다.
+ * 27본 (상한 38~42 안). 캐릭터는 +z 를 바라보고, 단위는 m.
+ *
+ * 체형: 5.5~6등신 (남 1.80 m / 머리 높이 0.31 m ≈ 5.8등신, 여 1.70 m ≈ 5.8등신), 늘씬하고 팔다리가 조금 긴 비율
+ * → 3인칭 카메라에서 손 잡는 곳·발 딛는 곳이 또렷하게 읽힘.
+ */
+export const BONE_NAMES = [
+  "rig_root",
+  "hips",
+  "spine",
+  "chest",
+  "neck",
+  "head",
+  "clavicle_L",
+  "upperarm_L",
+  "forearm_L",
+  "hand_L",
+  "clavicle_R",
+  "upperarm_R",
+  "forearm_R",
+  "hand_R",
+  "thigh_L",
+  "shin_L",
+  "foot_L",
+  "toe_L",
+  "thigh_R",
+  "shin_R",
+  "foot_R",
+  "toe_R",
+  // 보조 물리 (스프링-댐퍼 2~3본): 스카프 두 마디 + 배낭
+  "scarf_1",
+  "scarf_2",
+  "pack",
+  // 비아페라타 랜야드 카라비너 (쇠줄에 걸리는 끝)
+  "clip_A",
+  "clip_B",
+] as const;
+export type BoneName = (typeof BONE_NAMES)[number];
+
+const PARENT: Record<BoneName, BoneName | null> = {
+  rig_root: null,
+  hips: "rig_root",
+  spine: "hips",
+  chest: "spine",
+  neck: "chest",
+  head: "neck",
+  clavicle_L: "chest",
+  upperarm_L: "clavicle_L",
+  forearm_L: "upperarm_L",
+  hand_L: "forearm_L",
+  clavicle_R: "chest",
+  upperarm_R: "clavicle_R",
+  forearm_R: "upperarm_R",
+  hand_R: "forearm_R",
+  thigh_L: "hips",
+  shin_L: "thigh_L",
+  foot_L: "shin_L",
+  toe_L: "foot_L",
+  thigh_R: "hips",
+  shin_R: "thigh_R",
+  foot_R: "shin_R",
+  toe_R: "foot_R",
+  scarf_1: "neck",
+  scarf_2: "scarf_1",
+  pack: "chest",
+  clip_A: "rig_root",
+  clip_B: "rig_root",
+};
+
+/** 체형 치수 (m). 관절 위치는 모두 rig_root 기준 '서 있는 자세(팔 내림)' */
+export interface BodySpec {
+  gender: Gender;
+  height: number;
+  headR: number; // 머리 반지름 (세로 1.06배)
+  /** 관절 위치 (모델 공간, 쉬는 자세) */
+  joint: Record<BoneName, THREE.Vector3>;
+  thighR: number;
+  shinR: number;
+  upperArmR: number;
+  foreArmR: number;
+  handR: number;
+  torsoW: number; // 가슴 반폭
+  torsoD: number; // 가슴 반두께
+  hipW: number; // 골반 반폭
+  waistW: number;
+  footLen: number;
+}
+
+export function bodySpec(gender: Gender): BodySpec {
+  const f = gender === "female";
+  const H = f ? 1.7 : 1.8;
+  const k = H / 1.8;
+  const headR = (f ? 0.142 : 0.148) * (f ? 1 : 1);
+  const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y * k, z);
+  const sh = f ? 0.165 : 0.19; // 어깨 반폭
+  const legX = f ? 0.088 : 0.095;
+  const neckY = 1.47;
+  const joint: Record<BoneName, THREE.Vector3> = {
+    rig_root: v(0, 0),
+    hips: v(0, 0.97),
+    spine: v(0, 1.1),
+    chest: v(0, 1.27),
+    neck: v(0, neckY),
+    head: v(0, 1.53),
+    clavicle_L: v(-0.04, 1.42),
+    upperarm_L: v(-sh, 1.415),
+    forearm_L: v(-sh - 0.01, 1.11),
+    hand_L: v(-sh - 0.015, 0.84),
+    clavicle_R: v(0.04, 1.42),
+    upperarm_R: v(sh, 1.415),
+    forearm_R: v(sh + 0.01, 1.11),
+    hand_R: v(sh + 0.015, 0.84),
+    thigh_L: v(-legX, 0.95),
+    shin_L: v(-legX, 0.52),
+    foot_L: v(-legX, 0.09),
+    toe_L: v(-legX, 0.03, 0.13),
+    thigh_R: v(legX, 0.95),
+    shin_R: v(legX, 0.52),
+    foot_R: v(legX, 0.09),
+    toe_R: v(legX, 0.03, 0.13),
+    scarf_1: v(0, 1.47, -0.07),
+    scarf_2: v(0, 1.35, -0.13),
+    pack: v(0, 1.3, -0.14),
+    clip_A: v(-0.5, 1.05, 0.25),
+    clip_B: v(-0.5, 1.05, -0.05),
+  };
+  return {
+    gender,
+    height: H,
+    headR,
+    joint,
+    thighR: f ? 0.074 : 0.078,
+    shinR: f ? 0.056 : 0.06,
+    upperArmR: f ? 0.042 : 0.048,
+    foreArmR: f ? 0.036 : 0.041,
+    handR: f ? 0.042 : 0.047,
+    torsoW: f ? 0.15 : 0.17,
+    torsoD: f ? 0.105 : 0.115,
+    hipW: f ? 0.16 : 0.15,
+    waistW: f ? 0.12 : 0.135,
+    footLen: f ? 0.24 : 0.27,
+  };
+}
+
+export interface Rig {
+  spec: BodySpec;
+  root: THREE.Bone;
+  bones: Record<BoneName, THREE.Bone>;
+  skeleton: THREE.Skeleton;
+  /** 쉬는 자세의 로컬 위치 (자세를 되돌릴 때) */
+  rest: Record<BoneName, THREE.Vector3>;
+  index: Record<BoneName, number>;
+}
+
+/** 뼈대 만들기 (쉬는 자세에서 역행렬 계산) */
+export function buildRig(spec: BodySpec): Rig {
+  const bones = {} as Record<BoneName, THREE.Bone>;
+  const rest = {} as Record<BoneName, THREE.Vector3>;
+  const index = {} as Record<BoneName, number>;
+  BONE_NAMES.forEach((n, i) => {
+    const b = new THREE.Bone();
+    b.name = n;
+    bones[n] = b;
+    index[n] = i;
+  });
+  for (const n of BONE_NAMES) {
+    const p = PARENT[n];
+    const local = spec.joint[n].clone();
+    if (p) {
+      local.sub(spec.joint[p]);
+      bones[p].add(bones[n]);
+    }
+    bones[n].position.copy(local);
+    rest[n] = local.clone();
+  }
+  const root = bones.rig_root;
+  root.updateMatrixWorld(true);
+  const skeleton = new THREE.Skeleton(BONE_NAMES.map((n) => bones[n]));
+  return { spec, root, bones, skeleton, rest, index };
+}
+
+/** 모든 뼈를 쉬는 자세로 (회전 0, 위치 원래대로) */
+export function resetPose(rig: Rig) {
+  for (const n of BONE_NAMES) {
+    rig.bones[n].position.copy(rig.rest[n]);
+    rig.bones[n].quaternion.identity();
+  }
+}
