@@ -10,6 +10,8 @@ import * as THREE from "three";
  * - 자동 추적은 '움직이는 중 + 잠시 마우스를 안 쓸 때' 좌우로만 완만하게 (상하 각도는 건드리지 않음)
  * - 지형·건물이 가리면 빨리 당기고 천천히 복귀
  * - 카메라 상태(방위·고도각·거리)를 이 클래스가 직접 소유 → 다른 컨트롤과 다투지 않음
+ * - (CLAUDE.md 5번) 탐험: 시야 52°, 캐릭터가 화면 높이의 약 15~20 %, 삼분할처럼 캐릭터를 화면 왼쪽 1/3 쪽으로 살짝 비켜 둠
+ *   클라이밍: 부드럽게 가까이(4.2 m) 당기고, 벽 바깥 비스듬히 옆·약간 아래에서 올려다봐 손잡이·벽 윤곽·발아래 높이가 보이게
  */
 
 export interface CamTuning {
@@ -27,13 +29,17 @@ export interface CamTuning {
   followRate: number; // 자동 좌우 추적 속도 (1/s)
   idleDelay: number; // 마우스 조작 후 자동 추적까지 (s)
   blendIn: number; // 자동 추적이 다시 켜지는 데 걸리는 시간 (s)
+  thirds: number; // 캐릭터를 화면 가로 어디에 둘지 (NDC, -0.33 = 왼쪽 1/3 선). 0 = 가운데
+  climbDist: number; // 클라이밍 때 거리 (m)
+  climbPitch: number; // 클라이밍 때 고도각 (- = 아래에서 올려다봄)
+  climbSide: number; // 클라이밍 때 벽 바깥에서 옆으로 돌린 각 (rad)
 }
 
 export const DEFAULT_TUNING: CamTuning = {
-  fov: 55,
+  fov: 52,
   minDist: 2.5,
   maxDist: 40,
-  startDist: 12,
+  startDist: 10.5,
   minPitch: THREE.MathUtils.degToRad(-35),
   maxPitch: THREE.MathUtils.degToRad(70),
   startPitch: THREE.MathUtils.degToRad(10),
@@ -44,6 +50,10 @@ export const DEFAULT_TUNING: CamTuning = {
   followRate: 0.9,
   idleDelay: 0.8,
   blendIn: 1.2,
+  thirds: -0.2,
+  climbDist: 4.2,
+  climbPitch: THREE.MathUtils.degToRad(-12),
+  climbSide: 0.5,
 };
 
 export interface CamFrame {
@@ -98,6 +108,12 @@ export class FollowCamera {
   /** 터널 안: 캐릭터 바로 뒤 낮게 (산 밖에서 보면 안 보이므로) */
   tunnel = false;
   private tunnelBlend = 0;
+
+  /** 클라이밍 정도 0~1 (Walker 가 넣음), 벽을 향한 방위 */
+  climb = 0;
+  wallYaw = 0;
+  private climbBlend = 0;
+  private shift = new THREE.Vector3();
 
   /** 1인칭: 캐릭터 눈높이에서 보기 (비아페라타 급경사 등) */
   fpv = false;
@@ -167,18 +183,35 @@ export class FollowCamera {
 
     // 줌은 부드럽게 (터널 안에서는 2.6 m 로 바짝)
     this.tunnelBlend += ((this.tunnel ? 1 : 0) - this.tunnelBlend) * damp(this.tunnel ? 12 : 4, dt);
-    const wantDist = this.dist + (2.6 - this.dist) * this.tunnelBlend;
+    this.climbBlend += (this.climb - this.climbBlend) * damp(2.5, dt);
+    const cb = this.climbBlend * (1 - this.tunnelBlend);
+    // 클라이밍: 벽 바깥(벽 방위 + π)에서 옆으로 비스듬히 — 마우스를 쓰지 않을 때만 천천히 돌림
+    if (cb > 0.01 && !this.fpv && blend > 0) {
+      const want = this.wallYaw + Math.PI + t.climbSide;
+      this.yaw += wrap(want - this.yaw) * damp(2.2 * cb, dt) * blend;
+    }
+    let wantDist = this.dist + (2.6 - this.dist) * this.tunnelBlend;
+    wantDist += (Math.min(wantDist, t.climbDist) - wantDist) * cb;
     this.distNow += (wantDist - this.distNow) * damp(10, dt);
 
     // 방향 벡터 (바라보는 점 → 카메라)
     // 시야를 가리는 지형·물체는 당기지 않고 점무늬로 비워 보여준다(materials.ts seeThrough).
     // 예전처럼 가릴 때마다 카메라를 당겼다 놓으면 먼 거리에서 덜덜 떨림 → 거리는 사용자가 정한 대로 유지
-    const pitch = this.pitch + (0.12 - this.pitch) * this.tunnelBlend;
+    let pitch = this.pitch + (0.12 - this.pitch) * this.tunnelBlend;
+    pitch += (t.climbPitch - pitch) * cb; // 클라이밍: 약간 아래에서 올려다봄
     const cp = Math.cos(pitch);
     this.dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
     const r = this.distNow;
     this.camDist = r;
 
+    // 삼분할: 카메라와 바라보는 점을 같이 오른쪽으로 옮겨 캐릭터가 화면 왼쪽 1/3 쪽에 (클라이밍·터널·1인칭은 가운데)
+    {
+      const aspect = camera.aspect || 16 / 9;
+      const halfW = r * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * aspect;
+      const k = -t.thirds * halfW * (1 - Math.max(cb, this.tunnelBlend));
+      this.shift.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(k); // 화면 오른쪽 방향
+    }
+    this.target.add(this.shift);
     camera.position.copy(this.target).addScaledVector(this.dir, r);
     // 카메라를 '점'이 아니라 반지름 CLEARANCE 의 구로 보고 지면 위에 둔다 (근평면이 땅을 파고들어 땅 너머가 보이지 않게)
     const gy = this.groundUnder(f, camera.position.x, camera.position.z) + CLEARANCE;

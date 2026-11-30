@@ -5,7 +5,12 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import Character, { type CharacterHandle } from "./Character";
+import Character, { racked, simplePose, type CharacterHandle } from "./Character";
+import { cycleLength, gaitPose } from "../animation/slopeGait";
+import { newClimbState, stepClimb, type ClimbPose, type ClimbState } from "../animation/climbingIK";
+import { newSecondary, stepSecondary } from "../animation/secondary";
+import { applyClimb, applyGait, applySecondary, blendFrom, snapPose, type PoseSnap } from "../character/poseRig";
+import { getRegion } from "./region";
 import { FollowCamera } from "./followCamera";
 import { guideNote } from "./guideNotes";
 import { HUT_KO, isHut } from "./Interact";
@@ -19,7 +24,7 @@ import { atmo, seeThrough } from "./materials";
 import type { TerrainData } from "./terrainData";
 import { buildRouteModel, ferrataSpeed, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
 
-const STRIDE = 1.5; // m, 한 걸음 주기
+// 걸음 주기 길이는 경사에 따라 (slopeGait.cycleLength: 평지 1.44 m, 오르막 짧게, 내리막 짧고 잦게)
 const MAX_ANIM_HZ = 3.0; // 배속이 커도 다리가 너무 빨리 돌지 않게
 const SPRINT = 2; // Shift
 const MIN_KMH = 1.2;
@@ -82,6 +87,11 @@ export default function Walker({ data }: { data: TerrainData }) {
   const stamina = useRef(100);
   const restAmt = useRef(0);
   const climbAmt = useRef(0);
+  // 클라이밍 IK·보조 물리 상태 (src/animation)
+  const climb = useRef<{ st: ClimbState; s: number; prevD: number; up: number; pose: ClimbPose | null; on: boolean }>({ st: newClimbState(0), s: 0, prevD: 0, up: 1, pose: null, on: false });
+  const second = useRef(newSecondary());
+  const motion = useRef({ prev: new THREE.Vector3(), v: { x: 0, y: 0, z: 0 }, yaw: 0, init: false });
+  const snaps = useRef<{ a: PoseSnap | undefined; b: PoseSnap | undefined }>({ a: undefined, b: undefined });
   const steepTimer = useRef(0);
   const lastWarn = useRef(0);
   const lastDarkWarn = useRef(-1e9);
@@ -627,17 +637,12 @@ export default function Walker({ data }: { data: TerrainData }) {
     // 캐릭터
     const root = char.current.root;
     root.position.copy(ws.pos);
-    root.rotation.y = ws.heading;
-    // 오를 때는 수직 이동까지 합친 실제 몸 이동량으로 팔다리 주기를 맞춤 (수직 벽에서도 손발이 꾸준히 움직이게)
-    const vis = speed * st.timeScale * Math.sqrt(1 + slopeNow * slopeNow);
-    phase.current += Math.min((vis / STRIDE) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
-    amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * 8);
     restAmt.current += ((resting ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
-    // 비아페라타에서 가파르게 오르내릴 때 팔을 뻗어 쇠줄·사다리를 잡는 자세
     const kindHere = gnd.kindAt(ws.pos.x, ws.pos.z);
     follow.tunnel = kindHere === 2;
+    const ropeSlope = kindHere === 1 ? gnd.slopeAt(ws.pos.x, ws.pos.z) : 0;
     // 1인칭: 직접 켰거나, 비아페라타 급경사(약 45° 이상)를 오를 때 자동
-    const steepRope = kindHere === 1 && gnd.slopeAt(ws.pos.x, ws.pos.z) > 1.0;
+    const steepRope = kindHere === 1 && ropeSlope > 1.0;
     if (steepRope) steepTimer.current = 1.2;
     else steepTimer.current = Math.max(0, steepTimer.current - dt);
     const wantFpv = st.fpv || (st.fpvAuto && steepTimer.current > 0);
@@ -656,9 +661,124 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
     follow.fpv = wantFpv;
     st.setFpvActive(wantFpv);
-    const climbing = kindHere === 1 && gnd.slopeAt(ws.pos.x, ws.pos.z) > 0.6;
-    climbAmt.current += ((climbing ? 1 : 0) - climbAmt.current) * Math.min(1, dt * 5);
-    char.current.pose(phase.current, amount.current, restAmt.current, climbAmt.current, kindHere === 1);
+
+    // --- 클라이밍 (비아페라타 쇠줄 위 경사 45° 이상, 하네스 필요): climbingIK.ts
+    const C = climb.current;
+    const wasOn = C.on;
+    C.on = kindHere === 1 && stats.tags.has("harness") && ropeSlope > (wasOn ? 0.85 : 1.0);
+    if (C.on && !wasOn) {
+      C.s = 0;
+      C.prevD = ws.d;
+      C.st = newClimbState(0);
+    }
+    // 벽(오르막) 방향: 코스 앞뒤 높이로 판단 → 내려갈 때도 벽을 보고 뒤로 내려감
+    const rHere = routeAt(ws.d);
+    if (C.on) C.up = routeAt(ws.d + 1.5).p.y >= routeAt(ws.d - 1.5).p.y ? 1 : -1;
+    const wallYaw = C.up > 0 ? rHere.heading : rHere.heading + Math.PI;
+    climbAmt.current += ((C.on ? 1 : 0) - climbAmt.current) * Math.min(1, dt * 4);
+    // 몸 방향: 오를 때는 벽을 향함
+    const M = motion.current;
+    const wantYaw = climbAmt.current > 0.5 ? wallYaw : ws.heading;
+    if (!M.init) M.yaw = wantYaw;
+    M.yaw += (((wantYaw - M.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, dt * (climbAmt.current > 0.05 ? 6 : 30));
+    root.rotation.y = M.yaw;
+    if (C.on) {
+      const theta = Math.atan(ropeSlope);
+      const ds = C.up * (ws.d - C.prevD) * Math.sqrt(1 + ropeSlope * ropeSlope);
+      C.prevD = ws.d;
+      C.s += ds;
+      // 위쪽 평지(25° 미만)까지 남은 거리 → 맨틀링
+      let toTop = Infinity;
+      for (let k = 1; k <= 6; k++) {
+        const q = routeAt(ws.d + C.up * k * 0.5).p;
+        if (gnd.slopeAt(q.x, q.z) < 0.466) {
+          toTop = k * 0.5 * Math.sqrt(1 + ropeSlope * ropeSlope) - 0.3;
+          break;
+        }
+      }
+      C.pose = stepClimb(C.st, {
+        s: C.s,
+        dir: Math.abs(ds) > 1e-4 ? Math.sign(ds) : 0,
+        speed: Math.abs(ds) / Math.max(dt, 1e-3),
+        dt,
+        wallAngle: theta,
+        stamina: stamina.current / stats.staminaMax,
+        toTop,
+      });
+    }
+
+    // --- 걷기 (slopeGait.ts): 진행 방향 경사 → 상체 기울기·보폭·무릎, 발마다 아래로 레이캐스트해 발 IK
+    const hx = Math.sin(M.yaw);
+    const hz = Math.cos(M.yaw);
+    const slopeAlong = (ground(ws.pos.x + hx * 0.7, ws.pos.z + hz * 0.7) - ground(ws.pos.x - hx * 0.7, ws.pos.z - hz * 0.7)) / 1.4;
+    // 오를 때는 수직 이동까지 합친 실제 몸 이동량으로 팔다리 주기를 맞춤 (수직 벽에서도 손발이 꾸준히 움직이게)
+    const vis = speed * st.timeScale * Math.sqrt(1 + slopeNow * slopeNow);
+    phase.current += Math.min((vis / cycleLength(slopeAlong)) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
+    amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * 8);
+    const rig = char.current.rig;
+    const J = rig.spec.joint;
+    const cs = Math.cos(M.yaw);
+    const sn = Math.sin(M.yaw);
+    const toW = (x: number, z: number) => [ws.pos.x + x * cs + z * sn, ws.pos.z - x * sn + z * cs];
+    const groundAt = (x: number, z: number) => {
+      const [wx, wz] = toW(x, z);
+      const y = ground(wx, wz);
+      const e = 0.25;
+      const gx = (ground(wx + e, wz) - ground(wx - e, wz)) / (2 * e);
+      const gz = (ground(wx, wz + e) - ground(wx, wz - e)) / (2 * e);
+      // 월드 법선 (-gx, 1, -gz) → 모델 공간 (y축 회전의 역)
+      const nx = -gx * cs + gz * sn;
+      const nz = -gx * sn - gz * cs;
+      const l = Math.hypot(nx, 1, nz);
+      return { y: y - ws.pos.y, normal: { x: nx / l, y: 1 / l, z: nz / l } };
+    };
+    const gait = gaitPose({
+      phase: phase.current,
+      amount: amount.current * (1 - climbAmt.current),
+      slope: slopeAlong,
+      hipRestY: J.thigh_L.y,
+      legX: Math.abs(J.thigh_L.x),
+      legLen: J.thigh_L.y - J.foot_L.y,
+      ankleH: J.foot_L.y,
+      groundAt,
+      poles: equipped.poles ? !equipped.poles.startsWith("poles_none") : false,
+    });
+    applyGait(rig, gait);
+    racked(rig, kindHere === 1, Math.sin(phase.current * 0.5) > 0);
+    const S = snaps.current;
+    if (climbAmt.current > 0.01 && C.pose) {
+      S.a = snapPose(rig, S.a);
+      applyClimb(rig, C.pose);
+      blendFrom(rig, S.a, climbAmt.current);
+    }
+    if (restAmt.current > 0.01) {
+      S.b = snapPose(rig, S.b);
+      simplePose(rig, phase.current, 0, 1, 0, false);
+      blendFrom(rig, S.b, restAmt.current);
+    }
+    // 보조 물리: 스카프·배낭 (몸 가속도 + 바람, 모델 공간)
+    {
+      const inv = 1 / Math.max(dt, 1e-3);
+      const vx = (ws.pos.x - M.prev.x) * inv;
+      const vy = (ws.pos.y - M.prev.y) * inv;
+      const vz = (ws.pos.z - M.prev.z) * inv;
+      const ok = M.init && Math.hypot(vx, vz) < 60;
+      M.prev.copy(ws.pos);
+      M.init = true;
+      const mvx = ok ? vx * cs - vz * sn : 0;
+      const mvz = ok ? vx * sn + vz * cs : 0;
+      const ax = THREE.MathUtils.clamp((mvx - M.v.x) * inv, -30, 30);
+      const ay = THREE.MathUtils.clamp(((ok ? vy : 0) - M.v.y) * inv, -30, 30);
+      const az = THREE.MathUtils.clamp((mvz - M.v.z) * inv, -30, 30);
+      M.v = { x: mvx, y: ok ? vy : 0, z: mvz };
+      // 바람: 서풍 (파타고니아는 편서풍이 강함)
+      const wsp = getRegion().id === "fitzroy" ? 9 : 3;
+      const wx = wsp * cs;
+      const wz = wsp * sn;
+      applySecondary(rig, stepSecondary(second.current, { x: ax, y: ay, z: az }, M.v, { x: wx, y: 0, z: wz }, dt));
+    }
+    follow.climb = climbAmt.current;
+    follow.wallYaw = wallYaw;
     // 구간 안내 (들어설 때 한 번)
     if (kindHere !== lastKind.current) {
       if (kindHere === 1 && lastKind.current === 0)
