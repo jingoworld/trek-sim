@@ -135,7 +135,10 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
   const [msg, setMsg] = useState<string | null>(null);
   const completed = Object.values(p.completed).reduce((a, c) => a + c.count, 0);
   const look = p.character ?? defaultAppearance();
-  const previewEq = trying ? { ...p.equipped, [parseRef(trying).gear!.slot]: trying } : p.equipped;
+  const tried = trying ? { ...p.equipped, [parseRef(trying).gear!.slot]: trying } : p.equipped;
+  // 안전장비(헬멧·하네스)는 비아페라타 쇠줄 구간에서만 착용 → 미리보기도 '안전장비' 칸을 볼 때만 입혀 보여 줌
+  const showSafety = slot === "safety" || (trying ? parseRef(trying).gear!.slot === "safety" : false);
+  const previewEq = showSafety ? tried : { ...tried, safety: "safety_none:gray" };
   const setLook = (q: Partial<typeof look>) => p.setCharacter({ ...look, ...q });
 
   return (

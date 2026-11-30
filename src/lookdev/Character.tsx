@@ -87,7 +87,8 @@ const Character = forwardRef<CharacterHandle, Props>(function Character({ equipp
     const body = new THREE.SkinnedMesh(build.geometry, m.body);
     const ink = new THREE.SkinnedMesh(build.geometry, m.ink);
     for (const s of [body, ink]) {
-      s.bind(rig.skeleton);
+      // 결합 행렬을 직접 주면 three 가 지금(걷는 중) 자세로 뼈 역행렬을 다시 계산하지 않음 → 쉬는 자세 역행렬 유지
+      s.bind(rig.skeleton, new THREE.Matrix4());
       s.frustumCulled = false;
       s.castShadow = false; // 그림자 맵은 해가 움직일 때만 다시 그리므로, 캐릭터는 발밑 원형 그림자로
     }

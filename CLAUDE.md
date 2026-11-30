@@ -10,7 +10,7 @@
   - **Terrain & Ridges:** Use subtle depth/normal edge detection or slope-break rim darkening so mountain ridges and cliff contours read like hand-inked line art without noisy wireframe artifacts on flat ground.
 
 ## 2. Character Design & Modular Equipment
-- **Proportions:** 5.5 to 6 heads tall, slender athletic build with slightly elongated limbs so handholds and footsteps read clearly from a 3rd-person camera.
+- **Proportions:** about 6.5–7 heads tall (small head — owner feedback 2026-11-30: 5.5–6 heads looked too big-headed), slender athletic build with slightly elongated limbs so handholds and footsteps read clearly from a 3rd-person camera.
 - **Minimalist Face:** Avoid detailed noses, lips, or realistic eyes to prevent uncanny valley. Default to climbing goggles, visors, scarves/buffs, or minimal geometric features.
 - **Modular Equipment Slots:** Share a single skeleton (`rig_root`) across swappable `.glb` meshes:
   - `slot_head` (hair / climbing helmet / sun hat / goggles — equipping a helmet automatically swaps hair to a helmet-compatible base)

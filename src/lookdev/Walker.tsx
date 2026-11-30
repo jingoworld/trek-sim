@@ -2,7 +2,7 @@
 /* eslint-disable react-hooks/immutability -- useFrame 루프와 이펙트에서 three.js 객체와 보행 상태를 직접 갱신하는 것은 의도된 패턴 */
 
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import Character, { racked, simplePose, type CharacterHandle } from "./Character";
@@ -73,6 +73,18 @@ export default function Walker({ data }: { data: TerrainData }) {
     [checkpoints, model]
   );
   const char = useRef<CharacterHandle>(null);
+  // 안전장비(헬멧·하네스·랜야드)는 쇠줄(비아페라타) 구간에 들어설 때만 착용, 벗어나 2초 지나면 벗음
+  const [onRope, setOnRope] = useState(false);
+  const ropeOff = useRef(0);
+  const wornEq = useMemo(() => (onRope ? equipped : { ...equipped, safety: "safety_none:gray" }), [equipped, onRope]);
+  useEffect(() => {
+    if (DEV_MODE) Object.assign(globalThis, { __wornSafety: wornEq.safety });
+  }, [wornEq]);
+  // 걷기를 끝내거나 코스를 바꾸면 안전장비를 벗고 시작
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- 모드가 바뀔 때 한 번 초기화
+    setOnRope(false);
+  }, [mode, data]);
   const { camera, controls, gl } = useThree() as unknown as {
     camera: THREE.PerspectiveCamera;
     controls: OrbitControlsImpl | null;
@@ -640,6 +652,10 @@ export default function Walker({ data }: { data: TerrainData }) {
     restAmt.current += ((resting ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
     const kindHere = gnd.kindAt(ws.pos.x, ws.pos.z);
     follow.tunnel = kindHere === 2;
+    if (kindHere === 1) {
+      ropeOff.current = 0;
+      if (!onRope) setOnRope(true);
+    } else if (onRope && (ropeOff.current += dtRaw) > 2) setOnRope(false);
     const ropeSlope = kindHere === 1 ? gnd.slopeAt(ws.pos.x, ws.pos.z) : 0;
     // 1인칭: 직접 켰거나, 비아페라타 급경사(약 45° 이상)를 오를 때 자동
     const steepRope = kindHere === 1 && ropeSlope > 1.0;
@@ -812,6 +828,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     });
     // 시야를 가리는 지형·산장·바위는 점무늬로 비워 보여줌 (원신 등 3인칭 게임 방식)
     seeThrough.uSeeOn.value = 1;
+    seeThrough.uSeeR.value = 1 + 2.2 * climbAmt.current;
     seeThrough.uSeeA.value.copy(camera.position);
     seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);
     // 카메라가 너무 가까우면 캐릭터를 숨김 (원신처럼 시야 확보)
@@ -862,7 +879,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   if (mode !== "walk") return null;
   return (
     <>
-      <Character ref={char} equipped={equipped} look={look} />
+      <Character ref={char} equipped={wornEq} look={look} />
       {/* 헤드랜턴 빛: 켜고 끌 때 셰이더가 다시 컴파일되지 않도록 늘 두고 세기만 바꿈 */}
       <primitive object={lampTarget} />
       <spotLight ref={lamp} target={lampTarget} intensity={0} angle={0.55} penumbra={0.5} decay={1.2} distance={25} color="#fff1d6" />

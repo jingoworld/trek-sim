@@ -5,8 +5,8 @@ import type { Gender } from "../game/appearance";
  * 공유 스켈레톤 (CLAUDE.md 2번): 모든 슬롯 메시(slot_head/torso/legs/feet/pack)가 이 뼈대 하나에 묶인다.
  * 27본 (상한 38~42 안). 캐릭터는 +z 를 바라보고, 단위는 m.
  *
- * 체형: 5.5~6등신 (남 1.80 m / 머리 높이 0.31 m ≈ 5.8등신, 여 1.70 m ≈ 5.8등신), 늘씬하고 팔다리가 조금 긴 비율
- * → 3인칭 카메라에서 손 잡는 곳·발 딛는 곳이 또렷하게 읽힘.
+ * 체형: 약 6.9등신 (남 1.80 m / 머리 높이 0.26 m, 여 1.70 m / 0.245 m). 사용자 피드백("머리가 큼")으로 CLAUDE.md 의 5.5~6등신보다 작게.
+ * Sable·Moebius 풍: 작은 머리, 긴 목, 좁은 허리, 길고 가는 팔다리 → 실루엣이 길고 우아하게, 손발 위치가 또렷하게 읽힘.
  */
 export const BONE_NAMES = [
   "rig_root",
@@ -94,18 +94,18 @@ export function bodySpec(gender: Gender): BodySpec {
   const f = gender === "female";
   const H = f ? 1.7 : 1.8;
   const k = H / 1.8;
-  const headR = (f ? 0.142 : 0.148) * (f ? 1 : 1);
+  const headR = f ? 0.116 : 0.122;
   const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y * k, z);
   const sh = f ? 0.165 : 0.19; // 어깨 반폭
   const legX = f ? 0.088 : 0.095;
-  const neckY = 1.47;
+  const neckY = 1.485;
   const joint: Record<BoneName, THREE.Vector3> = {
     rig_root: v(0, 0),
     hips: v(0, 0.97),
     spine: v(0, 1.1),
     chest: v(0, 1.27),
     neck: v(0, neckY),
-    head: v(0, 1.53),
+    head: v(0, 1.56),
     clavicle_L: v(-0.04, 1.42),
     upperarm_L: v(-sh, 1.415),
     forearm_L: v(-sh - 0.01, 1.11),
@@ -122,8 +122,8 @@ export function bodySpec(gender: Gender): BodySpec {
     shin_R: v(legX, 0.52),
     foot_R: v(legX, 0.09),
     toe_R: v(legX, 0.03, 0.13),
-    scarf_1: v(0, 1.47, -0.07),
-    scarf_2: v(0, 1.35, -0.13),
+    scarf_1: v(0, 1.46, -0.07),
+    scarf_2: v(0, 1.34, -0.12),
     pack: v(0, 1.3, -0.14),
     clip_A: v(-0.5, 1.05, 0.25),
     clip_B: v(-0.5, 1.05, -0.05),
