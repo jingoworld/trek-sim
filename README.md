@@ -55,6 +55,24 @@
 - 정밀 지면 ±11 m로 넓혀 경사지 찢어짐 보완, 카메라 기본 12 m·최대 40 m
 - 개발용(`?dev`): `__walkTo(거리)`로 코스 위 순간 이동
 
+## v1.4: 트레치메 정밀 지형 (남티롤 LiDAR)
+- **받은 데이터**: 남티롤 자치주(Provincia autonoma di Bolzano – Alto Adige) LiDAR 지형 모델, **CC0**
+  - DTM 2.5 m (`DigitalTerrainModel-2.5m`, 지표면): 근경 지도 중 남티롤 쪽(북쪽) 약 20 %, 트레치메 세 탑·파테르노·로카텔리·포르첼라 라바레도 전부 포함
+  - DSM 2.5 m (`DigitalElevationModel-2.5m`, 표면): 2,500 m 이상 맨바위에서만 섞음 (지표 필터가 깎아낸 꼭대기 복원, 나무·산장 없는 고도)
+  - WCS: `geoservices9.civis.bz.it/geoserver/ows` (카탈로그 data.civis.bz.it). 받기: `python3 tools/fetch_bz_dtm.py <폴더>`
+  - 0.5 m 모델은 트레치메 일대에 데이터가 없음(전부 nodata). 베네토(남쪽, 아우론초 산장 쪽) 지오포털 idt2.regione.veneto.it 은 서버가 연결을 끊어 받지 못함 → 남쪽은 계속 Copernicus 30 m
+- **근경(`near.png`, 12.5 m)**: LiDAR 가 있는 곳은 LiDAR, 경계 안쪽 250 m 에서 Copernicus 로 부드럽게 이어짐. 예전 30 m 보정(탑 재조각·인공 바위 결)은 LiDAR 밖에서만
+- **정밀 패치(`hero.png`, 2.5 m, 961×961, 0.73 MB)**: 치마 오베스트~피콜라·파테르노·포르첼라 라바레도를 덮는 2.4×2.4 km (근경 조각 3×3 자리). **최상급·상급만** 내려받음(중급·하급·휴대폰은 안 받음). 가장자리는 근경과 정확히 같은 높이라 이음매 없음
+  - 400 m 조각 LOD: 600 m 안 2.5 m, 1.5 km 안 5 m, 그 밖은 12.5/25/50 m. 이 범위의 근경 조각은 그리지 않음
+  - 캐릭터·카메라·나무·바위·풀·코스 노면이 모두 같은 높이 함수(`terrainHeight`)를 씀
+- **TOWERS 재조각 끔**: 탑 정상에 LiDAR 가 있으면 건너뜀(일곱 봉우리 모두 해당)
+- **정상 높이**: 2.5 m 격자는 뾰족한 꼭대기를 낮게 잡음(그란데 −2.3, 오베스트 −6.4, 피콜라 −14, 파테르노 −2 m) → 정상 둘레 18 m(근경 30 m) 안만 들어 올려 공식 높이 2,999 / 2,973 / 2,857 / 2,744 m 에 맞춤
+- **코스 다시 계산** (`build_features.py` 도 정밀 패치 높이 사용): 30 m DEM 잡음이 빠져 누적 상승이 실제에 가까워짐
+  - 트레치메 일주 556 → **394 m** (3시간 25분), 몬테 파테르노 비아페라타 635 → **440 m**, 란드로 하산 1,030 → 1,001 m (코스 목록 `catalog.ts` 값도 맞춤, 파테르노 설명의 사다리 표현 삭제)
+  - 파테르노 갤러리 지점 2,676 → 2,545 m (예전 값은 포르첼라 델 카모시오 2,650 m 보다 높아 모순이었음), 터널 바닥은 전 구간 지표 3 m 아래 유지
+- 비교: `docs/lookdev/트레치메_LiDAR_비교.png` (위: 예전, 아래: LiDAR, 상급·로카텔리 북벽 시점)
+- 한계: 높이 지도라 오버행(튀어나온 벽)은 표현 못 함, 2.5 m 라 북벽이 실제보다 약간 덜 수직. 남쪽(베네토) 면은 여전히 30 m
+
 ## 화질 (`src/lookdev/quality.ts`)
 최상급 · 상급 · 중급 · 하급. 휴대폰·태블릿은 자동으로 '하급', PC는 '상급'. 메뉴(둘러보기·걷기 모두)의 '화질' 선택으로 바꿀 수 있고 브라우저에 기억됨.
 
@@ -62,7 +80,7 @@
 |---|---|---|---|---|
 | 렌더링 | 사실적(PBR·위성 색·볼류메트릭 구름·AO·풀잎) | 셀 셰이딩 | 셀 셰이딩 | 셀 셰이딩 |
 | 숲(나무) | 3.5 km까지, 그림자 800 m, 밀도 1.25 | 1.8 km까지, 그림자 350 m | 없음(바닥 색) | 없음(바닥 색) |
-| 지형 격자 | 12.5 m | 12.5 m | 25 m | 37.5 m |
+| 지형 격자 | 12.5 m (+트레치메 2.5 m) | 12.5 m (+트레치메 2.5 m) | 25 m | 37.5 m |
 | 원본 격자 유지 거리(LOD) | 4.2 km | 2.6 km | 2.4 km | 2.3 km |
 | 렌더링 해상도 | 최대 2 (최저 1.25) | 최대 2 (최저 1) | 최대 1.5 | 1 (최저 0.7) |
 | 그림자 맵 | 4096 | 4096 | 2048 | 2048 |
@@ -86,7 +104,7 @@
 - **나무**: 가까운 나무는 붓질로 그린 가문비나무·낙엽송 십자 카드 + 속 원뿔(잎 모양 그림자), 먼 나무는 원뿔
 - **물**: 잔물결 법선·하늘 프레넬 반사·햇빛 반짝임
 - **건물**: 막돌 기단·회반죽 얼룩·나무 너와 지붕
-- 한계: 트레치메 탑 형태는 30 m DEM 을 다시 깎은 것이라 세로 줄무늬가 남음(정밀 LiDAR 로 바꾸면 개선), 캐릭터는 아직 로우폴리
+- 한계: 캐릭터는 아직 로우폴리 (트레치메 탑은 v1.4 에서 LiDAR 2.5 m 로 교체)
 
 ## 숲과 나무 (`Forest.tsx`, `tools/build_vegetation.py`)
 - 실제 분포: OSM 숲(natural=wood/landuse=forest)·덤불(natural=scrub)을 10 m 래스터 `veg.png`로 (R 숲, G 눈잣나무 덤불, B 물). 숲 속 초지(구멍)·호수는 비움. 지도의 숲 47.6%, 덤불 9.6%
@@ -118,10 +136,11 @@ npm run build:standalone   # → standalone/dist/
 ```
 
 ## 구조
-- `tools/build_terrain.py`: 지형 생성 스크립트 (Copernicus GLO-30 DEM → `public/terrain/near.png`, `far.png`)
+- `tools/build_terrain.py`: 지형 생성 스크립트 (Copernicus GLO-30 DEM + 남티롤 LiDAR 2.5 m → `public/terrain/near.png`, `far.png`, `hero.png`)
   - 높이는 무손실 PNG에 16비트로 저장 (R·G 채널, 0.1m 단위)
-  - 30m 위성 DEM은 수직 암탑을 표현하지 못해서, 세 봉우리는 실제 정상 고도(2,999 / 2,973 / 2,857m)로 재조형
-  - 실행: `python3 tools/build_terrain.py Copernicus_DSM_COG_10_N46_00_E012_00_DEM.tif`
+  - LiDAR 가 없는 곳의 30 m DEM 은 예전처럼 보정(탑 재조형은 LiDAR 없는 봉우리에만)
+  - 실행: `python3 tools/fetch_bz_dtm.py <폴더>` 후 `python3 tools/build_terrain.py Copernicus_DSM_COG_10_N46_00_E012_00_DEM.tif <폴더>/dtm25.tif <폴더>/dsm25.tif`
+  - 지형을 바꾸면 `build_features.py` → `build_vegetation.py` → `build_satellite.py` 순서로 다시 실행
 - `tools/fetch_overture.py`: Overture Maps(OpenStreetMap 기반, AWS 공개 버킷)에서 길·건물·봉우리·호수 추출
   - 실행: `AWS_CA_BUNDLE=... python3 tools/fetch_overture.py <출력폴더> 2026-11-18.0`
 - `tools/build_features.py`: 길 래스터(`trails.png`), 일주 코스 경로·고도 단면·통계, 산장 직사각형(`features.json`)
@@ -164,11 +183,12 @@ npm run build:standalone   # → standalone/dist/
 - 주소 끝에 `?dev`를 붙이면 개발용(자동 걷기 해금, +1000 XP/P, 초기화)
 
 ## 데이터 출처
-- 지형: Copernicus GLO-30 DEM © ESA
+- 지형(트레치메·남티롤 쪽): LiDAR DTM/DSM 2.5 m © Provincia autonoma di Bolzano – Alto Adige, CC0 (geoservices9.civis.bz.it, data.civis.bz.it)
+- 지형(그 밖): Copernicus GLO-30 DEM © ESA
 - 길·건물·지명: © OpenStreetMap 기여자 (ODbL), Overture Maps 경유
 - 위성 색·식생 지수(최상급): Contains modified Copernicus Sentinel data 2023 (S2A_32TQS_20230811, AWS sentinel-cogs)
 
 ## 다음 과제
 - 캐릭터 커스터마이징, 레벨·장비 시스템
-- 남티롤 LiDAR DTM(2.5m)으로 지형 교체 (봉우리 재조형 대신 실측값 사용)
+- 베네토 지오포털 DTM 으로 남쪽(아우론초 산장·카디니) 정밀화 (지금은 서버 접속 불가)
 - 근경 풀과 들꽃, 산장 디테일(실제 외관), 등산로 번호(101·105 등) 표시

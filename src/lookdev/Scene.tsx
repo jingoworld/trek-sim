@@ -23,14 +23,18 @@ import type { QualitySpec } from "./quality";
 import { type ViewId } from "./presets";
 import { moonAt, newBlended, paletteAt, sunAt, worldHour } from "./worldClock";
 import { useLookDev } from "./store";
-import { buildChunk, buildGeometry, heightAt, vegTex, type TerrainData } from "./terrainData";
+import { buildChunk, buildGeometry, heightAt, terrainHeight, vegTex, type TerrainData } from "./terrainData";
 
 // ---------- 지형 ----------
 // 근경 지형: 조각(청크)으로 나눠 화면 밖은 그리지 않고, 멀수록 거칠게 (LOD)
 const CHUNK = 64; // 칸
+// 정밀 지형(hero, 2.5 m): 160칸(400 m) 조각, 가까울수록 촘촘하게 (2.5 / 5 / 12.5 m, 그 밖은 근경 LOD 와 같은 25·50 m)
+const HERO_CHUNK = 160;
+const HERO_STEPS = [1, 2, 5, 10, 20];
+const HERO_DIST = [0, 600, 1500];
 
 function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
-  const { near, far, trails, features } = data;
+  const { near, far, trails, features, hero } = data;
   const [chunks, farGeo, farMat] = useMemo(() => {
     const tr = features.trailsRaster;
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
@@ -45,10 +49,46 @@ function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
     const mat = makeTerrainMaterial(false, rect, { tex: trails, rect: trailRect, veg: vegTex(data) });
     const depth = makeTerrainDepthMaterial({ tex: trails, rect: trailRect });
     const lods: THREE.LOD[] = [];
+    // 정밀 지형이 덮는 근경 조각은 그리지 않음 (hero 범위는 근경 조각 경계에 맞춰 만들어짐)
+    const hg = hero?.grid;
+    const covered = (c0: number, r0: number, c1: number, r1: number) => {
+      if (!hg) return false;
+      const eps = 0.01;
+      return (
+        g.x0 + c0 * g.cell >= hg.x0 - eps &&
+        g.z0 + r0 * g.cell >= hg.z0 - eps &&
+        g.x0 + c1 * g.cell <= hg.x0 + (hg.width - 1) * hg.cell + eps &&
+        g.z0 + r1 * g.cell <= hg.z0 + (hg.height - 1) * hg.cell + eps
+      );
+    };
+    if (hero && hg) {
+      const dists = [...HERO_DIST, Math.max(HERO_DIST[2] + 100, lod[1]), lod[2]];
+      for (let r0 = 0; r0 < hg.height - 1; r0 += HERO_CHUNK)
+        for (let c0 = 0; c0 < hg.width - 1; c0 += HERO_CHUNK) {
+          const c1 = Math.min(hg.width - 1, c0 + HERO_CHUNK);
+          const r1 = Math.min(hg.height - 1, r0 + HERO_CHUNK);
+          const L = new THREE.LOD();
+          const cx = hg.x0 + ((c0 + c1) / 2) * hg.cell;
+          const cz = hg.z0 + ((r0 + r1) / 2) * hg.cell;
+          const cy = hero.h[Math.round((r0 + r1) / 2) * hg.width + Math.round((c0 + c1) / 2)];
+          L.position.set(cx, cy, cz);
+          HERO_STEPS.forEach((step, k) => {
+            const geo = buildChunk(hero.h, hg, c0, r0, c1, r1, step);
+            geo.translate(-cx, -cy, -cz);
+            const m = new THREE.Mesh(geo, mat);
+            m.customDepthMaterial = depth;
+            m.castShadow = true;
+            m.receiveShadow = true;
+            L.addLevel(m, dists[k]);
+          });
+          lods.push(L);
+        }
+    }
     for (let r0 = 0; r0 < g.height - 1; r0 += CHUNK)
       for (let c0 = 0; c0 < g.width - 1; c0 += CHUNK) {
         const c1 = Math.min(g.width - 1, c0 + CHUNK);
         const r1 = Math.min(g.height - 1, r0 + CHUNK);
+        if (covered(c0, r0, c1, r1)) continue;
         // LOD는 객체 위치와 카메라 거리로 단계를 고르므로, 조각 중심에 놓는다 (원점 기준이면 모든 조각이 같은 단계가 됨)
         const L = new THREE.LOD();
         const cx = g.x0 + ((c0 + c1) / 2) * g.cell;
@@ -67,7 +107,7 @@ function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
         lods.push(L);
       }
     return [lods, buildGeometry(far.h, far.grid, -4), makeTerrainMaterial(true, rect)] as const;
-  }, [data, near, far, trails, features, lod]);
+  }, [data, near, far, hero, trails, features, lod]);
   useEffect(() => () => chunks.forEach((L) => L.levels.forEach((l) => (l.object as THREE.Mesh).geometry.dispose())), [chunks]);
   return (
     <>
@@ -145,7 +185,7 @@ function Boulders({ data, count }: { data: TerrainData; count: number }) {
       const a = rand() * Math.PI * 2;
       const x = c.x + Math.cos(a) * r;
       const z = c.z + Math.sin(a) * r;
-      const y = heightAt(h, grid, x, z);
+      const y = terrainHeight(data, x, z);
       const dx = (heightAt(h, grid, x + 5, z) - heightAt(h, grid, x - 5, z)) / 10;
       const dz = (heightAt(h, grid, x, z + 5) - heightAt(h, grid, x, z - 5)) / 10;
       const slope = Math.hypot(dx, dz);
@@ -355,7 +395,7 @@ function Atmosphere({
 function useViewpoints(data: TerrainData) {
   return useMemo(() => {
     const L = Object.fromEntries(data.landmarks.map((l) => [l.name, l]));
-    const ground = (x: number, z: number) => heightAt(data.near.h, data.near.grid, x, z);
+    const ground = (x: number, z: number) => terrainHeight(data, x, z);
     const eye = (x: number, z: number, up = 1.7) => new THREE.Vector3(x, ground(x, z) + up, z);
     const loc = L["Rifugio Locatelli"];
     const fl = L["Forcella Lavaredo"];
@@ -399,8 +439,7 @@ function CameraRig({ data }: { data: TerrainData }) {
   useFrame((_, dt) => {
     // 자유 시점에서도 카메라가 땅속으로 들어가지 않게 (지면 + 3 m)
     if (mode !== "walk") {
-      const { h, grid } = data.near;
-      const g = heightAt(h, grid, camera.position.x, camera.position.z) + 3;
+      const g = terrainHeight(data, camera.position.x, camera.position.z) + 3;
       if (camera.position.y < g) camera.position.y = g;
     }
     const a = anim.current;

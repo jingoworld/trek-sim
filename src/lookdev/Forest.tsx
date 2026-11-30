@@ -7,7 +7,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { isRealistic, makeFlatMaterial } from "./materials";
 import { getTreeAtlas, treeCardGeometry } from "./realism";
 import type { TreeSpec } from "./quality";
-import { heightTri, type TerrainData } from "./terrainData";
+import { terrainHeight, type TerrainData } from "./terrainData";
 
 /**
  * 숲 (상급 이상). 실제 숲·눈잣나무 분포(OSM, veg.png)를 따라 카메라 둘레 200 m 구역 단위로 나무를 심는다.
@@ -244,7 +244,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
       }
       return false;
     };
-    const hgt = (x: number, z: number) => heightTri(data.near.h, g, x, z);
+    const hgt = (x: number, z: number) => terrainHeight(data, x, z);
     return { vegAt, nearTrail, nearBuilding, inLake, hgt };
   }, [data, veg]);
 

@@ -64,6 +64,8 @@ export interface Features {
 
 export interface TerrainData {
   near: { grid: Grid; h: Float32Array };
+  /** 트레치메·파테르노 둘레 2.5 m 정밀 지형 (남티롤 LiDAR, 최상급·상급만). 가장자리는 near 와 정확히 같음 */
+  hero: { grid: Grid; h: Float32Array } | null;
   far: { grid: Grid; h: Float32Array };
   landmarks: Landmark[];
   features: Features;
@@ -87,14 +89,16 @@ function decimate(h: Float32Array, g: Grid, f: number): { h: Float32Array; grid:
   return { h: out, grid: { ...g, width: w, height: ht, cell: g.cell * f } };
 }
 
-export async function loadTerrain(decimateBy = 1): Promise<TerrainData> {
-  const [meta, nearBuf, farBuf, features, trails, veg] = await Promise.all([
-    fetch(`${BASE}meta.json`).then((r) => r.json()),
+export async function loadTerrain(decimateBy = 1, withHero = false): Promise<TerrainData> {
+  const meta = await fetch(`${BASE}meta.json`).then((r) => r.json());
+  const useHero = withHero && decimateBy === 1 && !!meta.hero;
+  const [nearBuf, farBuf, features, trails, veg, heroBuf] = await Promise.all([
     decodeHeightPng(`${BASE}near.png`),
     decodeHeightPng(`${BASE}far.png`),
     fetch(`${BASE}features.json`).then((r) => r.json()),
     loadDataTexture(`${BASE}trails.png`),
     loadDataTexture(`${BASE}veg.png`).catch(() => null),
+    useHero ? decodeHeightPng(`${BASE}hero.png`).catch(() => null) : Promise.resolve(null),
   ]);
   return {
     features,
@@ -103,6 +107,7 @@ export async function loadTerrain(decimateBy = 1): Promise<TerrainData> {
     veg: veg && { tex: veg.tex, px: veg.px, width: veg.width, height: veg.height },
     near: decimate(nearBuf, meta.near, decimateBy),
     far: decimate(farBuf, meta.far, decimateBy),
+    hero: heroBuf ? { grid: meta.hero as Grid, h: heroBuf } : null,
     landmarks: meta.landmarks,
   };
 }
@@ -164,6 +169,19 @@ export function heightTri(h: Float32Array, g: Grid, x: number, z: number): numbe
   // buildGeometry 의 삼각형 분할 (a,d,b), (b,d,e) 과 동일
   if (fc + fr < 1) return a + (b - a) * fc + (d - a) * fr;
   return e + (d - e) * (1 - fc) + (b - e) * (1 - fr);
+}
+
+/** 정밀 지형(hero) 범위 안인가 */
+export function inHero(d: TerrainData, x: number, z: number): boolean {
+  const g = d.hero?.grid;
+  if (!g) return false;
+  return x >= g.x0 && z >= g.z0 && x <= g.x0 + (g.width - 1) * g.cell && z <= g.z0 + (g.height - 1) * g.cell;
+}
+
+/** 화면에 그려진 지형과 같은 높이 (정밀 지형이 있으면 그것, 아니면 근경 격자) */
+export function terrainHeight(d: TerrainData, x: number, z: number): number {
+  if (d.hero && inHero(d, x, z)) return heightTri(d.hero.h, d.hero.grid, x, z);
+  return heightTri(d.near.h, d.near.grid, x, z);
 }
 
 /** bilinear height lookup in local metres */

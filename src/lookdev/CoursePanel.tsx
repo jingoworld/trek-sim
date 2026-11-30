@@ -95,7 +95,7 @@ export default function CoursePanel({ route }: { route: RouteData }) {
           </g>
         )}
       </svg>
-      <p className="note">길·산장: OpenStreetMap · 고도: Copernicus DEM · 시간: DIN 33466 기준(휴식 제외)</p>
+      <p className="note">길·산장: OpenStreetMap · 고도: 남티롤 LiDAR · Copernicus DEM · 시간: DIN 33466 기준(휴식 제외)</p>
     </aside>
   );
 }

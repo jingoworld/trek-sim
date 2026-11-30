@@ -116,10 +116,26 @@ def loc(lon, lat):
     return (lon - LON0) * M_LON, -(lat - LAT0) * M_LAT
 
 
+# 트레치메 둘레 2.5 m 정밀 지형 (build_terrain.py 가 남티롤 LiDAR 로 만듦). 게임도 이 범위에선 이것을 씀
+HG = meta.get("hero")
+if HG:
+    _h = np.array(Image.open(os.path.join(TERRAIN, "hero.png"))).astype(np.float64)
+    HH = (_h[..., 0] * 256 + _h[..., 1]) / 10 - 100
+
+
 def elev(x, z):
-    c = (np.asarray(x) - G["x0"]) / G["cell"]
-    r = (np.asarray(z) - G["z0"]) / G["cell"]
-    return map_coordinates(H, [np.atleast_1d(r), np.atleast_1d(c)], order=1)
+    x = np.atleast_1d(np.asarray(x, dtype=np.float64))
+    z = np.atleast_1d(np.asarray(z, dtype=np.float64))
+    c = (x - G["x0"]) / G["cell"]
+    r = (z - G["z0"]) / G["cell"]
+    out = map_coordinates(H, [r, c], order=1)
+    if HG:
+        hc = (x - HG["x0"]) / HG["cell"]
+        hr = (z - HG["z0"]) / HG["cell"]
+        inside = (hc >= 0) & (hr >= 0) & (hc <= HG["width"] - 1) & (hr <= HG["height"] - 1)
+        if inside.any():
+            out[inside] = map_coordinates(HH, [hr[inside], hc[inside]], order=1)
+    return out
 
 
 def main():

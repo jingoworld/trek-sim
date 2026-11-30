@@ -76,7 +76,7 @@ export default function LookDev() {
     const spec = QUALITY[quality];
     setShaderOctaves(spec.fbmOctaves);
     setRealistic(spec.realistic);
-    loadTerrain(spec.decimate)
+    loadTerrain(spec.decimate, spec.heroTerrain)
       .then(async (d) => {
         // 사실적 화질: 위성 색·디테일·구름 텍스처를 재질보다 먼저 준비
         if (spec.realistic) {
@@ -206,7 +206,7 @@ export default function LookDev() {
       )}
 
       <footer className="hud-credit">
-        지형: Copernicus GLO-30 DEM (© ESA){q.realistic ? " · 위성: Copernicus Sentinel-2 (2023)" : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
+        지형: 남티롤 LiDAR DTM 2.5 m (CC0 · Provincia autonoma di Bolzano) · Copernicus GLO-30 DEM (© ESA){q.realistic ? " · 위성: Copernicus Sentinel-2 (2023)" : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
       </footer>
     </div>
   );

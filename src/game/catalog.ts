@@ -123,17 +123,17 @@ export const COURSES: Course[] = [
     km: 16.7, ascent: 1630, hours: "6~8시간", level: 5, tags: [], playable: true,
     desc: "산타 카테리나 호숫가 마을(약 870 m)에서 안시에이 계곡을 거슬러 마르촌 계곡으로 산장(2,320 m)까지 오르는 긴 편도 코스." },
   { id: "trecime", name: "트레치메 일주", nameLocal: "Giro delle Tre Cime", region: "돌로미티", cai: "E",
-    km: 9.4, ascent: 518, hours: "3.5~4시간", level: 1, tags: [], playable: true,
+    km: 9.4, ascent: 394, hours: "3.5~4시간", level: 1, tags: [], playable: true,
     desc: "세 봉우리를 반시계 방향으로 한 바퀴. 돌로미티를 대표하는 코스." },
   { id: "cadini", name: "카디니 디 미수리나 전망대", nameLocal: "Cadini di Misurina", region: "돌로미티", cai: "EE",
     km: 3.0, ascent: 185, hours: "1~1.5시간", level: 8, tags: ["boots"], playable: true,
     desc: "아우론초 산장에서 117번 길을 따라 능선 전망대까지 갔다 오는 왕복 코스. 뾰족한 암봉 군락이 눈앞에 펼쳐진다." },
   { id: "landro", name: "로카텔리 산장 → 란드로", nameLocal: "Rifugio Locatelli - Landro (Rienztal, 102)", region: "돌로미티", cai: "E",
-    km: 8.3, ascent: 20, hours: "2.5~3시간 (하산)", level: 3, tags: [], playable: true,
+    km: 8.3, ascent: 0, hours: "2.5~3시간 (하산)", level: 3, tags: [], playable: true,
     desc: "로카텔리 산장에서 102번 길로 리엔츠 계곡을 따라 내려가 란드로(드라이 친넨 호텔, SS51 도로)까지 가는 편도 하산 코스. 약 1,000 m를 내려간다." },
   { id: "paterno", name: "몬테 파테르노 비아페라타", nameLocal: "Via ferrata De Luca-Innerkofler", region: "돌로미티", cai: "EEA",
-    km: 4.1, ascent: 640, hours: "3.5~4시간", level: 15, tags: ["helmet", "harness"], playable: true,
-    desc: "로카텔리 산장에서 1차 대전 터널(갤러리)과 쇠줄·사다리를 따라 정상(2,744 m)에 오르고, 포르첼라 파사포르토를 거쳐 포르첼라 라바레도로 내려오는 일주." },
+    km: 4.1, ascent: 440, hours: "3.5~4시간", level: 15, tags: ["helmet", "harness"], playable: true,
+    desc: "로카텔리 산장에서 1차 대전 터널(갤러리)과 쇠줄을 따라 정상(2,744 m)에 오르고, 포르첼라 파사포르토를 거쳐 포르첼라 라바레도로 내려오는 일주." },
 ];
 
 export const TAG_LABEL: Record<Tag, string> = {

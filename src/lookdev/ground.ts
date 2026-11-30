@@ -1,4 +1,4 @@
-import { heightTri, type TerrainData } from "./terrainData";
+import { terrainHeight, type TerrainData } from "./terrainData";
 import { buildRouteModel, locate } from "./walk";
 
 /**
@@ -126,7 +126,7 @@ export class Ground {
 
   /** 원래 지형 (지형 메시와 동일) */
   terrain(x: number, z: number) {
-    return heightTri(this.data.near.h, this.data.near.grid, x, z);
+    return terrainHeight(this.data, x, z);
   }
 
   /** 가장 가까운 코스 단면: 인덱스, 가로 거리(부호), 세로 보간 */
