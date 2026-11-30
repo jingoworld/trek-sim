@@ -1,11 +1,14 @@
 import { BlendFunction, Effect, EffectAttribute } from "postprocessing";
 import * as THREE from "three";
+import { INK_HEX } from "../shaders/sableTerrain";
 
-// 깊이 불연속(능선 실루엣)에만 선을 긋는 만화풍 외곽선. 선 색 = 아래 색을 어둡게.
+// 깊이 불연속(능선 실루엣)에만 선을 긋는 Ligne claire 잉크 외곽선 (#1E1B18, 한 번의 전체 화면 패스).
+// 지형 셰이더의 경사 꺾임 잉크(sableTerrain.ts)를 보태 먼 능선 실루엣을 또렷하게 한다.
 const fragment = /* glsl */ `
 uniform float uThickness;
 uniform float uThreshold;
-uniform float uDarken;
+uniform float uInk;
+uniform vec3 uInkColor;
 uniform float uFadeStart;
 uniform float uFadeEnd;
 
@@ -24,7 +27,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
   float rel = (z0 - zmin) / max(zmin, 1.0);
   float e = smoothstep(uThreshold, uThreshold * 2.5, rel);
   e *= 1.0 - smoothstep(uFadeStart, uFadeEnd, zmin);
-  outputColor = vec4(mix(inputColor.rgb, inputColor.rgb * uDarken, e), inputColor.a);
+  outputColor = vec4(mix(inputColor.rgb, uInkColor, e * uInk), inputColor.a);
 }
 `;
 
@@ -36,13 +39,15 @@ export class OutlineEffect extends Effect {
       uniforms: new Map<string, THREE.Uniform>([
         ["uThickness", new THREE.Uniform(1.2)],
         ["uThreshold", new THREE.Uniform(0.035)],
-        ["uDarken", new THREE.Uniform(0.55)],
+        ["uInk", new THREE.Uniform(0.85)],
+        ["uInkColor", new THREE.Uniform(new THREE.Color(INK_HEX))],
         ["uFadeStart", new THREE.Uniform(9000)],
         ["uFadeEnd", new THREE.Uniform(30000)],
       ]),
     });
   }
-  set darken(v: number) {
-    (this.uniforms.get("uDarken") as THREE.Uniform).value = v;
+  /** 잉크 세기 0~1 (시간대 프리셋) */
+  set ink(v: number) {
+    (this.uniforms.get("uInk") as THREE.Uniform).value = v;
   }
 }

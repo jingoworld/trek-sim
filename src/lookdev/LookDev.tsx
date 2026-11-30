@@ -18,9 +18,9 @@ import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
 import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
-import { loadSatellite, loadTerrain, type TerrainData } from "./terrainData";
-import { initRealism } from "./realism";
-import { atmo, setRealistic, setShaderOctaves } from "./materials";
+import { loadTerrain, type TerrainData } from "./terrainData";
+import { atmo, setShaderOctaves } from "./materials";
+import { setSablePalette } from "../shaders/sableTerrain";
 import { initialQuality, QUALITY, QUALITY_ORDER, saveQuality, type Quality } from "./quality";
 
 /** 월드 시계 표시 (실제 6시간 = 게임 하루) */
@@ -83,18 +83,9 @@ export default function LookDev() {
     let alive = true;
     const spec = QUALITY[quality];
     setShaderOctaves(spec.fbmOctaves);
-    setRealistic(spec.realistic);
     atmo.uFogBase.value = getRegion().shader.fogBase;
-    loadTerrain(spec.decimate, spec.heroTerrain)
-      .then(async (d) => {
-        // 사실적 화질: 위성 색·디테일·구름 텍스처를 재질보다 먼저 준비
-        if (spec.realistic) {
-          const sat = await loadSatellite(d);
-          initRealism(sat?.tex ?? null, sat?.rect ?? null);
-        }
-        return d;
-      })
-      .then((d) => alive && setData(d));
+    setSablePalette(getRegion().shader.palette, getRegion().shader.peakH);
+    loadTerrain(spec.decimate, spec.heroTerrain).then((d) => alive && setData(d));
     return () => {
       alive = false;
     };
@@ -226,7 +217,7 @@ export default function LookDev() {
           )}
 
           <footer className="hud-credit">
-            지형: {region.terrainCredit}{q.realistic ? ` · 위성: ${region.satCredit}` : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
+            지형: {region.terrainCredit} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
           </footer>
         </>
       )}

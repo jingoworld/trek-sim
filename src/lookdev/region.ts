@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import type { SablePaletteSpec } from "../shaders/sableTerrain";
 
 /**
  * 트레킹 지역 설정. 지형 데이터 폴더(public/terrain/<id>/), 화면 표기, 해 위치(위도·계절),
@@ -43,6 +44,10 @@ export interface RegionConfig {
     granite: boolean; // 화강암(회색·층리 없음) / 돌로마이트(밝은 회백색·수평 층리)
     ice: boolean; // 눈·빙하 래스터(ice.png) 사용
     fogBase: number; // 높이 안개 기준 고도 (골짜기 바닥 근처)
+    /** Sable 지형 팔레트 (src/shaders/sableTerrain.ts): 평평한 색 덩어리, sRGB hex */
+    palette: SablePaletteSpec;
+    /** 이 고도 위 바위는 분필색(돌로마이트)·밝은 화강암 (m) */
+    peakH: number;
   };
   forest: { kind: "alpine" | "lenga"; treeLine: number };
   /** 지명 라벨(지도 위) 한국어 */
@@ -84,7 +89,14 @@ const DOLOMITI: RegionConfig = {
       aerial: { label: "항공 뷰", pos: new THREE.Vector3(3100, 3500, -3200), target: new THREE.Vector3(200, 2600, -100) },
     };
   },
-  shader: { treeLine: 2150, scrubLine: 2300, screeH: 2300, granite: false, ice: false, fogBase: 1500 },
+  shader: {
+    treeLine: 2150, scrubLine: 2300, screeH: 2300, granite: false, ice: false, fogBase: 1500, peakH: 2850,
+    // 7월 돌로미티: 초록이 바랜 고산 초지 + 오커 마른 풀, 크림색 돌로마이트에 테라코타 지층 띠, 정상부 분필 흰색
+    palette: {
+      meadow: "#8e9a56", meadowDry: "#bda766", forest: "#3d5a3b", scrub: "#566b40", scree: "#d3cab6", dirt: "#c9a679",
+      rockA: "#dccfb5", rockB: "#c9b89d", band: "#b48e6e", peak: "#f2ece0", wall: "#b4a48c", snow: "#f4f6f8",
+    },
+  },
   forest: { kind: "alpine", treeLine: 2150 },
   labelsKo: {
     "Rifugio Auronzo": "아우론초 산장 2,320m",
@@ -168,7 +180,14 @@ const FITZROY: RegionConfig = {
     };
   },
   // 렝가 숲 수목한계: OSM 숲 분포 고도 95~99 백분위 980~1,050 m (근처 토로 계곡 연구 950~1,100 m)
-  shader: { treeLine: 1020, scrubLine: 1120, screeH: 1250, granite: true, ice: true, fogBase: 400 },
+  shader: {
+    treeLine: 1020, scrubLine: 1120, screeH: 1250, granite: true, ice: true, fogBase: 400, peakH: 2500,
+    // 엘 찰텐: 동쪽 스텝의 누런 풀밭(오커) + 렝가 숲, 회색 화강암(층리 없음, 세로 균열), 첨봉 수직 벽은 짙은 회색, 눈·빙하는 푸른 흰색
+    palette: {
+      meadow: "#999a5c", meadowDry: "#c6ae6e", forest: "#3c583a", scrub: "#5b6a3f", scree: "#aaa59c", dirt: "#b99d74",
+      rockA: "#9d9891", rockB: "#827d78", band: "#5f5b58", peak: "#d4cfc6", wall: "#55535a", snow: "#f1f5f9",
+    },
+  },
   forest: { kind: "lenga", treeLine: 1020 },
   labelsKo: {
     "El Chaltén": "엘 찰텐 400m",

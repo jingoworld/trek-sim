@@ -38,63 +38,58 @@ export function moonAt(hour: number) {
 
 /** 시간 맞추기 버튼 (태양시): 지역별 region.ts 의 timeJumps */
 
-export type Palette = Omit<Preset, "label" | "sunAzimuth" | "sunElevation"> & { night: number };
+export type Palette = Omit<Preset, "label">;
 
-const fromPreset = (p: Preset): Palette => ({ ...p, night: 0 });
-const DAY = fromPreset(PRESETS.noon);
-const GOLDEN = fromPreset(PRESETS.morning);
-const EVENING_GLOW = fromPreset(PRESETS.enrosadira);
-const DAWN_GLOW: Palette = {
-  sunColor: "#ffad7a", sunIntensity: 2.6, hemiSky: "#8fa0cf", hemiGround: "#4d4550", hemiIntensity: 1.1,
-  zenith: "#4a69a8", horizon: "#f3c2a8", glow: "#ffb98a", glowStrength: 0.95, sunDisk: "#ffe6c8",
-  cloudLit: "#ffc7a0", cloudShade: "#7a7aa6", cloudCover: 0.6, fogDensity: 1.25e-4, outlineDarken: 0.52, night: 0,
+const fromPreset = (p: Preset): Palette => {
+  const { label, ...rest } = p;
+  void label;
+  return rest;
 };
-const TWILIGHT: Palette = {
-  sunColor: "#8487c0", sunIntensity: 0.6, hemiSky: "#4b5488", hemiGround: "#2a2433", hemiIntensity: 0.8,
-  zenith: "#1c2550", horizon: "#9a7f9e", glow: "#e39a83", glowStrength: 0.7, sunDisk: "#ffd7b5",
-  cloudLit: "#c98f93", cloudShade: "#4a4a78", cloudCover: 0.6, fogDensity: 1.2e-4, outlineDarken: 0.55, night: 0.45,
-};
-const NIGHT: Palette = {
-  sunColor: "#8ea6d8", sunIntensity: 0.55, hemiSky: "#2a3558", hemiGround: "#141820", hemiIntensity: 0.55,
-  zenith: "#070b1c", horizon: "#1c2742", glow: "#2c3a63", glowStrength: 0.4, sunDisk: "#eef2ff",
-  cloudLit: "#4a5677", cloudShade: "#1a2138", cloudCover: 0.62, fogDensity: 1.0e-4, outlineDarken: 0.6, night: 1,
-};
+const MIDDAY = fromPreset(PRESETS.midday);
+const GOLDEN = fromPreset(PRESETS.golden);
+const SUNSET = fromPreset(PRESETS.sunset);
+const DUSK = fromPreset(PRESETS.dusk);
+const NIGHT = fromPreset(PRESETS.night);
+
+const COLOR_KEYS = ["sunColor", "hemiSky", "hemiGround", "zenith", "horizon", "glow", "sunDisk", "cloudLit", "cloudShade", "shadowTint", "fogTint"] as const;
+const NUM_KEYS = ["sunIntensity", "hemiIntensity", "glowStrength", "cloudCover", "fogDensity", "ink", "night"] as const;
 
 export interface BlendedPalette {
-  colors: Record<"sunColor" | "hemiSky" | "hemiGround" | "zenith" | "horizon" | "glow" | "sunDisk" | "cloudLit" | "cloudShade", THREE.Color>;
+  colors: Record<(typeof COLOR_KEYS)[number], THREE.Color>;
   sunIntensity: number;
   hemiIntensity: number;
   glowStrength: number;
   cloudCover: number;
   fogDensity: number;
-  outlineDarken: number;
+  ink: number;
   night: number;
 }
 
-const COLOR_KEYS = ["sunColor", "hemiSky", "hemiGround", "zenith", "horizon", "glow", "sunDisk", "cloudLit", "cloudShade"] as const;
-const NUM_KEYS = ["sunIntensity", "hemiIntensity", "glowStrength", "cloudCover", "fogDensity", "outlineDarken", "night"] as const;
-
+const tmp = new THREE.Color();
 function blend(a: Palette, b: Palette, t: number, out: BlendedPalette) {
-  for (const k of COLOR_KEYS) out.colors[k].set(a[k]).lerp(new THREE.Color(b[k]), t);
+  for (const k of COLOR_KEYS) out.colors[k].set(a[k]).lerp(tmp.set(b[k]), t);
   for (const k of NUM_KEYS) out[k] = a[k] + (b[k] - a[k]) * t;
   return out;
 }
 
 export function newBlended(): BlendedPalette {
   const colors = Object.fromEntries(COLOR_KEYS.map((k) => [k, new THREE.Color()])) as BlendedPalette["colors"];
-  return { colors, sunIntensity: 0, hemiIntensity: 0, glowStrength: 0, cloudCover: 0, fogDensity: 0, outlineDarken: 0, night: 0 };
+  return { colors, sunIntensity: 0, hemiIntensity: 0, glowStrength: 0, cloudCover: 0, fogDensity: 0, ink: 0, night: 0 };
 }
 
 const ss = (e0: number, e1: number, x: number) => THREE.MathUtils.smoothstep(x, e0, e1);
 
-/** 해의 고도(도)와 오전/오후에 따른 하늘·빛 색 */
-export function paletteAt(sunEl: number, morning: boolean, out: BlendedPalette) {
-  const glow = morning ? DAWN_GLOW : EVENING_GLOW;
-  if (sunEl >= 20) return blend(DAY, DAY, 0, out);
-  if (sunEl >= 6) return blend(GOLDEN, DAY, ss(6, 20, sunEl), out);
-  if (sunEl >= 0) return blend(glow, GOLDEN, ss(0, 6, sunEl), out);
-  if (sunEl >= -6) return blend(TWILIGHT, glow, ss(-6, 0, sunEl), out);
-  if (sunEl >= -12) return blend(NIGHT, TWILIGHT, ss(-12, -6, sunEl), out);
+/**
+ * 해의 고도(도) → 시간대 팔레트 (Sable 프리셋 보간)
+ *  20° 위 한낮 오커 · 8~20° 골든아워 테라코타→한낮 · 0~8° 엔로사디라→골든아워 · -6~0° 황혼 보라→엔로사디라 · -12~-6° 밤 인디고→황혼 · 그 아래 밤
+ * 아침도 같은 순서를 거꾸로 지난다 (박명 보라 → 붉은 일출 → 황금빛 → 한낮)
+ */
+export function paletteAt(sunEl: number, _morning: boolean, out: BlendedPalette) {
+  if (sunEl >= 20) return blend(MIDDAY, MIDDAY, 0, out);
+  if (sunEl >= 8) return blend(GOLDEN, MIDDAY, ss(8, 20, sunEl), out);
+  if (sunEl >= 0) return blend(SUNSET, GOLDEN, ss(0, 8, sunEl), out);
+  if (sunEl >= -6) return blend(DUSK, SUNSET, ss(-6, 0, sunEl), out);
+  if (sunEl >= -12) return blend(NIGHT, DUSK, ss(-12, -6, sunEl), out);
   return blend(NIGHT, NIGHT, 0, out);
 }
 

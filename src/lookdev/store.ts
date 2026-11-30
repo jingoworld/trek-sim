@@ -106,7 +106,7 @@ interface LookDevState {
 }
 
 export const useLookDev = create<LookDevState>((set) => ({
-  preset: "morning",
+  preset: "midday",
   view: "locatelli",
   labels: true,
   outlines: true,

@@ -3,8 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
 import * as THREE from "three";
-import { makeFlatMaterial } from "./materials";
-import { real } from "./realism";
+import { glslColor, makeFlatMaterial } from "./materials";
 import { getRegion } from "./region";
 import { BED_HALF, getGround } from "./ground";
 import type { TerrainData } from "./terrainData";
@@ -15,12 +14,13 @@ const LOC_RES = 1.125; // m → ±72 m
 const LOC_SNAP = 16;
 
 /**
- * 풀잎 (최상급 사실적 화질). 카메라 둘레 반경 안에 GPU 가 직접 심는다 (CPU 비용 없음).
- * - 위치: 월드 격자(0.45 m)에 고정 + 해시로 흩뿌림 → 카메라가 움직여도 풀이 미끄러지지 않음
- * - 위성 색이 초록인 곳(초지)에만, 등산로·코스 노면·급경사·바위·높은 곳(2,500 m~)은 제외, 숲 속은 성기게
- * - 색은 위성 색에서, 바람에 흔들림, 멀수록 작아져 사라짐
+ * 바람에 흔들리는 풀 리본 (Sable 풍, 상급·최상급). 카메라 둘레 반경 안에 GPU 가 직접 심는다 (CPU 비용 없음, 그리기 1번).
+ * - 위치: 월드 격자에 고정 + 해시로 흩뿌림 → 카메라가 움직여도 풀이 미끄러지지 않음
+ * - Sentinel-2 식생 지수(NDVI, veg.png B: 사진이 아니라 '풀이 있는 곳' 데이터)가 높은 초지에만,
+ *   등산로·코스 노면·급경사·높은 곳은 제외, 숲 속은 성기게
+ * - 색은 지역 팔레트의 초지 두 톤(넓은 띠로 나뉨) + 잎 끝 한 톤 밝게, 바람은 정점 셰이더(돌풍 + 잔떨림)
  */
-const SPACING = 0.3;
+const SPACING = 0.42;
 
 function bladeClump() {
   // 잎 5장 (각 3마디 = 5삼각형), 높이 1 기준
@@ -31,7 +31,7 @@ function bladeClump() {
     const ox = Math.cos(a) * 0.07 * (0.5 + (b % 3) * 0.4);
     const oz = Math.sin(a) * 0.07 * (0.5 + (b % 3) * 0.4);
     const lean = 0.15 + (b % 3) * 0.09;
-    const w = 0.05;
+    const w = 0.075; // 넓적한 리본 잎
     const cs = Math.cos(a + 1.57);
     const sn = Math.sin(a + 1.57);
     const pts: [number, number, number][] = [];
@@ -90,17 +90,17 @@ export default function Grass({ data, radius }: { data: TerrainData; radius: num
       uLocal: { value: null as THREE.DataTexture | null },
       uLocalO: { value: new THREE.Vector2(1e9, 1e9) }, // 지역 높이 텍스처 원점(m)
     };
-    const m = makeFlatMaterial(0.4, 0.5, 0.2, "grass", false, { roughness: 0.75, albedo: "vGrassCol" });
+    const m = makeFlatMaterial(0.4, 0.5, 0.2, "grass", false, { albedo: "vGrassCol" });
     m.side = THREE.DoubleSide;
     const base = m.onBeforeCompile;
     m.onBeforeCompile = (s, r) => {
       base.call(m, s, r);
-      Object.assign(s.uniforms, uni, real);
+      Object.assign(s.uniforms, uni);
       s.vertexShader =
         `attribute vec2 offset; attribute float tip;
         uniform vec3 uCenter; uniform highp sampler2D uHeight; uniform vec4 uGrid;
         uniform sampler2D uTrailV; uniform vec4 uTrailRectV; uniform sampler2D uVegV; uniform vec4 uVegRectV;
-        uniform sampler2D uSat; uniform vec4 uSatRect; uniform float uTime; uniform float uRadius;
+        uniform float uTime; uniform float uRadius;
         varying vec3 vGrassCol;
         float gh(vec2 xz){
           vec2 f = (xz - uGrid.xy) / uGrid.z;
@@ -135,8 +135,6 @@ export default function Grass({ data, radius }: { data: TerrainData; radius: num
         float dist = length(wxz - cameraPosition.xz);
         float y0 = surfH(wxz);
         float sl = length(vec2(gh(wxz + vec2(1.5, 0.0)) - gh(wxz - vec2(1.5, 0.0)), gh(wxz + vec2(0.0, 1.5)) - gh(wxz - vec2(0.0, 1.5)))) / 3.0;
-        vec2 suv = (wxz - uSatRect.xy) / uSatRect.zw;
-        vec3 sat = texture2D(uSat, suv).rgb;
         float green = 1.0; // 식생 지수(NDVI, veg.b)로 판단
         vec4 trs = texture2D(uTrailV, (wxz - uTrailRectV.xy) / uTrailRectV.zw);
         vec4 veg = texture2D(uVegV, ((wxz - uVegRectV.xy) / 10.0 + 0.5) / uVegRectV.zw);
@@ -145,7 +143,7 @@ export default function Grass({ data, radius }: { data: TerrainData; radius: num
           * (1.0 - smoothstep(0.55, 0.8, sl)) * (1.0 - smoothstep(${(getRegion().shader.treeLine + 300).toFixed(1)}, ${(getRegion().shader.treeLine + 500).toFixed(1)}, y0)) * mix(1.0, 0.35, veg.r);
         float fadeD = 1.0 - smoothstep(uRadius * 0.55, uRadius, dist);
         // 풀밭이 확실하면 빽빽하게, 경계는 성기게
-        float hgt = (0.12 + r3 * 0.18) * step(r1, keep * 1.6) * fadeD * (1.0 - step(0.98, veg.g));
+        float hgt = (0.16 + r3 * 0.2) * step(r1, keep * 1.3) * fadeD * (1.0 - step(0.98, veg.g));
         float ang = r2 * 6.2832;
         vec3 transformed = vec3(position.x * cos(ang) - position.z * sin(ang), position.y, position.x * sin(ang) + position.z * cos(ang));
         transformed *= vec3(hgt * 1.4, hgt, hgt * 1.4);
@@ -154,9 +152,10 @@ export default function Grass({ data, radius }: { data: TerrainData; radius: num
         vec2 wind = vec2(0.7, 0.3) * (gust * 0.12 + sin(uTime * 4.1 + r1 * 30.0) * 0.025) * tip * tip;
         transformed.xz += wind * hgt * 3.0;
         transformed += vec3(wxz.x, y0 - 0.06, wxz.y);
-        // 위성 색(풀밭 평균)을 바탕으로: 잎 밑은 어둡고 끝은 밝게, 포기마다 초록~마른 풀
-        vec3 gc = mix(sat, vec3(dot(sat, vec3(0.33))), -0.35) * 1.15;
-        vGrassCol = gc * mix(0.45, 1.3, tip) * mix(vec3(0.85, 1.0, 0.8), vec3(1.15, 1.05, 0.75), r3);`
+        // 지역 초지 두 톤 (지형 셰이더와 같은 띠 크기), 잎 끝은 한 톤 밝게
+        float dryB = step(0.55, hsh(floor(wxz / 23.0)) * 0.6 + r3 * 0.4);
+        vec3 gc = mix(${glslColor(getRegion().shader.palette.meadow)}, ${glslColor(getRegion().shader.palette.meadowDry)}, dryB);
+        vGrassCol = gc * mix(0.86, 1.12, step(0.55, tip));`
       );
       // 풀잎은 위를 향한 법선으로 (지면과 같은 빛, 잎 뒷면이 검지 않게)
       s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", "vec3 objectNormal = normalize(vec3(normal.x * 0.3, 1.0, normal.z * 0.3));");

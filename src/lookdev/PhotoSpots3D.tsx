@@ -116,9 +116,9 @@ export function Caves({ data }: { data: TerrainData }) {
   const items = useMemo(() => {
     const rockMat = makeRockMaterial();
     rockMat.side = THREE.DoubleSide;
-    const floorMat = makeFlatMaterial(0.5, 0.47, 0.42, "cave-floor", false, { roughness: 0.95 });
+    const floorMat = makeFlatMaterial(0.5, 0.47, 0.42, "cave-floor");
     // 굴 안 벽: 그을리고 젖은 듯 어두운 석회암
-    const wallMat = makeFlatMaterial(0.36, 0.34, 0.31, "cave-wall", false, { roughness: 0.9, bump: 1.2, bumpScale: 0.9 });
+    const wallMat = makeFlatMaterial(0.36, 0.34, 0.31, "cave-wall");
     wallMat.side = THREE.DoubleSide;
     return regionSpots().filter((s) => s.cave).map((s, i) => {
       const f = caveFrame(data, s);

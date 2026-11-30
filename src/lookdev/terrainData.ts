@@ -307,22 +307,3 @@ export function vegTex(d: TerrainData): { tex: THREE.Texture; rect: THREE.Vector
   return { tex: d.veg.tex, rect: new THREE.Vector4(g.x0, g.z0, d.veg.width, d.veg.height), ice: d.ice ?? undefined };
 }
 
-/** 위성 알베도(sat.jpg, 10 m/px, sRGB) — 최상급 사실적 화질에서만. rect: xy 원점, zw 크기(m) */
-export async function loadSatellite(d: TerrainData): Promise<{ tex: THREE.Texture; rect: THREE.Vector4 } | null> {
-  try {
-    const res = await fetch(`${terrainBase()}sat.jpg`);
-    if (!res.ok) return null;
-    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: "none" });
-    const tex = new THREE.Texture(bmp);
-    tex.flipY = false;
-    tex.colorSpace = THREE.SRGBColorSpace;
-    tex.minFilter = THREE.LinearMipmapLinearFilter;
-    tex.magFilter = THREE.LinearFilter;
-    tex.anisotropy = 8;
-    tex.needsUpdate = true;
-    const g = d.near.grid;
-    return { tex, rect: new THREE.Vector4(g.x0 - 5, g.z0 - 5, bmp.width * 10, bmp.height * 10) };
-  } catch {
-    return null;
-  }
-}

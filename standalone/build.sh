@@ -10,7 +10,7 @@ cp src/app/globals.css standalone/dist/
 for d in public/terrain/*/; do
   r=$(basename "$d")
   mkdir -p "standalone/dist/terrain/$r"
-  cp "$d"*.png "$d"*.jpg "$d"*.json "standalone/dist/terrain/$r/"
+  cp "$d"*.png "$d"*.json "standalone/dist/terrain/$r/"  # sat.jpg(위성 사진)는 v2.0 Sable 스타일에서 쓰지 않음
 done
 cp public/globe/* standalone/dist/globe/
 ls -la standalone/dist standalone/dist/terrain/*
