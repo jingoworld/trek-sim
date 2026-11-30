@@ -19,7 +19,9 @@ import MobileControls from "./MobileControls";
 import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
 import { loadTerrain, type TerrainData } from "./terrainData";
-import { atmo, setShaderOctaves } from "./materials";
+import { atmo, setAnimeStyle, setShaderOctaves } from "./materials";
+import { initialStyle, saveStyle, STYLE_LABEL, STYLE_ORDER, type RenderStyle } from "./style";
+import { toonChar } from "../shaders/toonCharacter";
 import { setSablePalette } from "../shaders/sableTerrain";
 import { initialQuality, QUALITY, QUALITY_ORDER, saveQuality, type Quality } from "./quality";
 
@@ -64,6 +66,24 @@ export default function LookDev() {
     setDpr(Math.min(QUALITY[nq].dprMax, window.devicePixelRatio));
     setQuality(nq);
   };
+  const [style, setStyle] = useState<RenderStyle>(initialStyle);
+  const changeStyle = (ns: RenderStyle) => {
+    saveStyle(ns);
+    setData(null);
+    setStyle(ns);
+  };
+  const styleSelect = (
+    <label className="qsel" title="스타일: Sable 애니(붓 해칭·굵은 잉크·일러스트 하늘·바람 결) / 경량(휴대폰 기본)">
+      스타일
+      <select value={style} onChange={(e) => changeStyle(e.target.value as RenderStyle)}>
+        {STYLE_ORDER.map((k) => (
+          <option key={k} value={k}>
+            {STYLE_LABEL[k]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
   const [touch] = useState(isTouchDevice);
   const qualitySelect = (
     <label className="qsel" title="화질: 숲(나무)은 상급 이상. 휴대폰은 처음에 하급으로 시작합니다">
@@ -83,13 +103,16 @@ export default function LookDev() {
     let alive = true;
     const spec = QUALITY[quality];
     setShaderOctaves(spec.fbmOctaves);
+    // 스타일: 재질을 만들기 전에 (애니 = 해칭·일러스트 하늘·굵은 잉크, 캐릭터 외곽선도 굵게)
+    setAnimeStyle(style === "sable");
+    toonChar.uInkWidth.value = style === "sable" ? 0.0055 : 0.0042;
     atmo.uFogBase.value = getRegion().shader.fogBase;
     setSablePalette(getRegion().shader.palette, getRegion().shader.peakH);
     loadTerrain(spec.decimate, spec.heroTerrain).then((d) => alive && setData(d));
     return () => {
       alive = false;
     };
-  }, [quality]);
+  }, [quality, style]);
 
   // 패널을 열면 마우스 커서가 보이도록 포인터 잠금 해제
   const openPanel = (p: "gear" | "courses" | "album") => {
@@ -101,7 +124,7 @@ export default function LookDev() {
     <div className="stage">
       {data ? (
         <Canvas
-          key={quality}
+          key={`${quality}-${style}`}
           shadows="percentage"
           flat
           dpr={dpr}
@@ -113,7 +136,7 @@ export default function LookDev() {
             onDecline={() => setDpr((d) => Math.max(q.dprMin, +(d - 0.15).toFixed(2)))}
             onIncline={() => setDpr((d) => Math.min(q.dprMax, window.devicePixelRatio, +(d + 0.1).toFixed(2)))}
           />
-          <Scene data={data} q={q} />
+          <Scene data={data} q={q} anime={style === "sable"} />
         </Canvas>
       ) : (
         <div className="loading">지형 데이터 불러오는 중…</div>
@@ -179,6 +202,7 @@ export default function LookDev() {
                 <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
                 <button onClick={() => openPanel("album")}>앨범</button>
                 {qualitySelect}
+                {styleSelect}
               </div>
             </nav>
           ) : (
@@ -212,6 +236,7 @@ export default function LookDev() {
                 )}
                 <button onClick={() => openPanel("album")}>앨범</button>
                 {qualitySelect}
+                {styleSelect}
               </div>
             </nav>
           )}

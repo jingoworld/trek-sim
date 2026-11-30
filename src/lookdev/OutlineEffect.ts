@@ -32,12 +32,12 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 `;
 
 export class OutlineEffect extends Effect {
-  constructor() {
+  constructor(thickness = 1.2) {
     super("OutlineEffect", fragment, {
       attributes: EffectAttribute.DEPTH,
       blendFunction: BlendFunction.NORMAL,
       uniforms: new Map<string, THREE.Uniform>([
-        ["uThickness", new THREE.Uniform(1.2)],
+        ["uThickness", new THREE.Uniform(thickness)],
         ["uThreshold", new THREE.Uniform(0.035)],
         ["uInk", new THREE.Uniform(0.85)],
         ["uInkColor", new THREE.Uniform(new THREE.Color(INK_HEX))],

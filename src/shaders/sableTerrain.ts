@@ -44,7 +44,33 @@ export const sable = {
   uFogTintMix: { value: 0.35 },
   /** 먼 곳 명암 평탄화 (안개 속에서 그림자 띠가 사라져 실루엣만 남음) */
   uFogFlatten: { value: 0.65 },
+  /** Sable 애니 스타일: 그림자 띠 붓 해칭 세기 (0 = 끔) */
+  uHatch: { value: 0 },
 };
+
+/**
+ * Sable 애니메이션 스타일의 붓 해칭 (Moebius 식 사선 결): 그림자 띠 안에만, 월드 좌표에 고정된 가는 사선.
+ * 면 방향에 따라 투영 평면을 골라(땅 = xz, 벽 = xy/zy) 결이 늘어나지 않게, 멀어지거나 선이 화면에서 너무 촘촘해지면 사라짐.
+ * scale = 선 간격 (m): 지형 1.1, 소품 0.35, 캐릭터 0.045
+ */
+export const SABLE_HATCH = /* glsl */ `
+uniform float uHatch;
+float sableHatch(vec3 p, vec3 n, float scale){
+  vec3 an = abs(n);
+  vec2 q = an.y > 0.65 ? p.xz : (an.x > an.z ? p.zy : p.xy);
+  float shade = 1.0 - sableLit;
+  // 한 방향 사선 결 (선 폭 = 간격의 22 %), 아주 어두운 곳은 교차 결
+  float c1 = (q.x + q.y * 0.6) / scale;
+  float w1 = fwidth(c1);
+  float l1 = 1.0 - smoothstep(0.11, 0.11 + w1 * 1.2, abs(fract(c1) - 0.5));
+  float c2 = (q.x * 0.5 - q.y) / (scale * 1.3);
+  float w2 = fwidth(c2);
+  float l2 = 1.0 - smoothstep(0.09, 0.09 + w2 * 1.2, abs(fract(c2) - 0.5));
+  // 선이 화면에서 너무 촘촘해지거나(비스듬한 면·먼 곳) 멀면 사라짐 → 지글거리는 무늬 방지
+  float fade = (1.0 - smoothstep(0.22, 0.45, w1)) * (1.0 - smoothstep(scale * 90.0, scale * 220.0, length(cameraPosition - p)));
+  return clamp(l1 * shade + l2 * shade * smoothstep(0.7, 1.0, shade) * 0.7, 0.0, 1.0) * fade * uHatch;
+}
+`;
 
 /** 지역 팔레트 (sRGB → 선형으로 바꿔 넣음). region.ts 의 shader.palette 에서 */
 export interface SablePaletteSpec {
@@ -143,10 +169,12 @@ float heightFog(float dist, float camY, vec3 rd){
 export const SABLE_TOON_PARS = /* glsl */ `
 uniform float uShadowThreshold; uniform float uShadowSoft; uniform vec3 uShadowTint;
 float sableCast = 1.0;
+float sableLit = 1.0; // 마지막(= 해·달 방향광) 빛을 받은 정도 → 그림자 띠 해칭에 씀
 vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
   float d = dot( normal, lightDirection );
   float lit = smoothstep( uShadowThreshold - uShadowSoft, uShadowThreshold + uShadowSoft, d );
   lit *= smoothstep( 0.35, 0.65, sableCast );
+  sableLit = lit;
   return mix( uShadowTint, vec3( 1.0 ), lit );
 }
 `;
@@ -158,7 +186,7 @@ export function patchToonFragment(frag: string) {
     "sableCast = ( directLight.visible && receiveShadow ) ? getShadow("
   );
   return frag
-    .replace("#include <gradientmap_pars_fragment>", SABLE_TOON_PARS)
+    .replace("#include <gradientmap_pars_fragment>", SABLE_TOON_PARS + SABLE_HATCH)
     .replace("#include <lights_fragment_begin>", lights);
 }
 
@@ -281,3 +309,11 @@ float sableInk(vec3 p, vec3 n, float slopeDeg){
   return max(crease, rim * 0.85) * steep * fade * uInkStrength;
 }
 `;
+
+/** 스타일별 공용 uniform (재질을 만들기 전에): 애니 = 해칭 켜고 잉크를 굵게 */
+export function setSableStyle(anime: boolean) {
+  sable.uHatch.value = anime ? 0.85 : 0;
+  sable.uInkCrease.value = anime ? 0.034 : 0.045;
+  sable.uInkRim.value = anime ? 0.12 : 0.09;
+  sable.uInkFade.value.set(anime ? 3500 : 2500, anime ? 11000 : 9000);
+}

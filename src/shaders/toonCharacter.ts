@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { injectAtmosphere } from "../lookdev/materials";
+import { injectAtmosphere, isAnimeStyle } from "../lookdev/materials";
 import { INK_HEX, sable } from "./sableTerrain";
 import { faceAtlas } from "../character/faceAtlas";
 
@@ -24,8 +24,8 @@ export const toonChar = {
 export function makeToonCharacterMaterial() {
   // 정점 색(팔레트) × 얼굴 아틀라스(흰 바탕 + 눈·눈썹·코·입 선) — 같은 재질이라 그리기 1번 그대로
   const m = new THREE.MeshToonMaterial({ vertexColors: true, map: faceAtlas() });
-  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: "vec3(1.0)", noSeeThrough: true });
-  m.customProgramCacheKey = () => "toon-character";
+  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: "vec3(1.0)", noSeeThrough: true, hatchScale: 0.045 });
+  m.customProgramCacheKey = () => "toon-character" + (isAnimeStyle() ? "-anime" : "");
   return m;
 }
 

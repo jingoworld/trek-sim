@@ -10,9 +10,10 @@ import { DEV_MODE } from "../game/profile";
 import { walkState } from "./walk";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { atmo, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
+import { atmo, isAnimeStyle, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
 import { sable } from "../shaders/sableTerrain";
 import TrailProps from "./TrailProps";
+import WindStreaks from "./WindStreaks";
 import Huts from "./Huts";
 import Forest from "./Forest";
 import Grass from "./Grass";
@@ -223,7 +224,7 @@ function Sky({ octaves }: { octaves: number }) {
     () =>
       new THREE.ShaderMaterial({
         vertexShader: skyVertex,
-        fragmentShader: `#define FBM_OCT ${octaves}\n` + skyFragment,
+        fragmentShader: `#define FBM_OCT ${octaves}\n` + (isAnimeStyle() ? "#define SABLE_ANIME\n" : "") + skyFragment,
         uniforms: { ...atmo, ...sable },
         side: THREE.BackSide,
         depthWrite: false,
@@ -510,8 +511,11 @@ function DevHook() {
   return null;
 }
 
-export default function Scene({ data, q }: { data: TerrainData; q: QualitySpec }) {
-  const outline = useMemo(() => new OutlineEffect(), []);
+export default function Scene({ data, q, anime = false }: { data: TerrainData; q: QualitySpec; anime?: boolean }) {
+  // 애니 스타일: 능선 잉크를 굵게
+  const outline = useMemo(() => new OutlineEffect(anime ? 1.9 : 1.2), [anime]);
+  // 애니 스타일은 중급에서도 풀 리본(14 m), 하급은 없음
+  const grass = q.grass > 0 ? q.grass : anime && q.decimate <= 2 ? 14 : 0;
   return (
     <>
       <DevHook />
@@ -520,7 +524,8 @@ export default function Scene({ data, q }: { data: TerrainData; q: QualitySpec }
       <Terrain data={data} lod={q.lod} />
       <Boulders data={data} count={q.boulders} />
       {q.trees && data.veg && <Forest data={data} spec={q.trees} />}
-      {q.grass > 0 && <Grass data={data} radius={q.grass} />}
+      {grass > 0 && <Grass data={data} radius={grass} />}
+      {anime && <WindStreaks count={q.decimate === 1 ? 70 : 40} />}
       <TrailProps data={data} density={q.props} />
       <Huts buildings={data.features.buildings} viewDist={q.buildingDist} />
       <Lakes data={data} />

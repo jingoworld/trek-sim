@@ -7,6 +7,7 @@ import {
   SABLE_TERRAIN_ALBEDO,
   patchToonFragment,
   sable,
+  setSableStyle,
   sablePalette,
 } from "../shaders/sableTerrain";
 
@@ -25,8 +26,15 @@ const regionDefine = () => {
   const r = getRegion().shader;
   return `#define TREE_LINE ${r.treeLine.toFixed(1)}\n#define SCRUB_LINE ${r.scrubLine.toFixed(1)}\n#define SCREE_H ${r.screeH.toFixed(1)}\n` + (r.granite ? "#define GRANITE\n" : "");
 };
-const octDefine = () => `#define FBM_OCT ${FBM_OCTAVES}\n` + regionDefine();
-const rkey = () => "-" + getRegion().id;
+/** 렌더링 스타일 (style.ts): Sable 애니 = 해칭·일러스트 하늘. 재질을 만들기 전에 정한다 */
+let ANIME = false;
+export function setAnimeStyle(on: boolean) {
+  ANIME = on;
+  setSableStyle(on);
+}
+export const isAnimeStyle = () => ANIME;
+const octDefine = () => `#define FBM_OCT ${FBM_OCTAVES}\n` + (ANIME ? "#define SABLE_ANIME\n" : "") + regionDefine();
+const rkey = () => "-" + getRegion().id + (ANIME ? "-anime" : "");
 
 /** 기본 재질: 2단 툰 (조명 함수는 injectAtmosphere 가 바꿈) */
 function baseMaterial(extra: THREE.MeshToonMaterialParameters = {}): THREE.MeshToonMaterial {
@@ -83,6 +91,8 @@ export function injectAtmosphere(
     noColorMul?: boolean;
     /** 시야 가림 투명 처리를 하지 않음 (캐릭터) */
     noSeeThrough?: boolean;
+    /** Sable 애니 해칭 선 간격 (m). 기본 0.35 (소품), 지형 1.6, 캐릭터 0.045 */
+    hatchScale?: number;
   }
 ) {
   Object.assign(shader.uniforms, atmo, seeThrough, sable);
@@ -111,7 +121,7 @@ export function injectAtmosphere(
     "varying vec3 vWPos;\nvarying vec3 vWNor;\nuniform vec4 uNearRect;\n" +
     SABLE_NOISE +
     SABLE_ATMO +
-    (opts.terrain ? SABLE_TERRAIN_ALBEDO + SABLE_INK : "") +
+    (opts.terrain ? SABLE_TERRAIN_ALBEDO + SABLE_INK : "uniform vec3 uInkColor;\n") +
     "vec3 srgb(float r, float g, float b){ return pow(vec3(r,g,b), vec3(2.2)); }\n" +
     patchToonFragment(shader.fragmentShader);
 
@@ -150,6 +160,9 @@ export function injectAtmosphere(
     "#include <fog_fragment>",
     `{
       ${opts.terrain ? "gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkColor, sableInk(vWPos, normalize(vWNor), terrainSlopeDeg));" : ""}
+      #ifdef SABLE_ANIME
+      gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkColor, sableHatch(vWPos, normalize(vWNor), ${(opts.hatchScale ?? (opts.terrain ? 1.6 : 0.35)).toFixed(3)}) * 0.62);
+      #endif
       vec3 V = vWPos - cameraPosition;
       float dist = length(V);
       vec3 rd = V / dist;
@@ -314,14 +327,20 @@ void main(){
 export const skyFragment = /* glsl */ `
 varying vec3 vDir;
 uniform vec3 uZenith; uniform vec3 uSunDisk; uniform vec3 uCloudLit; uniform vec3 uCloudShade;
-uniform float uCloudCover; uniform float uTime; uniform float uNight;
+uniform float uCloudCover; uniform float uTime; uniform float uNight; uniform vec3 uInkColor;
 ${SABLE_NOISE}
 ${SABLE_ATMO}
 float fbm2(vec2 p){ return fbm(vec3(p, 0.0)); }
 void main(){
   vec3 rd = normalize(vDir);
   float y = rd.y;
-  vec3 col = mix(uHorizon, uZenith, pow(clamp(y, 0.0, 1.0), 0.5));
+  float gy = pow(clamp(y, 0.0, 1.0), 0.5);
+#ifdef SABLE_ANIME
+  // 일러스트 하늘: 그라데이션을 5개 띠로 나누되 경계는 살짝 흔들어(붓 자국) 칼같지 않게
+  float gb = gy * 5.0 + (vnoise(rd * 18.0) - 0.5) * 0.35;
+  gy = (floor(gb) + smoothstep(0.46, 0.54, fract(gb))) / 5.0;
+#endif
+  vec3 col = mix(uHorizon, uZenith, gy);
   float s = max(dot(rd, uSunDir), 0.0);
   col += uGlow * pow(s, 48.0) * 0.5;
   // 지평선은 지형 안개색과 같게
@@ -339,6 +358,11 @@ void main(){
     cc = mix(cc, uCloudLit * 1.08, pow(s, 6.0) * 0.6);
     cov *= smoothstep(0.02, 0.18, y);
     cc = mix(cc, skyHaze(rd), (1.0 - smoothstep(0.02, 0.35, y)) * 0.6);
+#ifdef SABLE_ANIME
+    // 구름 잉크 테: 덮임 경계에 가는 선 (멀리 지평선 쪽은 옅게)
+    float cedge = smoothstep(uCloudCover - 0.004, uCloudCover + 0.006, c) * (1.0 - smoothstep(uCloudCover + 0.012, uCloudCover + 0.024, c));
+    cc = mix(cc, uInkColor, cedge * 0.75 * smoothstep(0.05, 0.3, y));
+#endif
     col = mix(col, cc, cov);
     cov_out = cov;
   }
