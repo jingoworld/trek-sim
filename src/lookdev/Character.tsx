@@ -8,6 +8,8 @@ import { buildRig, bodySpec, resetPose, type Rig } from "../character/rig";
 import { buildCharacterGeometry } from "../character/slots";
 import { makeInkHullMaterial, makeToonCharacterMaterial } from "../shaders/toonCharacter";
 import { DEV_MODE } from "../game/profile";
+import { poleTargets } from "../animation/slopeGait";
+import { applyPoles } from "../character/poseRig";
 
 /**
  * 트레커 캐릭터 (Sable 풍, CLAUDE.md 1~2번).
@@ -80,6 +82,7 @@ const Character = forwardRef<CharacterHandle, Props>(function Character({ equipp
   const rig = useMemo(() => buildRig(bodySpec(gender)), [gender]);
   const lookKey = `${a.gender}|${a.skin}|${a.hair}|${a.hairColor}|${a.beard}`;
   const eqKey = JSON.stringify(equipped);
+  const hasPoles = !!equipped.poles && !equipped.poles.startsWith("poles_none");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 외형·장비 문자열 키로만 다시 만듦
   const build = useMemo(() => buildCharacterGeometry(rig, a, equipped), [rig, lookKey, eqKey]);
   const meshes = useMemo(() => {
@@ -110,9 +113,12 @@ const Character = forwardRef<CharacterHandle, Props>(function Character({ equipp
       tris: build.tris,
       pose(phase: number, amount: number, rest = 0, climb = 0, roped = false) {
         simplePose(rig, phase, amount, rest, climb, roped);
+        // 스틱을 들었으면 서 있을 때도 몸 옆에 짚고 손잡이를 팔꿈치 높이로
+        if (hasPoles && rest < 0.5 && climb < 0.5)
+          applyPoles(rig, poleTargets({ phase, legX: Math.abs(rig.spec.joint.thigh_L.x), groundAt: () => ({ y: 0, normal: { x: 0, y: 1, z: 0 } }) }, 0.6 * 0.72 * amount, rig.spec.poleLen));
       },
     }),
-    [rig, build]
+    [rig, build, hasPoles]
   );
 
   // 모델은 +z 방향을 바라봄

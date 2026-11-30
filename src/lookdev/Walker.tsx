@@ -9,7 +9,7 @@ import Character, { racked, simplePose, type CharacterHandle } from "./Character
 import { cycleLength, gaitPose } from "../animation/slopeGait";
 import { newClimbState, stepClimb, type ClimbPose, type ClimbState } from "../animation/climbingIK";
 import { newSecondary, stepSecondary } from "../animation/secondary";
-import { applyClimb, applyGait, applySecondary, blendFrom, snapPose, type PoseSnap } from "../character/poseRig";
+import { applyClimb, applyGait, applySecondary, blendFrom, snapPose, stowPoles, type PoseSnap } from "../character/poseRig";
 import { getRegion } from "./region";
 import { FollowCamera } from "./followCamera";
 import { guideNote } from "./guideNotes";
@@ -758,6 +758,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       ankleH: J.foot_L.y,
       groundAt,
       poles: equipped.poles ? !equipped.poles.startsWith("poles_none") : false,
+      poleLen: rig.spec.poleLen,
     });
     applyGait(rig, gait);
     racked(rig, kindHere === 1, Math.sin(phase.current * 0.5) > 0);
@@ -772,6 +773,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       simplePose(rig, phase.current, 0, 1, 0, false);
       blendFrom(rig, S.b, restAmt.current);
     }
+    // 비아페라타(쇠줄)에서는 스틱을 접어 배낭 옆에 꽂고 두 손을 씀
+    if (onRope || climbAmt.current > 0.3) stowPoles(rig);
     // 보조 물리: 스카프·배낭 (몸 가속도 + 바람, 모델 공간)
     {
       const inv = 1 / Math.max(dt, 1e-3);

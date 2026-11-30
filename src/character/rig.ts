@@ -3,7 +3,7 @@ import type { Gender } from "../game/appearance";
 
 /**
  * 공유 스켈레톤 (CLAUDE.md 2번): 모든 슬롯 메시(slot_head/torso/legs/feet/pack)가 이 뼈대 하나에 묶인다.
- * 27본 (상한 38~42 안). 캐릭터는 +z 를 바라보고, 단위는 m.
+ * 29본 (상한 38~42 안). 캐릭터는 +z 를 바라보고, 단위는 m.
  *
  * 체형: 약 6.9등신 (남 1.80 m / 머리 높이 0.26 m, 여 1.70 m / 0.245 m). 사용자 피드백("머리가 큼")으로 CLAUDE.md 의 5.5~6등신보다 작게.
  * Sable·Moebius 풍: 작은 머리, 긴 목, 좁은 허리, 길고 가는 팔다리 → 실루엣이 길고 우아하게, 손발 위치가 또렷하게 읽힘.
@@ -38,6 +38,9 @@ export const BONE_NAMES = [
   // 비아페라타 랜야드 카라비너 (쇠줄에 걸리는 끝)
   "clip_A",
   "clip_B",
+  // 트레킹 스틱 (손잡이 = 손, 끝을 땅에 찍도록 매 프레임 겨눔 / 비아페라타에서는 접어 배낭에)
+  "pole_L",
+  "pole_R",
 ] as const;
 export type BoneName = (typeof BONE_NAMES)[number];
 
@@ -69,6 +72,8 @@ const PARENT: Record<BoneName, BoneName | null> = {
   pack: "chest",
   clip_A: "rig_root",
   clip_B: "rig_root",
+  pole_L: "hand_L",
+  pole_R: "hand_R",
 };
 
 /** 체형 치수 (m). 관절 위치는 모두 rig_root 기준 '서 있는 자세(팔 내림)' */
@@ -88,6 +93,8 @@ export interface BodySpec {
   hipW: number; // 골반 반폭
   waistW: number;
   footLen: number;
+  /** 스틱: 손잡이 중심 → 끝 (m) */
+  poleLen: number;
 }
 
 export function bodySpec(gender: Gender): BodySpec {
@@ -98,20 +105,20 @@ export function bodySpec(gender: Gender): BodySpec {
   const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y * k, z);
   const sh = f ? 0.165 : 0.19; // 어깨 반폭
   const legX = f ? 0.088 : 0.095;
-  const neckY = 1.485;
+  const neckY = 1.495;
   const joint: Record<BoneName, THREE.Vector3> = {
     rig_root: v(0, 0),
     hips: v(0, 0.97),
     spine: v(0, 1.1),
     chest: v(0, 1.27),
     neck: v(0, neckY),
-    head: v(0, 1.56),
-    clavicle_L: v(-0.04, 1.42),
-    upperarm_L: v(-sh, 1.415),
+    head: v(0, 1.555),
+    clavicle_L: v(-0.04, 1.44),
+    upperarm_L: v(-sh, 1.435),
     forearm_L: v(-sh - 0.01, 1.11),
     hand_L: v(-sh - 0.015, 0.84),
-    clavicle_R: v(0.04, 1.42),
-    upperarm_R: v(sh, 1.415),
+    clavicle_R: v(0.04, 1.44),
+    upperarm_R: v(sh, 1.435),
     forearm_R: v(sh + 0.01, 1.11),
     hand_R: v(sh + 0.015, 0.84),
     thigh_L: v(-legX, 0.95),
@@ -127,6 +134,8 @@ export function bodySpec(gender: Gender): BodySpec {
     pack: v(0, 1.3, -0.14),
     clip_A: v(-0.5, 1.05, 0.25),
     clip_B: v(-0.5, 1.05, -0.05),
+    pole_L: v(-sh - 0.015, 0.795, 0.012),
+    pole_R: v(sh + 0.015, 0.795, 0.012),
   };
   return {
     gender,
@@ -143,6 +152,7 @@ export function bodySpec(gender: Gender): BodySpec {
     hipW: f ? 0.16 : 0.15,
     waistW: f ? 0.12 : 0.135,
     footLen: f ? 0.24 : 0.27,
+    poleLen: 1.1 * k,
   };
 }
 
@@ -188,5 +198,6 @@ export function resetPose(rig: Rig) {
   for (const n of BONE_NAMES) {
     rig.bones[n].position.copy(rig.rest[n]);
     rig.bones[n].quaternion.identity();
+    rig.bones[n].scale.set(1, 1, 1);
   }
 }

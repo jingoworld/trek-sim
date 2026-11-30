@@ -7,13 +7,21 @@ import * as THREE from "three";
 import Character, { type CharacterHandle } from "../lookdev/Character";
 import type { Appearance } from "./appearance";
 import type { Slot } from "./catalog";
+import { DEV_MODE } from "./profile";
 
 /** 드래그로 돌려 보는 캐릭터 (캐릭터 만들기·꾸미기 화면) */
 function Turntable({ equipped, look, spin, walk }: { equipped: Record<Slot, string>; look: Appearance; spin: { a: number; v: number }; walk: boolean }) {
   const ch = useRef<CharacterHandle>(null);
   const t = useRef(0);
-  useFrame((_, dt) => {
+  useFrame(({ camera }, dt) => {
     t.current += dt;
+    // 개발용(?dev): globalThis.__pz = 머리 확대 (얼굴 확인용)
+    const pz = DEV_MODE ? (globalThis as { __pz?: number }).__pz : undefined;
+    if (pz && camera instanceof THREE.PerspectiveCamera && camera.fov !== 26 / pz) {
+      camera.fov = 26 / pz;
+      camera.updateProjectionMatrix();
+      camera.lookAt(0, look.gender === "female" ? 1.58 : 1.66, 0);
+    }
     // 드래그로 돌린 만큼 관성으로 조금 더 돌고 멈춤 (처음엔 앞 3/4 방향)
     spin.a += spin.v * dt;
     spin.v *= Math.max(0, 1 - dt * 3);

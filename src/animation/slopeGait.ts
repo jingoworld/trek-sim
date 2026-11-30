@@ -69,6 +69,13 @@ export interface GaitPose {
   arm: [number, number];
   /** 팔꿈치 굽힘 (rad) */
   elbow: number;
+  /** 스틱을 쓰면: 손(손잡이)·스틱 끝 목표 (모델 공간) L, R */
+  poles?: [PoleTarget, PoleTarget];
+}
+
+export interface PoleTarget {
+  hand: V3;
+  tip: V3;
 }
 
 export interface GaitInput {
@@ -83,6 +90,34 @@ export interface GaitInput {
   /** 모델 공간 (x, z) 의 지면 높이(모델 y)와 법선 — 아래로 쏜 레이캐스트 */
   groundAt: (x: number, z: number) => { y: number; normal: V3 };
   poles: boolean;
+  /** 스틱 길이 (손잡이 중심 → 끝, m) */
+  poleLen?: number;
+}
+
+/**
+ * 트레킹 스틱 (실제 폴 워킹 기준):
+ * - 대각 리듬: 왼쪽 스틱은 오른발과 같이 나가 오른발이 디딜 때 함께 찍음 (오른쪽은 반대)
+ * - 끝은 몸 앞 정중앙이 아니라 몸 옆(발보다 바깥 약 30 cm), 반대쪽 앞발 높이 근처에 찍고,
+ *   몸이 지나가는 동안 그 자리에 박혀 있어 스틱이 점점 뒤로 기울어짐 → 미끄러지지 않음
+ * - 손잡이는 팔꿈치 높이 언저리(아랫팔이 거의 수평): 손 높이 = 스틱 끝 + 스틱 길이로 정해짐(길이는 그대로)
+ * - 흔들 때는 끝을 10 cm 남짓 들어 앞으로
+ */
+export function poleTargets(inp: Pick<GaitInput, "phase" | "groundAt" | "legX">, amp: number, poleLen: number): [PoleTarget, PoleTarget] {
+  return [0, 1].map((i) => {
+    const side = i === 0 ? -1 : 1;
+    // 왼쪽 스틱 = 오른발 주기, 오른쪽 스틱 = 왼발 주기
+    const c = footCycle(inp.phase + (i === 0 ? Math.PI : 0), amp, 0.1);
+    const tx = side * (inp.legX + 0.21);
+    const tz = c.z + 0.04;
+    const g = inp.groundAt(tx, tz);
+    const tip = v3(tx, g.y + c.lift, tz);
+    const hz = 0.17 + 0.5 * tz; // 손은 스틱 끝보다 덜 움직임 → 찍을 때 거의 수직, 끝날 때 뒤로 기욺
+    const hx = side * (inp.legX + 0.1);
+    const dz = hz - tz;
+    const dx = hx - tx;
+    const dy = Math.sqrt(Math.max(poleLen * poleLen - dz * dz - dx * dx, 0.25));
+    return { hand: v3(hx, tip.y + dy, hz), tip };
+  }) as [PoleTarget, PoleTarget];
 }
 
 /** 한 발의 위치 (앞뒤 z, 드는 높이) — 디딤 60 %, 흔들기 40 % */
@@ -121,7 +156,9 @@ export function gaitPose(inp: GaitInput): GaitPose {
   const lean = p.lean * a + p.lean * (1 - a) * 0.4;
   const sw = Math.sin(inp.phase) * a;
   const armAmp = (inp.poles ? 0.45 : 0.32) + 0.1 * Math.max(0, p.lean / deg(20));
+  const poles = inp.poles && inp.poleLen ? poleTargets(inp, amp, inp.poleLen) : undefined;
   return {
+    poles,
     params: p,
     hipY,
     hipPitch: lean * 0.35,

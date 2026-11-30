@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import type { ClimbPose } from "../animation/climbingIK";
-import type { GaitPose } from "../animation/slopeGait";
+import type { GaitPose, PoleTarget } from "../animation/slopeGait";
 import type { V3 } from "../animation/vec";
 import { BONE_NAMES, resetPose, type BoneName, type Rig } from "./rig";
 
@@ -104,6 +104,52 @@ export function applyGait(rig: Rig, g: GaitPose) {
     // 팔 흔들기 (+ = 뒤), 팔꿈치 굽힘
     B[`upperarm_${s}`].rotation.set(g.arm[i], 0, s === "L" ? -0.06 : 0.06);
     B[`forearm_${s}`].rotation.x = -g.elbow;
+  });
+  if (g.poles) applyPoles(rig, g.poles);
+}
+
+/**
+ * 스틱 잡기: 손을 손잡이 목표로 (두 뼈 IK, 팔꿈치는 뒤·바깥), 스틱 뼈는 끝이 땅의 찍은 자리를 향하게
+ */
+export function applyPoles(rig: Rig, poles: [PoleTarget, PoleTarget]) {
+  SIDES.forEach((s, i) => {
+    const sx = s === "L" ? -1 : 1;
+    const p = poles[i];
+    const elbowPole = new THREE.Vector3(sx * 0.18, -0.55, -1); // 팔꿈치는 뒤·아래 (옆으로 벌어지지 않게)
+    // 손 관절 = 손잡이보다 4.5 cm 위
+    const qL = twoBoneIK(rig, `upperarm_${s}`, `forearm_${s}`, `hand_${s}`, tv(p.hand).add(new THREE.Vector3(0, 0.045, -0.012)), elbowPole);
+    // 손목은 아랫팔과 나란히 두되 손바닥이 안쪽을 보게 (주먹 쥔 손잡이)
+    rig.bones[`hand_${s}`].quaternion.identity();
+    void qL;
+    aimPole(rig, s, tv(p.tip));
+  });
+}
+
+/** 스틱 뼈의 -y(끝 방향)를 target 쪽으로 */
+export function aimPole(rig: Rig, s: "L" | "R", target: THREE.Vector3) {
+  const hand = modelOf(rig, `hand_${s}`);
+  const bone = rig.bones[`pole_${s}`];
+  const at = hand.pos.clone().add(bone.position.clone().applyQuaternion(hand.quat));
+  const dir = target.clone().sub(at);
+  if (dir.lengthSq() < 1e-6) return;
+  const q = basisQuat(dir.negate(), new THREE.Vector3(0, 0, 1));
+  bone.quaternion.copy(hand.quat.clone().invert().multiply(q));
+}
+
+/** 비아페라타: 스틱을 접어(0.55배) 배낭 옆에 꽂음 (끝이 위) */
+export function stowPoles(rig: Rig) {
+  const chest = modelOf(rig, "chest");
+  SIDES.forEach((s) => {
+    const sx = s === "L" ? -1 : 1;
+    const hand = modelOf(rig, `hand_${s}`);
+    const bone = rig.bones[`pole_${s}`];
+    const target = chest.pos.clone().add(new THREE.Vector3(sx * 0.16, -0.28, -0.22).applyQuaternion(chest.quat));
+    const up = new THREE.Vector3(sx * 0.12, 1, -0.1).applyQuaternion(chest.quat);
+    const q = basisQuat(up.negate(), new THREE.Vector3(0, 0, -1).applyQuaternion(chest.quat));
+    const inv = hand.quat.clone().invert();
+    bone.position.copy(target.sub(hand.pos).applyQuaternion(inv));
+    bone.quaternion.copy(inv.multiply(q));
+    bone.scale.set(1, 0.55, 1);
   });
 }
 
