@@ -80,20 +80,16 @@ function buildTile(buildings: Building[]) {
 }
 
 export default function Huts({ buildings, viewDist = 3500 }: { buildings: Building[]; viewDist?: number }) {
-  const mats = useMemo(
-    () => [
-      // Sable 풍 평평한 두 톤: 막돌 기단(돌마다 한 톤) · 흰 회반죽 · 짙은 나무 너와 지붕(가로 줄) · 창
-      makeFlatMaterial(0.6, 0.57, 0.52, "stone", false, {
-        albedo: "mix(srgb(0.60, 0.57, 0.52), srgb(0.50, 0.47, 0.42), aastep(0.55, hash3(floor(vWPos * vec3(1.6, 2.4, 1.6)))))",
-      }),
-      makeFlatMaterial(0.93, 0.9, 0.84, "plaster"),
-      makeFlatMaterial(0.5, 0.42, 0.37, "roof", false, {
-        albedo: "mix(srgb(0.36, 0.27, 0.21), srgb(0.27, 0.2, 0.16), aastep(0.7, fract(vWPos.y * 3.2)))",
-      }),
-      makeFlatMaterial(0.12, 0.12, 0.13, "window"),
-    ],
-    []
-  );
+  // Sable 풍 평평한 색: 막돌 기단 · 흰 회반죽 · 짙은 나무 너와 지붕 · 창 — 정점 색으로 한 재질 (구역마다 그리기 1번)
+  const mat = useMemo(() => {
+    const m = makeFlatMaterial(1, 1, 1, "hut", false, {
+      // 지붕(짙은 갈색)에는 가로 줄, 막돌(회갈색)은 돌마다 한 톤
+      albedo:
+        "vec3(1.0) * mix(1.0, 0.78, aastep(0.7, fract(vWPos.y * 3.2)) * step(vColor.r, 0.2) * step(0.05, vColor.r)) * mix(1.0, 0.85, aastep(0.55, hash3(floor(vWPos * vec3(1.6, 2.4, 1.6)))) * step(0.25, vColor.r) * step(vColor.r, 0.4))",
+    });
+    m.vertexColors = true;
+    return m;
+  }, []);
   const tiles = useMemo(() => {
     const groups = new Map<string, Building[]>();
     for (const b of buildings) {
@@ -101,8 +97,20 @@ export default function Huts({ buildings, viewDist = 3500 }: { buildings: Buildi
       if (!groups.has(k)) groups.set(k, []);
       groups.get(k)!.push(b);
     }
+    // 재질별 기하(기단·벽·지붕·창)를 정점 색을 붙여 하나로 합침
+    const COLS = ["#99918a", "#ede6d6", "#5c4535", "#1f1f21"].map((h) => new THREE.Color(h));
     return [...groups.values()].map((bs) => ({
-      geos: buildTile(bs),
+      geo: mergeGeometries(
+        buildTile(bs).map((g, k) => {
+          const gg = g.index ? g.toNonIndexed() : g;
+          const n = gg.attributes.position.count;
+          const c = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) c.set([COLS[k].r, COLS[k].g, COLS[k].b], i * 3);
+          gg.setAttribute("color", new THREE.BufferAttribute(c, 3));
+          if (gg.attributes.uv) gg.deleteAttribute("uv");
+          return gg;
+        })
+      ),
       cx: bs.reduce((a, b) => a + b.x, 0) / bs.length,
       cz: bs.reduce((a, b) => a + b.z, 0) / bs.length,
     }));
@@ -119,9 +127,7 @@ export default function Huts({ buildings, viewDist = 3500 }: { buildings: Buildi
     <>
       {tiles.map((t, i) => (
         <group key={i} ref={(g) => { refs.current[i] = g; }}>
-          {t.geos.map((g, k) => (
-            <mesh key={k} geometry={g} material={mats[k]} castShadow receiveShadow />
-          ))}
+          <mesh geometry={t.geo} material={mat} castShadow receiveShadow />
         </group>
       ))}
     </>

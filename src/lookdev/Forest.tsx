@@ -191,7 +191,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
     [geos, mat]
   );
 
-  // 인스턴스 메시 묶음: (가까이/멀리) × 수종 × 방위 구역(9). 구역마다 경계구를 계산해 화면 밖은 통째로 안 그림
+  // 인스턴스 메시 묶음: (가까이/멀리) × 수종 × 방위 구역(6). 구역마다 경계구를 계산해 화면 밖은 통째로 안 그림
   const group = useRef<THREE.Group>(null);
   const pool = useRef(new Map<string, THREE.InstancedMesh>());
   useEffect(() => {
@@ -386,8 +386,8 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
         }
         if (t.n === 0) continue;
         const near = d < spec.near + TILE * 0.5;
-        // 방위 8구역 + 가운데(300 m 안)
-        const sector = d < 300 ? 8 : (Math.floor(((Math.atan2(mz - cz, mx - cx) + Math.PI) / (Math.PI * 2)) * 8) % 8);
+        // 방위 5구역 + 가운데(300 m 안) — 구역이 적을수록 그리기 호출이 줄고(드로콜 예산), 화면 밖 구역은 통째로 안 그림
+        const sector = d < 300 ? 5 : (Math.floor(((Math.atan2(mz - cz, mx - cx) + Math.PI) / (Math.PI * 2)) * 5) % 5);
         tiles.push({ t, near, sector });
         for (let k = 0; k < t.n; k++) {
           const id = `${near ? "n" : "f"}${t.data[k * 7 + 5]}-${sector}`;
