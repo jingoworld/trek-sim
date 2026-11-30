@@ -9,8 +9,13 @@
 위성 사진에는 촬영 시각의 해 그늘(북벽·골짜기)이 찍혀 있어서 게임 조명과 겹치면 이중 그늘이 된다.
 DEM 으로 촬영 당시 해 방향(방위 154°, 고도 56.6°)의 조도를 계산해 나눠서 '그늘 없는 알베도'로 만든다.
 
-usage: python3 tools/build_satellite.py
-출처 표기: Contains modified Copernicus Sentinel data 2023
+지역(REGION, tools/regions.py)별 장면:
+  dolomiti: S2A_32TQS_20230811 (구름 0.5%)
+  fitzroy : S2B_18FXL_20240112 (2024-01-12 남반구 한여름, 지도 범위 구름 0.2%, SCL 로 확인)
+            파타고니아는 눈·빙하가 핵심이라 SCL 눈·얼음(11) 분류를 ice.png 로도 저장 (build_vegetation.py 의 OSM 빙하와 합침)
+
+usage: REGION=<id> python3 tools/build_satellite.py
+출처 표기: Contains modified Copernicus Sentinel data 2023 / 2024
 """
 import json
 import math
@@ -23,16 +28,18 @@ from rasterio.warp import transform as warp_transform
 from rasterio.windows import from_bounds
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-HERE = os.path.dirname(__file__)
-TERRAIN = os.path.join(HERE, "..", "public", "terrain")
-SCENE = "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/QS/2023/8/S2A_32TQS_20230811_0_L2A/"
-SUN_AZ, SUN_EL = 153.99, 56.59
+from regions import LAT0, LON0, M_LAT, M_LON, R, REGION, TERRAIN
+
+SENTINEL_FITZROY = dict(
+    scene="https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/F/XL/2024/1/S2B_18FXL_20240112_0_L2A/",
+    sun_az=58.70, sun_el=50.54, epsg="EPSG:32718",
+)
+SEN = R["sentinel"] or {"fitzroy": SENTINEL_FITZROY}[REGION]
+SCENE = SEN["scene"]
+SUN_AZ, SUN_EL = SEN["sun_az"], SEN["sun_el"]
 RES = 10.0
 
 meta = json.load(open(os.path.join(TERRAIN, "meta.json")))
-LAT0, LON0 = meta["origin"]["lat"], meta["origin"]["lon"]
-M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
-M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
 G = meta["near"]
 W = int((G["width"] - 1) * G["cell"] / RES) + 1
 H = int((G["height"] - 1) * G["cell"] / RES) + 1
@@ -47,11 +54,11 @@ def main():
     X, Z = np.meshgrid(xs, zs)
     lon = LON0 + X / M_LON
     lat = LAT0 - Z / M_LAT
-    e, n = warp_transform("EPSG:4326", "EPSG:32632", lon.ravel().tolist(), lat.ravel().tolist())
+    e, n = warp_transform("EPSG:4326", SEN["epsg"], lon.ravel().tolist(), lat.ravel().tolist())
     e = np.array(e).reshape(H, W)
     n = np.array(n).reshape(H, W)
     bands = []
-    for name, b in (("red", "B04"), ("green", "B03"), ("blue", "B02"), ("nir", "B08")):
+    for name, b in (("red", "B04"), ("green", "B03"), ("blue", "B02"), ("nir", "B08"), ("scl", "SCL")):
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif"):
             with rasterio.open(SCENE + b + ".tif") as src:
                 win = from_bounds(e.min() - 50, n.min() - 50, e.max() + 50, n.max() + 50, src.transform).round_offsets().round_lengths()
@@ -59,6 +66,9 @@ def main():
                 t = src.window_transform(win)
         col = (e - t.c) / t.a - 0.5
         row = (n - t.f) / t.e - 0.5
+        if name == "scl":  # 장면 분류(20 m): 11 = 눈·얼음
+            scl = map_coordinates(arr, [(n - t.f) / t.e - 0.5, (e - t.c) / t.a - 0.5], order=0, mode="nearest")
+            continue
         v = map_coordinates(arr, [row, col], order=1, mode="nearest")
         # 이 보관본은 값에 +1000 오프셋이 없음 (메타데이터의 offset -0.1 을 적용하면 어두운 곳이 0 이 됨; 중앙값 확인)
         bands.append(np.clip(v * 0.0001, 0, 1))
@@ -122,6 +132,16 @@ def main():
             veg[..., 3] = 255
             Image.fromarray(veg, "RGBA").save(vp, optimize=True)
             print(f"veg.png B = NDVI (>0.3: {np.mean(ndvi > 0.3) * 100:.0f}%)")
+    # 눈·빙하 (파타고니아): 위성 눈·얼음 분류 + OSM 빙하(ice.png 가 이미 있으면 합침)
+    if REGION != "dolomiti":
+        snow = gaussian_filter((scl == 11).astype(np.float64), 0.8)
+        ip = os.path.join(TERRAIN, "ice.png")
+        if os.path.exists(ip):
+            osm = np.array(Image.open(ip).convert("L")).astype(np.float64) / 255
+            if osm.shape == snow.shape:
+                snow = np.maximum(snow, osm)
+        Image.fromarray((np.clip(snow, 0, 1) * 255).astype(np.uint8), "L").save(ip, optimize=True)
+        print(f"ice.png 눈·빙하 {np.mean(snow > 0.5) * 100:.1f}%")
 
 
 if __name__ == "__main__":

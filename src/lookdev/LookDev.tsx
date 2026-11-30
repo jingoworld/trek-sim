@@ -3,8 +3,9 @@
 import { PerformanceMonitor } from "@react-three/drei";
 import { Canvas } from "@react-three/fiber";
 import { useEffect, useMemo, useState } from "react";
-import { VIEW_LABELS, type ViewId } from "./presets";
-import { formatHour, sunAt, TIME_JUMPS, worldHour } from "./worldClock";
+import * as THREE from "three";
+import { formatHour, sunAt, worldHour } from "./worldClock";
+import { getRegion } from "./region";
 import { CoursePicker, GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
 import CoursePanel from "./CoursePanel";
 import { connectable, courseTitle, reverseCourse } from "./courseDir";
@@ -18,7 +19,7 @@ import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
 import { loadSatellite, loadTerrain, type TerrainData } from "./terrainData";
 import { initRealism } from "./realism";
-import { setRealistic, setShaderOctaves } from "./materials";
+import { atmo, setRealistic, setShaderOctaves } from "./materials";
 import { initialQuality, QUALITY, QUALITY_ORDER, saveQuality, type Quality } from "./quality";
 
 /** 월드 시계 표시 (실제 6시간 = 게임 하루) */
@@ -31,7 +32,7 @@ function WorldClockChip({ offset }: { offset: number }) {
   const h = worldHour(offset, now);
   const day = sunAt(h).el > -3;
   return (
-    <div className="worldclock" title="월드 시계: 실제 6시간이 게임 속 하루입니다 (7월 돌로미티 기준 해·달)">
+    <div className="worldclock" title={`월드 시계: 실제 6시간이 게임 속 하루입니다 (${getRegion().seasonNote})`}>
       <span aria-hidden>{day ? "☀" : "☾"}</span> {formatHour(h)}
     </div>
   );
@@ -39,11 +40,17 @@ function WorldClockChip({ offset }: { offset: number }) {
 
 export default function LookDev() {
   const s = useLookDev();
+  const region = getRegion();
+  // 시점 버튼 이름 (좌표는 지형을 읽은 뒤 Scene 이 계산)
+  const viewLabels = useMemo(() => {
+    const dummy = new Proxy({}, { get: () => ({ x: 0, y: 0, z: 0 }) }) as Record<string, { x: number; y: number; z: number }>;
+    return Object.entries(region.views(dummy, () => new THREE.Vector3())).map(([id, v]) => [id, v.label] as const);
+  }, [region]);
   const [raw, setData] = useState<TerrainData | null>(null);
   // 지금 걷는 코스를 route 로 고른 데이터 (코스를 바꾸면 화살표·안내판·체크포인트가 그 코스로)
   const data = useMemo<TerrainData | null>(() => {
     if (!raw) return null;
-    const c0 = raw.features.courses[s.course] ?? raw.features.courses.trecime;
+    const c0 = raw.features.courses[s.course] ?? raw.features.courses[getRegion().defaultCourse];
     const c = s.reverse ? reverseCourse(c0) : c0;
     return { ...raw, features: { ...raw.features, route: c, junctions: c.junctions } };
   }, [raw, s.course, s.reverse]);
@@ -76,6 +83,7 @@ export default function LookDev() {
     const spec = QUALITY[quality];
     setShaderOctaves(spec.fbmOctaves);
     setRealistic(spec.realistic);
+    atmo.uFogBase.value = getRegion().shader.fogBase;
     loadTerrain(spec.decimate, spec.heroTerrain)
       .then(async (d) => {
         // 사실적 화질: 위성 색·디테일·구름 텍스처를 재질보다 먼저 준비
@@ -121,8 +129,8 @@ export default function LookDev() {
 
       <header className="hud-title">
         <button className="back" onClick={() => s.setScreen("globe")}>← 지구본</button>
-        <h1>{s.mode === "walk" ? courseTitle(s.course, s.reverse) : "돌로미티"}</h1>
-        <p>트레치메 · 카디니 · 미수리나 · 아우론초 · 란드로 · 파테르노</p>
+        <h1>{s.mode === "walk" ? courseTitle(s.course, s.reverse) : region.title}</h1>
+        <p>{region.subtitle}</p>
       </header>
 
       {data && <CoursePanel route={data.features.route} />}
@@ -160,7 +168,7 @@ export default function LookDev() {
           <div className="row">
             <button className="on" onClick={() => s.setMode("free")}>걷기 끝내기</button>
             <span className="sep tp" />
-            {TIME_JUMPS.map((t) => (
+            {region.timeJumps.map((t) => (
               <button key={t.id} className="tp" onClick={() => s.jumpTo(t.hour)}>
                 {t.label}
               </button>
@@ -179,7 +187,7 @@ export default function LookDev() {
           </div>
           <div className="row">
             <span className="cap">시간</span>
-            {TIME_JUMPS.map((t) => (
+            {region.timeJumps.map((t) => (
               <button key={t.id} onClick={() => s.jumpTo(t.hour)}>
                 {t.label}
               </button>
@@ -187,9 +195,9 @@ export default function LookDev() {
           </div>
           <div className="row views">
             <span className="cap">시점</span>
-            {(Object.keys(VIEW_LABELS) as ViewId[]).map((id) => (
+            {viewLabels.map(([id, label]) => (
               <button key={id} className={s.view === id ? "on" : ""} onClick={() => s.setView(id)}>
-                {VIEW_LABELS[id]}
+                {label}
               </button>
             ))}
           </div>
@@ -206,7 +214,7 @@ export default function LookDev() {
       )}
 
       <footer className="hud-credit">
-        지형: 남티롤 LiDAR DTM 2.5 m (CC0 · Provincia autonoma di Bolzano) · Copernicus GLO-30 DEM (© ESA){q.realistic ? " · 위성: Copernicus Sentinel-2 (2023)" : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
+        지형: {region.terrainCredit}{q.realistic ? ` · 위성: ${region.satCredit}` : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
       </footer>
     </div>
   );

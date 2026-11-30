@@ -7,7 +7,9 @@
       (B 는 build_satellite.py 가 Sentinel-2 식생 지수(NDVI)로 덮어씀)
       가장자리는 부드럽게(2배 해상도로 그린 뒤 축소). 1행 = 북쪽.
 
-usage: python3 tools/build_vegetation.py <overture_dir>
+      파타고니아(REGION=fitzroy): R = 렝가(Nothofagus pumilio) 숲, ice.png = OSM 빙하(natural=glacier)
+
+usage: REGION=<id> python3 tools/build_vegetation.py <overture_dir>
 """
 import json
 import math
@@ -18,15 +20,12 @@ import numpy as np
 from PIL import Image, ImageDraw
 from shapely.geometry import shape
 
-HERE = os.path.dirname(__file__)
-TERRAIN = os.path.join(HERE, "..", "public", "terrain")
+from regions import LAT0, LON0, M_LAT, M_LON, REGION, TERRAIN
+
 RES = 10.0  # m/px
 SS = 2
 
 meta = json.load(open(os.path.join(TERRAIN, "meta.json")))
-LAT0, LON0 = meta["origin"]["lat"], meta["origin"]["lon"]
-M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
-M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
 G = meta["near"]
 W = int((G["width"] - 1) * G["cell"] / RES) + 1
 H = int((G["height"] - 1) * G["cell"] / RES) + 1
@@ -78,6 +77,10 @@ def main():
     out = np.zeros((H, W, 4), np.uint8)
     out[..., 0], out[..., 1], out[..., 2], out[..., 3] = forest, scrub, water, 255
     Image.fromarray(out, "RGBA").save(os.path.join(TERRAIN, "veg.png"), optimize=True)
+    if REGION != "dolomiti":
+        ice = draw(land, lambda p: p.get("subtype") == "glacier")
+        Image.fromarray(ice, "L").save(os.path.join(TERRAIN, "ice.png"), optimize=True)
+        print(f"ice.png glacier {np.mean(ice > 128) * 100:.1f}%")
     print(f"veg.png {W}x{H} forest {np.mean(forest > 128) * 100:.1f}% scrub {np.mean(scrub > 128) * 100:.1f}%")
 
 

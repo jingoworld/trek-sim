@@ -1,0 +1,238 @@
+import * as THREE from "three";
+
+/**
+ * 트레킹 지역 설정. 지형 데이터 폴더(public/terrain/<id>/), 화면 표기, 해 위치(위도·계절),
+ * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
+ * 데이터 생성은 tools/regions.py (같은 id).
+ */
+export type RegionId = "dolomiti" | "fitzroy";
+
+export interface ViewSpec {
+  label: string;
+  pos: THREE.Vector3;
+  target: THREE.Vector3;
+}
+
+type LandmarkMap = Record<string, { x: number; y: number; z: number }>;
+type Eye = (x: number, z: number, up?: number) => THREE.Vector3;
+
+export interface RegionConfig {
+  id: RegionId;
+  title: string; // 둘러보기 제목
+  subtitle: string;
+  /** 지형 출처 표기 */
+  terrainCredit: string;
+  /** 코스 고도 출처 (코스 패널) */
+  elevCredit: string;
+  /** 위성 장면 표기 (최상급) */
+  satCredit: string;
+  /** 위도(도)와 해·달 적위(도): 지역의 트레킹 성수기 */
+  lat: number;
+  sunDecl: number;
+  moonDecl: number;
+  seasonNote: string;
+  defaultCourse: string;
+  defaultView: string;
+  timeJumps: { id: string; label: string; hour: number }[];
+  views: (L: LandmarkMap, eye: Eye) => Record<string, ViewSpec>;
+  /** 지형 셰이더 고도대 (m) */
+  shader: {
+    treeLine: number; // 숲 바닥 색이 끝나는 고도
+    scrubLine: number; // 덤불 끝
+    screeH: number; // 너덜이 늘어나는 기준 고도
+    granite: boolean; // 화강암(회색·층리 없음) / 돌로마이트(밝은 회백색·수평 층리)
+    ice: boolean; // 눈·빙하 래스터(ice.png) 사용
+    fogBase: number; // 높이 안개 기준 고도 (골짜기 바닥 근처)
+  };
+  forest: { kind: "alpine" | "lenga"; treeLine: number };
+  /** 지명 라벨(지도 위) 한국어 */
+  labelsKo: Record<string, string>;
+  /** 체크포인트 짧은 이름 (고도 단면·HUD) */
+  shortKo: Record<string, string>;
+}
+
+const DOLOMITI: RegionConfig = {
+  id: "dolomiti",
+  title: "돌로미티",
+  subtitle: "트레치메 · 카디니 · 미수리나 · 아우론초 · 란드로 · 파테르노",
+  terrainCredit: "남티롤 LiDAR DTM 2.5 m (CC0 · Provincia autonoma di Bolzano) · Copernicus GLO-30 DEM (© ESA)",
+  elevCredit: "남티롤 LiDAR · Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2023)",
+  lat: 46.62,
+  sunDecl: 21.5,
+  moonDecl: -12,
+  seasonNote: "7월 돌로미티 기준 해·달",
+  defaultCourse: "trecime",
+  defaultView: "locatelli",
+  timeJumps: [
+    { id: "morning", label: "아침", hour: 7 },
+    { id: "noon", label: "한낮", hour: 12.5 },
+    { id: "enrosadira", label: "엔로사디라", hour: 19.55 },
+    { id: "night", label: "밤", hour: 23 },
+  ],
+  views: (L, eye) => {
+    const loc = L["Rifugio Locatelli"];
+    const fl = L["Forcella Lavaredo"];
+    const au = L["Rifugio Auronzo"];
+    const cv = L["Cadini Viewpoint"];
+    const cc = L["Cima Cadin di Misurina"];
+    return {
+      locatelli: { label: "로카텔리 산장 (북벽 정면)", pos: eye(loc.x - 75, loc.z + 45, 6), target: new THREE.Vector3(60, 2600, 90) },
+      forcella: { label: "포르첼라 라바레도", pos: eye(fl.x + 120, fl.z - 380, 8), target: new THREE.Vector3(-80, 2640, 20) },
+      auronzo: { label: "아우론초 산장", pos: eye(au.x + 20, au.z + 210, 12), target: new THREE.Vector3(0, 2720, 90) },
+      cadini: { label: "카디니 전망대", pos: eye(cv.x - 10, cv.z - 25, 4), target: new THREE.Vector3(cc.x, cc.y - 60, cc.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(3100, 3500, -3200), target: new THREE.Vector3(200, 2600, -100) },
+    };
+  },
+  shader: { treeLine: 2150, scrubLine: 2300, screeH: 2300, granite: false, ice: false, fogBase: 1500 },
+  forest: { kind: "alpine", treeLine: 2150 },
+  labelsKo: {
+    "Rifugio Auronzo": "아우론초 산장 2,320m",
+    "Maria Ausiliatrice": "마리아 아우실리아트리체 예배당",
+    "Rifugio Lavaredo": "라바레도 산장 2,344m",
+    "Forcella Lavaredo": "포르첼라 라바레도 2,454m",
+    "Rifugio Locatelli": "로카텔리 산장 2,405m",
+    "Malga Langalm": "말가 랑알름",
+    "Forcella Col di Mezzo": "포르첼라 콜 디 메초 2,315m",
+    "Monte Paterno": "몬테 파테르노 2,744m",
+    "Lago dei Piani": "피아니 호수",
+    "Cima Ovest": "치마 오베스트 2,973m",
+    "Cima Grande": "치마 그란데 2,999m",
+    "Cima Piccola": "치마 피콜라 2,857m",
+    "Cadini Viewpoint": "카디니 전망대",
+    "Rifugio Fonda Savio": "폰다 사비오 산장",
+    "Cima Cadin di Misurina": "치마 카딘 디 미수리나 2,670m",
+    "Lago di Misurina": "미수리나 호수 1,754m",
+    "Auronzo di Cadore": "아우론초 디 카도레",
+    Landro: "란드로 · 드라이 친넨 호텔",
+    "Forcella del Camoscio": "포르첼라 델 카모시오",
+  },
+  shortKo: {
+    "Rifugio Auronzo": "아우론초",
+    "Rifugio Lavaredo": "라바레도",
+    "Forcella Lavaredo": "포르첼라",
+    "Rifugio Locatelli": "로카텔리",
+    "Malga Langalm": "랑알름",
+    "Forcella Col di Mezzo": "콜 디 메초",
+    "Cadini Viewpoint": "전망대",
+    "Lago di Misurina": "미수리나",
+    "Lago d'Antorno": "안토르노",
+    "Auronzo di Cadore": "아우론초 마을",
+    "Val Marzon": "마르촌 입구",
+    "Sentiero Val Marzon": "등산로 시작",
+    Rienztal: "리엔츠 계곡",
+    Landro: "란드로",
+    "Galleria del Paterno": "갤러리",
+    "Forcella del Camoscio": "카모시오",
+    "Monte Paterno": "정상",
+    "Forcella Passaporto": "파사포르토",
+  },
+};
+
+const FITZROY: RegionConfig = {
+  id: "fitzroy",
+  title: "파타고니아 · 엘 찰텐",
+  subtitle: "피츠로이(트레스 호수) · 세로토레(토레 호수) · 마에스트리 · 마드레 이 이하",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA, 화강암 첨봉 정상 고도 보정)",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2024-01-12)",
+  // 엘 찰텐 49.33°S, 1월 중순(남반구 한여름) 해 적위 약 -21°: 해가 북쪽 하늘을 지나고 낮이 약 15시간 반
+  lat: -49.3,
+  sunDecl: -21,
+  moonDecl: 12,
+  seasonNote: "1월 엘 찰텐 기준 해·달 (해가 북쪽으로 돎)",
+  defaultCourse: "fitzroy",
+  defaultView: "capri",
+  timeJumps: [
+    // 일출 직후 동쪽 해가 화강암 첨봉을 붉게 물들이는 '아마네세르 로호'(붉은 피츠로이)
+    { id: "sunrise", label: "붉은 피츠로이(일출)", hour: 4.5 },
+    { id: "morning", label: "아침", hour: 7.5 },
+    { id: "noon", label: "한낮", hour: 12.5 },
+    { id: "night", label: "밤", hour: 23 },
+  ],
+  views: (L, eye) => {
+    const tres = L["Laguna de los Tres"];
+    const capri = L["Laguna Capri"];
+    const torreM = L["Mirador Laguna Torre"];
+    const maestri = L["Mirador Maestri"];
+    const town = L["El Chaltén"];
+    const fz = L["Monte Fitz Roy"];
+    const ct = L["Cerro Torre"];
+    return {
+      capri: { label: "카프리 호수", pos: eye(capri.x + 60, capri.z + 40, 5), target: new THREE.Vector3(fz.x, fz.y - 500, fz.z) },
+      tres: { label: "트레스 호수 (피츠로이 정면)", pos: eye(tres.x + 70, tres.z + 30, 30), target: new THREE.Vector3(fz.x, fz.y - 1500, fz.z) },
+      torre: { label: "토레 호수 (세로토레)", pos: eye(torreM.x + 20, torreM.z + 20, 5), target: new THREE.Vector3(ct.x, ct.y - 500, ct.z) },
+      maestri: { label: "마에스트리 전망대", pos: eye(maestri.x + 10, maestri.z + 10, 4), target: new THREE.Vector3(ct.x, ct.y - 400, ct.z) },
+      chalten: { label: "엘 찰텐 마을", pos: eye(town.x + 900, town.z + 300, 60), target: new THREE.Vector3(fz.x, fz.y - 700, fz.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(9000, 4200, 6500), target: new THREE.Vector3(-1500, 1800, 2000) },
+    };
+  },
+  // 렝가 숲 수목한계: OSM 숲 분포 고도 95~99 백분위 980~1,050 m (근처 토로 계곡 연구 950~1,100 m)
+  shader: { treeLine: 1020, scrubLine: 1120, screeH: 1250, granite: true, ice: true, fogBase: 400 },
+  forest: { kind: "lenga", treeLine: 1020 },
+  labelsKo: {
+    "El Chaltén": "엘 찰텐 400m",
+    "Centro de Visitantes": "국립공원 안내소",
+    "Mirador Río de las Vueltas": "리오 데 라스 부엘타스 전망대",
+    "Laguna Capri": "카프리 호수 750m",
+    "Mirador Fitz Roy": "피츠로이 전망대",
+    "Campamento Poincenot": "포인세노 야영장",
+    "Laguna de los Tres": "트레스 호수 1,170m",
+    "Laguna Sucia": "수시아 호수",
+    "Laguna Madre": "마드레 호수",
+    "Laguna Hija": "이하 호수",
+    "Mirador Cascada Margarita": "마르가리타 폭포 전망대",
+    "Mirador Cerro Torre": "세로토레 전망대",
+    "Campamento De Agostini": "데 아고스티니 야영장",
+    "Mirador Laguna Torre": "토레 호수 전망대 630m",
+    "Mirador Maestri": "마에스트리 전망대",
+    "Laguna Torre": "토레 호수",
+    "Cerro Madsen": "세로 마드센",
+    "Loma del Pliegue Tumbado": "로마 델 플리에게 툼바도",
+    "Cerro Solo": "세로 솔로",
+    "Monte Fitz Roy": "피츠로이 3,405m",
+    "Aguja Poincenot": "포인세노 3,002m",
+    "Aguja Val de Biois": "발 데 비오이스",
+    "Aguja Mermoz": "메르모즈 2,732m",
+    "Aguja Guillaumet": "기요메 2,574m",
+    "Aguja Desmochada": "데스모차다",
+    "Aguja Rafael Juárez": "라파엘 후아레스",
+    "Aguja Saint-Exupéry": "생텍쥐페리 2,558m",
+    "Cerro Torre": "세로토레 3,128m",
+    "Torre Egger": "토레 에거",
+    "Cerro Standhardt": "스탄다르트",
+  },
+  shortKo: {
+    "Sendero al Fitz Roy": "피츠로이 입구",
+    "Mirador Río de las Vueltas": "부엘타스 전망대",
+    "Laguna Capri": "카프리 호수",
+    "Campamento Poincenot": "포인세노",
+    "Río Blanco": "리오 블랑코",
+    "Laguna de los Tres": "트레스 호수",
+    "Senda a Laguna Torre": "토레 입구",
+    "Mirador Cascada Margarita": "마르가리타 폭포",
+    "Mirador Cerro Torre": "세로토레 전망대",
+    "Campamento De Agostini": "아고스티니",
+    "Mirador Laguna Torre": "토레 호수",
+    "Mirador Maestri": "마에스트리",
+    "Laguna Madre": "마드레 호수",
+    "Laguna Hija": "이하 호수",
+  },
+};
+
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY };
+
+let current: RegionConfig = DOLOMITI;
+export const getRegion = () => current;
+export function setRegionConfig(id: string) {
+  current = REGION_CONFIGS[id as RegionId] ?? DOLOMITI;
+}
+
+/** 지형 데이터 경로: 정적 단일 페이지 빌드는 window.TERRAIN_BASE = "terrain/" (상대 경로) */
+export function terrainBase() {
+  const root = (globalThis as { TERRAIN_BASE?: string }).TERRAIN_BASE ?? "/terrain/";
+  return `${root}${current.id}/`;
+}
+
+/** 모든 지역의 체크포인트 짧은 이름 */
+export const shortName = (name: string) => current.shortKo[name] ?? DOLOMITI.shortKo[name] ?? FITZROY.shortKo[name] ?? name;

@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { isRealistic, makeFlatMaterial } from "./materials";
 import { getTreeAtlas, treeCardGeometry } from "./realism";
 import type { TreeSpec } from "./quality";
+import { getRegion } from "./region";
 import { terrainHeight, type TerrainData } from "./terrainData";
 
 /**
@@ -17,6 +18,12 @@ import { terrainHeight, type TerrainData } from "./terrainData";
  * - 유럽낙엽송(Larix decidua): 1,600 m 위로 섞이고 수목한계(약 2,100~2,200 m)까지. 7월엔 밝은 연두, 성긴 원뿔
  * - 눈잣나무(무고소나무, Pinus mugo): 덤불(scrub) 구역, 2,400 m 정도까지. 1~3 m 높이로 낮게 엉킨 덤불
  * 숲 바닥 색은 지형 셰이더가 같은 래스터로 칠하므로 멀리서도 숲 경계가 맞는다.
+ *
+ * 파타고니아 엘 찰텐(region.ts forest.kind = "lenga"): 렝가(Nothofagus pumilio) 단일 수종 낙엽활엽수림
+ * - 골짜기(400~700 m): 둥글고 넓은 수관, 12~22 m
+ * - 위로 갈수록 작아지고, 수목한계(약 1,000 m, OSM 숲 고도 95~99 백분위) 바로 아래는 1~3 m 로 땅에 붙은 관목형(krummholz)
+ * - 수목한계가 뚜렷하게 끊김 (점점이 흩어진 나무가 거의 없음)
+ * 같은 칸 번호(0, 1, 2)를 큰 렝가 / 작은 렝가 / 관목형 렝가로 쓴다.
  */
 
 const TILE = 200; // m
@@ -95,7 +102,63 @@ function mugoGeo(detail: boolean) {
   return g;
 }
 
+/** 렝가: 줄기 + 둥글게 뭉친 수관 덩어리 (높이 1 기준, 정점 색) */
+function broadleaf(foliage: THREE.Color, lumps: [number, number, number, number][], trunkTop: number) {
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, c: THREE.Color, dark = 0) => {
+    const n = g.attributes.position.count;
+    const col = new Float32Array(n * 3);
+    const pos = g.attributes.position;
+    for (let i = 0; i < n; i++) {
+      const k = 1 - dark * (1 - THREE.MathUtils.clamp((pos.getY(i) - 0.3) / 0.7, 0, 1));
+      col.set([c.r * k, c.g * k, c.b * k], i * 3);
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    return g;
+  };
+  const t = new THREE.CylinderGeometry(0.02, 0.035, trunkTop, 5, 1, true).toNonIndexed();
+  t.translate(0, trunkTop / 2, 0);
+  parts.push(paint(t, new THREE.Color().setRGB(0.3, 0.24, 0.2, THREE.SRGBColorSpace)));
+  for (const [x, y, z, r] of lumps) {
+    const g = new THREE.IcosahedronGeometry(r, 1).toNonIndexed();
+    g.scale(1, 0.8, 1);
+    g.translate(x, y, z);
+    parts.push(paint(g, foliage, 0.3));
+  }
+  const g = mergeGeometries(parts);
+  g.computeVertexNormals();
+  // 수관을 하나의 둥근 덩어리처럼 비춤
+  const pos = g.attributes.position;
+  const nor = g.attributes.normal;
+  for (let i = 30; i < pos.count; i++) {
+    const v = new THREE.Vector3(pos.getX(i), (pos.getY(i) - 0.65) * 1.2, pos.getZ(i)).normalize();
+    const f = new THREE.Vector3(nor.getX(i), nor.getY(i), nor.getZ(i)).lerp(v, 0.65).normalize();
+    nor.setXYZ(i, f.x, f.y, f.z);
+  }
+  return g;
+}
+
+function lengaGeometries() {
+  // 1월 렝가 잎: 짙지 않은 초록 (가문비보다 밝고 노란 기), 관목형은 조금 더 어둡게
+  const leaf = new THREE.Color().setRGB(0.26, 0.4, 0.18, THREE.SRGBColorSpace);
+  const leaf2 = new THREE.Color().setRGB(0.3, 0.42, 0.17, THREE.SRGBColorSpace);
+  const krumm = new THREE.Color().setRGB(0.22, 0.33, 0.15, THREE.SRGBColorSpace);
+  const tall: [number, number, number, number][] = [
+    [0, 0.72, 0, 0.27], [0.17, 0.6, 0.06, 0.2], [-0.15, 0.62, -0.08, 0.21], [0.04, 0.55, -0.18, 0.18], [-0.05, 0.86, 0.06, 0.18],
+  ];
+  const small: [number, number, number, number][] = [[0, 0.62, 0, 0.32], [0.18, 0.5, 0.1, 0.22], [-0.16, 0.52, -0.1, 0.22]];
+  const far = (c: THREE.Color) => broadleaf(c, [[0, 0.66, 0, 0.33]], 0.4);
+  const k = mugoGeo(true);
+  const kc = k.attributes.color;
+  for (let i = 0; i < kc.count; i++) kc.setXYZ(i, krumm.r, krumm.g, krumm.b);
+  const kf = mugoGeo(false);
+  const kfc = kf.attributes.color;
+  for (let i = 0; i < kfc.count; i++) kfc.setXYZ(i, krumm.r, krumm.g, krumm.b);
+  return { near: [broadleaf(leaf, tall, 0.5), broadleaf(leaf2, small, 0.4), k], far: [far(leaf), far(leaf2), kf] };
+}
+
 function treeGeometries() {
+  if (getRegion().forest.kind === "lenga") return lengaGeometries();
   const spruceC = new THREE.Color().setRGB(0.12, 0.24, 0.17, THREE.SRGBColorSpace);
   const larchC = new THREE.Color().setRGB(0.36, 0.5, 0.24, THREE.SRGBColorSpace);
   if (isRealistic()) {
@@ -138,7 +201,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
   const geos = useMemo(() => treeGeometries(), []);
   // 카드 나무 재질 (사실적): 알파 잘라내기, 양면, 그림자도 잎 모양대로
   const cardMat = useMemo(() => {
-    if (!isRealistic()) return null;
+    if (!isRealistic() || getRegion().forest.kind === "lenga") return null;
     const m = makeFlatMaterial(1, 1, 1, "treecard", false, { roughness: 0.85, albedo: "vec3(1.0)" });
     m.map = getTreeAtlas();
     m.alphaTest = 0.45;
@@ -252,6 +315,8 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
   const makeTile = useMemo(
     () => (tx: number, tz: number, sparse: boolean): TileTrees => {
       const out: number[] = [];
+      const { kind, treeLine } = getRegion().forest;
+      const lenga = kind === "lenga";
       const step = (sparse ? 10.5 : 7) / Math.sqrt(spec.density);
       const n = Math.floor(TILE / step);
       for (let i = 0; i < n; i++)
@@ -268,7 +333,15 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
           const patch = hash(Math.floor(x / 90), Math.floor(z / 90), 7) * 0.5 + hash(Math.floor(x / 37), Math.floor(z / 37), 8) * 0.5;
           const r3 = hash(tx * 97 + i, tz * 89 + j, 3);
           let species = -1;
-          if (forest >= 0.3) {
+          if (lenga && forest >= 0.3) {
+            // 렝가: 수목한계 바로 아래 90 m 는 관목형, 그 아래는 큰·작은 렝가. 한계는 뚜렷하게 끊김
+            const line = treeLine + (patch - 0.5) * 120;
+            const altK = THREE.MathUtils.clamp((line + 30 - y) / 60, 0, 1);
+            if (r3 < forest * altK * (0.8 + patch * 0.3)) {
+              if (y > line - 90) species = MUGO;
+              else species = hash(tx * 97 + i, tz * 89 + j, 4) < THREE.MathUtils.clamp((y - (line - 450)) / 400, 0.15, 0.8) ? LARCH : SPRUCE;
+            }
+          } else if (forest >= 0.3) {
             // 수목한계: 2,050 m 부터 성기다가 2,250 m 에서 끝 (구역마다 조금씩 다르게)
             const line = 2150 + (patch - 0.5) * 160;
             const altK = THREE.MathUtils.clamp((line + 100 - y) / 200, 0, 1);
@@ -278,7 +351,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
               species = hash(tx * 97 + i, tz * 89 + j, 4) < larchP ? LARCH : SPRUCE;
             }
           }
-          if (species < 0 && scrub >= 0.3 && y < 2420 && r3 < scrub * 0.85) species = MUGO;
+          if (species < 0 && scrub >= 0.3 && y < (lenga ? treeLine + 150 : 2420) && r3 < scrub * 0.85) species = MUGO;
           if (species < 0) continue;
           // 절벽엔 나무가 없음
           const sl = Math.hypot(site.hgt(x + 3, z) - site.hgt(x - 3, z), site.hgt(x, z + 3) - site.hgt(x, z - 3)) / 6;
@@ -287,7 +360,11 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
           const r5 = hash(tx * 97 + i, tz * 89 + j, 5);
           let size: number;
           if (species === MUGO) size = 2.6 + r5 * 3.2; // 덤불 폭 m
-          else {
+          else if (lenga) {
+            // 렝가: 골짜기 12~22 m, 수목한계로 갈수록 작아짐 (작은 렝가는 그 60%)
+            const altShrink = THREE.MathUtils.clamp((treeLine - y) / 450, 0.3, 1);
+            size = (12 + r5 * 10) * altShrink * (species === LARCH ? 0.6 : 1) * (sparse ? 1.12 : 1);
+          } else {
             // 높은 곳일수록 작고 듬성듬성 (수목한계 근처 10~15 m)
             const altShrink = THREE.MathUtils.clamp((2250 - y) / 500, 0.45, 1);
             size = (species === SPRUCE ? 20 + r5 * 14 : 17 + r5 * 13) * altShrink * (sparse ? 1.12 : 1);

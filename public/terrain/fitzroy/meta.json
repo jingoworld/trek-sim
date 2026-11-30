@@ -1,0 +1,294 @@
+{
+ "origin": {
+  "lat": -49.27125,
+  "lon": -73.04321,
+  "name": "Monte Fitz Roy"
+ },
+ "source": "Copernicus GLO-30 DEM (ESA) - towers re-sculpted to real summit heights",
+ "near": {
+  "width": 1631,
+  "height": 1291,
+  "x0": -7043.760661980974,
+  "z0": -4031.584046676633,
+  "cell": 12.5
+ },
+ "far": {
+  "width": 640,
+  "height": 569,
+  "x0": -36880.953258449794,
+  "z0": -32391.692512951922,
+  "cell": 125.27543744461927
+ },
+ "landmarks": [
+  {
+   "name": "El Chalt\u00e9n",
+   "kind": "poi",
+   "lat": -49.33152,
+   "lon": -72.88629,
+   "x": 11419.6,
+   "z": 6703.0,
+   "y": 400.8
+  },
+  {
+   "name": "Centro de Visitantes",
+   "kind": "poi",
+   "lat": -49.33748,
+   "lon": -72.88141,
+   "x": 11774.8,
+   "z": 7365.8,
+   "y": 395.7
+  },
+  {
+   "name": "Mirador R\u00edo de las Vueltas",
+   "kind": "poi",
+   "lat": -49.31645,
+   "lon": -72.89858,
+   "x": 10525.3,
+   "z": 5027.0,
+   "y": 504.7
+  },
+  {
+   "name": "Laguna Capri",
+   "kind": "poi",
+   "lat": -49.30285,
+   "lon": -72.92968,
+   "x": 8262.0,
+   "z": 3514.4,
+   "y": 757.9
+  },
+  {
+   "name": "Mirador Fitz Roy",
+   "kind": "poi",
+   "lat": -49.30023,
+   "lon": -72.92007,
+   "x": 8961.3,
+   "z": 3223.0,
+   "y": 741.2
+  },
+  {
+   "name": "Campamento Poincenot",
+   "kind": "hut",
+   "lat": -49.28123,
+   "lon": -72.96091,
+   "x": 5989.3,
+   "z": 1109.9,
+   "y": 740.2
+  },
+  {
+   "name": "Laguna de los Tres",
+   "kind": "poi",
+   "lat": -49.27979,
+   "lon": -72.98572,
+   "x": 4183.8,
+   "z": 949.8,
+   "y": 1162.3
+  },
+  {
+   "name": "Laguna Sucia",
+   "kind": "poi",
+   "lat": -49.2853,
+   "lon": -73.00173,
+   "x": 3018.7,
+   "z": 1562.6,
+   "y": 879.2
+  },
+  {
+   "name": "Laguna Madre",
+   "kind": "poi",
+   "lat": -49.29687,
+   "lon": -72.9562,
+   "x": 6332.0,
+   "z": 2849.4,
+   "y": 730.1
+  },
+  {
+   "name": "Laguna Hija",
+   "kind": "poi",
+   "lat": -49.3057,
+   "lon": -72.95288,
+   "x": 6573.6,
+   "z": 3831.4,
+   "y": 744.0
+  },
+  {
+   "name": "Mirador Cascada Margarita",
+   "kind": "poi",
+   "lat": -49.33618,
+   "lon": -72.90434,
+   "x": 10106.1,
+   "z": 7221.3,
+   "y": 499.3
+  },
+  {
+   "name": "Mirador Cerro Torre",
+   "kind": "poi",
+   "lat": -49.33278,
+   "lon": -72.9271,
+   "x": 8449.7,
+   "z": 6843.1,
+   "y": 611.0
+  },
+  {
+   "name": "Campamento De Agostini",
+   "kind": "hut",
+   "lat": -49.326,
+   "lon": -72.9865,
+   "x": 4127.0,
+   "z": 6089.1,
+   "y": 650.4
+  },
+  {
+   "name": "Mirador Laguna Torre",
+   "kind": "poi",
+   "lat": -49.3301,
+   "lon": -72.98893,
+   "x": 3950.2,
+   "z": 6545.1,
+   "y": 641.6
+  },
+  {
+   "name": "Mirador Maestri",
+   "kind": "poi",
+   "lat": -49.3182,
+   "lon": -73.00176,
+   "x": 3016.5,
+   "z": 5221.6,
+   "y": 801.1
+  },
+  {
+   "name": "Laguna Torre",
+   "kind": "poi",
+   "lat": -49.32293,
+   "lon": -73.00841,
+   "x": 2532.5,
+   "z": 5747.6,
+   "y": 633.7
+  },
+  {
+   "name": "Cerro Madsen",
+   "kind": "peak",
+   "lat": -49.26939,
+   "lon": -72.99246,
+   "x": 3693.3,
+   "z": -206.9,
+   "y": 1803.3
+  },
+  {
+   "name": "Loma del Pliegue Tumbado",
+   "kind": "peak",
+   "lat": -49.35944,
+   "lon": -72.96752,
+   "x": 5508.2,
+   "z": 9808.1,
+   "y": 1525.9
+  },
+  {
+   "name": "Cerro Solo",
+   "kind": "peak",
+   "lat": -49.34291,
+   "lon": -73.02771,
+   "x": 1128.0,
+   "z": 7969.7,
+   "y": 2182.8
+  },
+  {
+   "name": "Monte Fitz Roy",
+   "kind": "peak",
+   "lat": -49.27125,
+   "lon": -73.04321,
+   "x": 0.0,
+   "z": -0.0,
+   "y": 3356.3
+  },
+  {
+   "name": "Aguja Poincenot",
+   "kind": "peak",
+   "lat": -49.28045,
+   "lon": -73.03979,
+   "x": 248.9,
+   "z": 1023.2,
+   "y": 2999.3
+  },
+  {
+   "name": "Aguja Val de Biois",
+   "kind": "peak",
+   "lat": -49.2668,
+   "lon": -73.04067,
+   "x": 184.8,
+   "z": -494.9,
+   "y": 2653.1
+  },
+  {
+   "name": "Aguja Mermoz",
+   "kind": "peak",
+   "lat": -49.26362,
+   "lon": -73.03712,
+   "x": 443.2,
+   "z": -848.6,
+   "y": 2729.3
+  },
+  {
+   "name": "Aguja Guillaumet",
+   "kind": "peak",
+   "lat": -49.2609,
+   "lon": -73.03298,
+   "x": 744.5,
+   "z": -1151.1,
+   "y": 2572.8
+  },
+  {
+   "name": "Aguja Desmochada",
+   "kind": "peak",
+   "lat": -49.27822,
+   "lon": -73.04886,
+   "x": -411.2,
+   "z": 775.2,
+   "y": 2548.4
+  },
+  {
+   "name": "Aguja Rafael Ju\u00e1rez",
+   "kind": "peak",
+   "lat": -49.28447,
+   "lon": -73.03978,
+   "x": 249.6,
+   "z": 1470.3,
+   "y": 2479.8
+  },
+  {
+   "name": "Aguja Saint-Exup\u00e9ry",
+   "kind": "peak",
+   "lat": -49.28818,
+   "lon": -73.03882,
+   "x": 319.5,
+   "z": 1882.9,
+   "y": 2554.1
+  },
+  {
+   "name": "Cerro Torre",
+   "kind": "peak",
+   "lat": -49.29194,
+   "lon": -73.09923,
+   "x": -4076.8,
+   "z": 2301.1,
+   "y": 3127.2
+  },
+  {
+   "name": "Torre Egger",
+   "kind": "peak",
+   "lat": -49.29089,
+   "lon": -73.09913,
+   "x": -4069.5,
+   "z": 2184.3,
+   "y": 2821.0
+  },
+  {
+   "name": "Cerro Standhardt",
+   "kind": "peak",
+   "lat": -49.28672,
+   "lon": -73.09648,
+   "x": -3876.7,
+   "z": 1720.5,
+   "y": 2728.9
+  }
+ ]
+}

@@ -1,4 +1,4 @@
-// 지구본 트레킹 지역. 좌표는 대표 지점(코스 중심부) 근사값.
+// 지구본 트레킹 지역. 좌표는 대표 지점(코스 중심부) 근사값. active 지역의 id 는 src/lookdev/region.ts 와 같아야 함
 export interface Region {
   id: string;
   name: string;
@@ -30,6 +30,9 @@ export const REGIONS: Region[] = [
     desc: "천산 산맥의 에메랄드빛 고산 호수를 넘는 코스.", highlight: "알라쿨 호수" },
   { id: "kilimanjaro", name: "킬리만자로", country: "탄자니아", lat: -3.07, lon: 37.35, active: false,
     desc: "열대 우림에서 빙하까지, 아프리카 최고봉.", highlight: "마랑구 루트" },
+  { id: "fitzroy", name: "파타고니아 · 엘 찰텐", country: "아르헨티나 파타고니아", lat: -49.3, lon: -72.98, active: true,
+    desc: "피츠로이(3,405 m)와 세로토레(3,128 m) 화강암 첨봉 아래 빙하호를 찾아가는 로스 글라시아레스 국립공원 북부. 아르헨티나 '트레킹의 수도'.",
+    highlight: "트레스 호수(피츠로이) · 토레 호수(세로토레)" },
   { id: "torres", name: "토레스 델 파이네", country: "칠레 파타고니아", lat: -50.94, lon: -72.98, active: false,
     desc: "화강암 첨봉과 빙하호, 파타고니아의 바람 속을 걷는 W 트레일.", highlight: "W 트레일" },
 ];

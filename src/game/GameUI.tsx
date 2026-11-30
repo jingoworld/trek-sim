@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { CAI_INFO, COURSES, GEAR, GEAR_BY_ID, SLOT_LABEL, TAG_LABEL, type Gear, type Slot } from "./catalog";
+import { getRegion } from "../lookdev/region";
+import { CAI_INFO, COURSES, coursesIn, GEAR, GEAR_BY_ID, SLOT_LABEL, TAG_LABEL, type Gear, type Slot } from "./catalog";
 import {
   computeStats,
   courseLock,
@@ -219,11 +220,11 @@ export function CoursePicker({
     <div className="modal" role="dialog" aria-label="코스 선택" onClick={onClose}>
       <div className="sheet wide" onClick={(e) => e.stopPropagation()}>
         <header>
-          <h2>코스 선택 · 돌로미티</h2>
+          <h2>코스 선택 · {getRegion().title}</h2>
           <button className="x" onClick={onClose} aria-label="닫기">✕</button>
         </header>
         <ul className="courses">
-          {COURSES.map((c) => {
+          {coursesIn(getRegion().id).map((c) => {
             const lock = courseLock(c, level, stats.tags);
             const done = p.completed[c.id];
             return (
@@ -272,7 +273,7 @@ export function CoursePicker({
             );
           })}
         </ul>
-        <p className="hint">난이도는 이탈리아 산악회(CAI) 등급입니다. T 산책로 · E 일반 등산로 · EE 숙련자용 · EEA 비아페라타(헬멧·하네스 필수).</p>
+        <p className="hint">난이도는 이탈리아 산악회(CAI) 등급입니다(다른 지역 코스도 같은 기준으로 환산). T 산책로 · E 일반 등산로 · EE 숙련자용 · EEA 비아페라타(헬멧·하네스 필수).</p>
       </div>
     </div>
   );

@@ -1,14 +1,15 @@
 import * as THREE from "three";
 import { PRESETS, type Preset } from "./presets";
+import { getRegion } from "./region";
 
 /**
  * 월드 시계: 실제 6시간 = 게임 속 하루 (24h). 모든 플레이어가 같은 시각을 본다(실제 시각 기준).
- * 해·달 위치는 돌로미티(46.6°N) 7월 중순(적위 +21.5°) 기준의 태양시로 계산한다.
+ * 해·달 위치는 지역의 위도·트레킹 성수기 적위(region.ts)로 태양시 기준 계산한다.
+ *  - 돌로미티 46.6°N, 7월 중순(적위 +21.5°)
+ *  - 엘 찰텐 49.3°S, 1월 중순(적위 -21°): 해가 북쪽 하늘을 지나고, 해 뜨는 시각 약 4:15·지는 시각 약 19:45(태양시)
  */
 export const REAL_HOURS_PER_DAY = 6;
-const LAT = THREE.MathUtils.degToRad(46.62);
-const SUN_DECL = THREE.MathUtils.degToRad(21.5);
-const MOON_DECL = THREE.MathUtils.degToRad(-12);
+const rad = THREE.MathUtils.degToRad;
 
 /** 게임 시각 (0~24, 태양시). offset 은 '시간 맞추기'로 옮긴 양 */
 export function worldHour(offsetHours = 0, now = Date.now()) {
@@ -18,6 +19,7 @@ export function worldHour(offsetHours = 0, now = Date.now()) {
 
 /** 시간각·적위 → 방위각(북=0°, 시계방향)·고도각 (도) */
 function horizontal(hourAngleDeg: number, decl: number) {
+  const LAT = rad(getRegion().lat);
   const H = THREE.MathUtils.degToRad(hourAngleDeg);
   const sinEl = Math.sin(LAT) * Math.sin(decl) + Math.cos(LAT) * Math.cos(decl) * Math.cos(H);
   const el = Math.asin(sinEl);
@@ -26,21 +28,15 @@ function horizontal(hourAngleDeg: number, decl: number) {
 }
 
 export function sunAt(hour: number) {
-  return horizontal((hour - 12) * 15, SUN_DECL);
+  return horizontal((hour - 12) * 15, rad(getRegion().sunDecl));
 }
 
 /** 달: 해보다 약 10시간 늦게 뜨는 상현~보름 무렵으로 단순화 */
 export function moonAt(hour: number) {
-  return horizontal((hour - 12 - 10) * 15, MOON_DECL);
+  return horizontal((hour - 12 - 10) * 15, rad(getRegion().moonDecl));
 }
 
-/** 시간 맞추기 버튼 (태양시) */
-export const TIME_JUMPS: { id: string; label: string; hour: number }[] = [
-  { id: "morning", label: "아침", hour: 7 },
-  { id: "noon", label: "한낮", hour: 12.5 },
-  { id: "enrosadira", label: "엔로사디라", hour: 19.55 },
-  { id: "night", label: "밤", hour: 23 },
-];
+/** 시간 맞추기 버튼 (태양시): 지역별 region.ts 의 timeJumps */
 
 export type Palette = Omit<Preset, "label" | "sunAzimuth" | "sunElevation"> & { night: number };
 

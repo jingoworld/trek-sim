@@ -3,30 +3,11 @@
 import { useEffect } from "react";
 import { levelFromXp, useProfile } from "../game/profile";
 import { isTouchDevice } from "./touchInput";
+import { shortName } from "./region";
 import { AUTO_UNLOCK_LEVEL, canUseAuto, TIME_SCALES, useLookDev } from "./store";
 import type { RouteData } from "./terrainData";
 import { formatClock } from "./walk";
 
-const SHORT: Record<string, string> = {
-  "Rifugio Auronzo": "아우론초",
-  "Rifugio Lavaredo": "라바레도",
-  "Forcella Lavaredo": "포르첼라",
-  "Rifugio Locatelli": "로카텔리",
-  "Malga Langalm": "랑알름",
-  "Forcella Col di Mezzo": "콜 디 메초",
-  "Cadini Viewpoint": "전망대",
-  "Lago di Misurina": "미수리나",
-  "Lago d'Antorno": "안토르노",
-  "Auronzo di Cadore": "아우론초 마을",
-  "Val Marzon": "마르촌 입구",
-  "Sentiero Val Marzon": "등산로 시작",
-  Rienztal: "리엔츠 계곡",
-  Landro: "란드로",
-  "Galleria del Paterno": "갤러리",
-  "Forcella del Camoscio": "카모시오",
-  "Monte Paterno": "정상",
-  "Forcella Passaporto": "파사포르토",
-};
 
 export function GuideToast() {
   const toast = useLookDev((s) => s.toast);
@@ -107,14 +88,14 @@ export default function WalkHud({ route }: { route: RouteData }) {
           <div><dt>고도</dt><dd>{Math.round(s.hud.y).toLocaleString()}m</dd></div>
           <div className={lost ? "warn" : ""}>
             <dt>{lost ? "코스 이탈" : "다음"}</dt>
-            <dd>{lost ? `${Math.round(s.hud.offRoute)}m` : next ? SHORT[next.name] : "도착"}</dd>
+            <dd>{lost ? `${Math.round(s.hud.offRoute)}m` : next ? shortName(next.name) : "도착"}</dd>
           </div>
         </dl>
       </div>
       <div className="progress" aria-hidden>
         <div className="fill" style={{ width: `${pct}%` }} />
         {route.checkpoints.map((c) => (
-          <span key={c.name} className="tick" style={{ left: `${(c.d / total) * 100}%` }} title={SHORT[c.name]} />
+          <span key={c.name} className="tick" style={{ left: `${(c.d / total) * 100}%` }} title={shortName(c.name)} />
         ))}
       </div>
     </div>

@@ -2,29 +2,10 @@
 
 import { useMemo } from "react";
 import { COURSES } from "../game/catalog";
+import { getRegion, shortName } from "./region";
 import { useLookDev } from "./store";
 import type { RouteData } from "./terrainData";
 
-const SHORT: Record<string, string> = {
-  "Rifugio Auronzo": "아우론초",
-  "Rifugio Lavaredo": "라바레도",
-  "Forcella Lavaredo": "포르첼라",
-  "Rifugio Locatelli": "로카텔리",
-  "Malga Langalm": "랑알름",
-  "Forcella Col di Mezzo": "콜 디 메초",
-  "Cadini Viewpoint": "전망대",
-  "Lago di Misurina": "미수리나",
-  "Lago d'Antorno": "안토르노",
-  "Auronzo di Cadore": "아우론초 마을",
-  "Val Marzon": "마르촌 입구",
-  "Sentiero Val Marzon": "등산로 시작",
-  Rienztal: "리엔츠 계곡",
-  Landro: "란드로",
-  "Galleria del Paterno": "갤러리",
-  "Forcella del Camoscio": "카모시오",
-  "Monte Paterno": "정상",
-  "Forcella Passaporto": "파사포르토",
-};
 
 const W = 300;
 const H = 108;
@@ -84,7 +65,7 @@ export default function CoursePanel({ route }: { route: RouteData }) {
             <circle cx={geo.x(c.d)} cy={geo.y(c.y)} r={2.6} className="cp" />
             <line x1={geo.x(c.d)} x2={geo.x(c.d)} y1={H - PAD.b} y2={H - PAD.b + 3 + geo.rows[i] * 10} className="grid" />
             <text x={geo.x(c.d)} y={H - 15 + geo.rows[i] * 11} className="cpl" textAnchor="middle">
-              {SHORT[c.name] ?? c.name}
+              {shortName(c.name)}
             </text>
           </g>
         ))}
@@ -95,7 +76,7 @@ export default function CoursePanel({ route }: { route: RouteData }) {
           </g>
         )}
       </svg>
-      <p className="note">길·산장: OpenStreetMap · 고도: 남티롤 LiDAR · Copernicus DEM · 시간: DIN 33466 기준(휴식 제외)</p>
+      <p className="note">길·산장: OpenStreetMap · 고도: {getRegion().elevCredit} · 시간: DIN 33466 기준(휴식 제외)</p>
     </aside>
   );
 }

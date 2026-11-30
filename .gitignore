@@ -43,3 +43,6 @@ next-env.d.ts
 # local bundles
 *.zip
 /standalone/dist/
+
+# python
+__pycache__/

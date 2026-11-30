@@ -55,6 +55,43 @@
 - 정밀 지면 ±11 m로 넓혀 경사지 찢어짐 보완, 카메라 기본 12 m·최대 40 m
 - 개발용(`?dev`): `__walkTo(거리)`로 코스 위 순간 이동
 
+## v1.5: 파타고니아 엘 찰텐 (피츠로이 · 세로토레)
+지구본에서 '파타고니아 · 엘 찰텐' 선택 → 입장. 아르헨티나 로스 글라시아레스 국립공원 북부, 엘 찰텐 마을(약 400 m)에서 출발하는 코스 4개.
+
+| 코스 | 난이도 | 거리(편도) | 누적 상승 | 표준 시간 | 체크포인트 |
+|---|---|---|---|---|---|
+| 엘 찰텐 → 트레스 호수 (피츠로이) | EE · Lv.6 | 10.9 km | 902 m (하강 141) | 4시간 40분 | 등산로 입구 → 리오 데 라스 부엘타스 전망대 → 카프리 호수 → 포인세노 야영장 → 리오 블랑코 → 트레스 호수 |
+| 엘 찰텐 → 토레 호수 (세로토레) | E · Lv.2 | 8.8 km | 388 m | 3시간 | 등산로 입구 → 마르가리타 폭포 전망대 → 세로토레 전망대 → 데 아고스티니 야영장 → 토레 호수 전망대 |
+| 토레 호수 → 마에스트리 전망대 | E · Lv.3 | 2.2 km | 172 m | 50분 | 토레 호수 전망대 → 마에스트리 전망대 |
+| 트레스 호수 → 마드레 이 이하 → 토레 호수 | E · Lv.6 | 13.2 km | 285 m (하강 800) | 4시간 35분 | 트레스 호수 → 리오 블랑코 → 포인세노 → 마드레 호수 → 이하 호수 → 데 아고스티니 → 토레 호수 전망대 |
+
+- 코스 선: OSM 실제 등산로(Overture Maps) 최단 경로, 체크포인트 좌표는 OSM 전망대·야영장(tourism=viewpoint·camp_site)·호수 이름. 상승은 5 m 히스테리시스, 시간은 DIN 33466(휴식 제외)
+- 피츠로이 코스 마지막 급경사: 리오 블랑코 다리(8.7 km, 약 710 m) 이후 약 1.4 km 에 약 400 m (DEM 실측) — 안내서들의 '마지막 1 km 남짓·400 m·1시간'과 일치
+- 이어 걷기: 피츠로이 코스 끝(트레스 호수) = 마드레 이 이하 코스 출발, 그 끝(토레 호수 전망대) = 마에스트리 코스 출발 / 토레 코스 역방향(마을로 하산) 출발
+- 지형: Copernicus GLO-30 타일 2장(S50 W074·W073) 병합. 30 m DEM 이 화강암 첨봉을 뭉개서(피츠로이 2,858 m, 세로토레 2,593 m) OSM 정상 고도로 원뿔꼴 보정: 피츠로이 3,405 · 포인세노 3,002 · 세로토레 3,128 · 메르모즈 2,732 · 기요메 2,574 · 생텍쥐페리 2,558 · 스탄다르트 2,730 등 11개
+- 위성 색·NDVI: Sentinel-2 L2A `S2B_18FXL_20240112` (남반구 한여름, 지도 범위 구름 0.2% — SCL 로 확인). 해 방위 58.7°·고도 50.5°로 그늘 제거
+- 눈·빙하(`ice.png`): 같은 장면의 SCL 눈·얼음 분류 + OSM 빙하(natural=glacier). 셰이더가 하얀 눈·푸른 빙하 얼룩으로 칠함(모든 화질)
+- 숲: 렝가(Nothofagus pumilio) — OSM 숲 분포, 둥근 수관 활엽수(골짜기 12~22 m), 수목한계 약 1,020 m 바로 아래는 관목형(krummholz). 수목한계는 OSM 숲 고도 95~99 백분위(980~1,050 m)로 정함
+- 지형 색: 회색 화강암(층리 없음), 동쪽 스텝의 누런 풀밭
+- 해·달: 49.3°S 1월 중순(적위 −21°) — 해가 북쪽 하늘을 돌고 낮이 약 15.5시간. '붉은 피츠로이(일출)' 시간 버튼
+- 한계: 렌즈 구름 등 파타고니아 하늘은 아직 돌로미티와 같은 구름, 첨봉 모양은 30 m DEM 을 들어 올린 근사(세로 벽·얼음 버섯 없음), 토레 에거는 바로 옆 세로토레를 올리며 약 2,830 m 가 됨
+
+### 지역 구조 (v1.5)
+- 지형·데이터: `public/terrain/<지역>/` (`dolomiti/`, `fitzroy/`). standalone 빌드도 `terrain/<지역>/` 그대로 복사
+- `src/lookdev/region.ts`: 지역별 제목·부제·출처, 위도·적위(해·달), 시간 버튼, 카메라 시점, 지명 한국어, 셰이더 고도대(수목한계·너덜·화강암/돌로마이트·눈빙하), 숲 수종, 안개 기준 고도
+- 지구본(`src/globe/regions.ts`)의 active 지역 id = region.ts id. 입장하면 `store.enterRegion(id)` 가 기본 코스·시점으로
+- 코스 카탈로그(`catalog.ts`)는 `regionId` 로 지역별, 가이드 노트(`guideNotes.ts`)·코스 방향(`courseDir.ts`)은 코스 id 기준이라 그대로 동작
+- 데이터 파이프라인: `tools/regions.py`(범위·원점·DEM 타일·Overture 범위·위성 장면) + 환경 변수 `REGION`
+  ```bash
+  # 파타고니아 다시 만들기 (DEM 2타일은 copernicus-dem-30m 버킷에서)
+  BBOX=-73.15,-49.385,-72.85,-49.23 AWS_CA_BUNDLE=... python3 tools/fetch_overture.py ov_fitzroy 2026-11-18.0
+  REGION=fitzroy python3 tools/build_terrain.py Copernicus_DSM_COG_10_S50_00_W074_00_DEM.tif Copernicus_DSM_COG_10_S50_00_W073_00_DEM.tif
+  REGION=fitzroy python3 tools/build_features.py ov_fitzroy
+  REGION=fitzroy python3 tools/build_vegetation.py ov_fitzroy
+  REGION=fitzroy python3 tools/build_satellite.py
+  ```
+  (REGION 을 안 주면 돌로미티)
+
 ## v1.4: 트레치메 정밀 지형 (남티롤 LiDAR)
 - **받은 데이터**: 남티롤 자치주(Provincia autonoma di Bolzano – Alto Adige) LiDAR 지형 모델, **CC0**
   - DTM 2.5 m (`DigitalTerrainModel-2.5m`, 지표면): 근경 지도 중 남티롤 쪽(북쪽) 약 20 %, 트레치메 세 탑·파테르노·로카텔리·포르첼라 라바레도 전부 포함
@@ -136,7 +173,7 @@ npm run build:standalone   # → standalone/dist/
 ```
 
 ## 구조
-- `tools/build_terrain.py`: 지형 생성 스크립트 (Copernicus GLO-30 DEM + 남티롤 LiDAR 2.5 m → `public/terrain/near.png`, `far.png`, `hero.png`)
+- `tools/build_terrain.py`: 지형 생성 스크립트 (Copernicus GLO-30 DEM + 남티롤 LiDAR 2.5 m → `public/terrain/<지역>/near.png`, `far.png`, `hero.png`(돌로미티만))
   - 높이는 무손실 PNG에 16비트로 저장 (R·G 채널, 0.1m 단위)
   - LiDAR 가 없는 곳의 30 m DEM 은 예전처럼 보정(탑 재조형은 LiDAR 없는 봉우리에만)
   - 실행: `python3 tools/fetch_bz_dtm.py <폴더>` 후 `python3 tools/build_terrain.py Copernicus_DSM_COG_10_N46_00_E012_00_DEM.tif <폴더>/dtm25.tif <폴더>/dsm25.tif`
@@ -167,12 +204,12 @@ npm run build:standalone   # → standalone/dist/
 
 ## 첫 화면: 지구본 (`src/globe/`)
 - `GlobeScreen.tsx`: Cairn풍 지구본(셀 셰이딩·대기 테두리·별), 트레킹 지역 핀, 지역 카드, 입장 시 줌인 전환
-- `regions.ts`: 지역 10곳 (지금 입장 가능: 돌로미티). 지역 추가는 이 파일에
+- `regions.ts`: 지역 11곳 (지금 입장 가능: 돌로미티, 파타고니아 엘 찰텐). 지역 추가는 이 파일 + `src/lookdev/region.ts` + `tools/regions.py`
 - `tools/build_globe.py`: AWS Terrain Tiles(zoom 3)로 지구본 텍스처 생성 (`public/globe/earth.jpg`)
-- 흐름: 지구본 → 돌로미티 → 트레치메 장면 (왼쪽 위 "← 지구본"으로 복귀)
+- 흐름: 지구본 → 지역(돌로미티 / 파타고니아) → 장면 (왼쪽 위 "← 지구본"으로 복귀)
 
 ## 레벨·장비 시스템 (`src/game/`)
-- `catalog.ts`: 장비 15종(신발·스틱·배낭·재킷·안전장비)과 코스 4개(CAI T·E·EE·EEA). 기획 수치는 이 파일만 고치면 됨
+- `catalog.ts`: 장비 15종(신발·스틱·배낭·재킷·안전장비)과 지역별 코스(CAI T·E·EE·EEA, `regionId`). 기획 수치는 이 파일만 고치면 됨
 - `profile.ts`: 레벨·경험치·포인트·장비·숙련도·완주 기록, 브라우저(localStorage)에 저장
   - 경험치: 10 m당 1 + 오른 고도 1 m당 1 + 체크포인트 30 + 완주 300 → 트레치메 1회 완주 시 약 레벨 6
   - 포인트: 20 m당 1 + 4 m당 1 + 체크포인트 10 + 완주 100 → 장비 구매
@@ -187,8 +224,11 @@ npm run build:standalone   # → standalone/dist/
 - 지형(그 밖): Copernicus GLO-30 DEM © ESA
 - 길·건물·지명: © OpenStreetMap 기여자 (ODbL), Overture Maps 경유
 - 위성 색·식생 지수(최상급): Contains modified Copernicus Sentinel data 2023 (S2A_32TQS_20230811, AWS sentinel-cogs)
+- 파타고니아: Copernicus GLO-30 DEM © ESA, Contains modified Copernicus Sentinel data 2024 (S2B_18FXL_20240112), 길·지명·빙하 © OpenStreetMap 기여자
+- 파타고니아 코스 수치 대조: [andeshandbook 트레스 호수](https://www.andeshandbook.org/senderismo/ruta/824/laguna_de_los_tres) · [andeshandbook 토레 호수](https://www.andeshandbook.org/senderismo/ruta/825/laguna_torre) · [elchalten.com 트레스 호수](https://elchalten.com/v4/en/laguna-de-los-tres-trek-el-chalten.php) · [elchalten.com 토레 호수](https://elchalten.com/v4/en/laguna-torre-trek-el-chalten.php) · [국립공원 북부 등산로 안내(APN)](https://www.argentina.gob.ar/sites/default/files/2019/06/folleto_senderos_zona_norte_pnlg_espanol.pdf) · [Hiking Project 마드레 이 이하](https://www.hikingproject.com/trail/7022701/madre-e-hija) · [AllTrails](https://www.alltrails.com/trail/argentina/santa-cruz/el-chalten-laguna-torre-laguna-sucia)
 
 ## 다음 과제
 - 캐릭터 커스터마이징, 레벨·장비 시스템
+- 파타고니아: 렌즈 구름·강풍 하늘, 첨봉 정밀 지형(고해상 DEM), 토레스 델 파이네(칠레)
 - 베네토 지오포털 DTM 으로 남쪽(아우론초 산장·카디니) 정밀화 (지금은 서버 접속 불가)
 - 근경 풀과 들꽃, 산장 디테일(실제 외관), 등산로 번호(101·105 등) 표시

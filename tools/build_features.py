@@ -2,6 +2,7 @@
 등산로·일주 코스·산장 데이터 생성.
 
 입력: tools/fetch_overture.py 결과(segments.geojson, buildings.geojson), public/terrain/meta.json + near.png
+지역: 환경 변수 REGION (tools/regions.py). 출력은 public/terrain/<지역>/
 출력: public/terrain/trails.png  (R = 모든 길, G = 일주 코스; 근경 지형과 같은 범위, 2.5 m/px)
       public/terrain/features.json (코스 선·고도 단면·통계, 건물 직사각형)
 
@@ -18,8 +19,9 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import map_coordinates
 from shapely.geometry import LineString, Point, box, shape
 
+from regions import REGION, TERRAIN
+
 HERE = os.path.dirname(__file__)
-TERRAIN = os.path.join(HERE, "..", "public", "terrain")
 RES = 5.5  # m/px (넓어진 지도: 텍스처 한 변 4096 px 이하)
 HYST = 5.0  # m, 누적 상승 계산 임계값
 
@@ -77,8 +79,42 @@ FERRATA_RE = _re.compile(r"ferrata|klettersteig|gallerie|galleria|kriegssteig|pa
 # 자료(via-ferrata.de, ferrate365, bergsteigen.com 등): 터널 두 개 — 아래쪽 짧은 것, 위쪽 약 300 m. 안은 캄캄함
 TUNNEL_BY_NAME = {"Patern Gallerie": [[0.80, 0.88], [0.40, 0.76]]}
 
+# ---------------- 파타고니아 엘 찰텐 ----------------
+# 좌표: OSM (Overture base/infrastructure 의 tourism=viewpoint·camp_site, information, water 이름)
+# 피츠로이: 엘 찰텐 북쪽 끝 '센다 알 피츠로이' 입구 → 리오 데 라스 부엘타스 전망대 → 카프리 호수 → 포인세노 야영장
+# → 리오 블랑코(다리) → 마지막 약 1 km 급경사(상승 약 400 m) → 트레스 호수 전망(빙퇴석 마루)
+FITZROY = [
+    ("Sendero al Fitz Roy", -49.32026, -72.89502),
+    ("Mirador Río de las Vueltas", -49.31645, -72.89858),
+    ("Laguna Capri", -49.30285, -72.92968),
+    ("Campamento Poincenot", -49.28123, -72.96091),
+    ("Laguna de los Tres", -49.27979, -72.98572),
+]
+# 세로토레: 엘 찰텐 서쪽 '센다 아 라구나 토레' 입구 → 마르가리타 폭포 전망대 → 세로토레 전망대 → 데 아고스티니 야영장 → 토레 호수 전망대
+TORRE = [
+    ("Senda a Laguna Torre", -49.33128, -72.89468),
+    ("Mirador Cascada Margarita", -49.33618, -72.90434),
+    ("Mirador Cerro Torre", -49.33278, -72.92710),
+    ("Campamento De Agostini", -49.32600, -72.98650),
+    ("Mirador Laguna Torre", -49.33010, -72.98893),
+]
+# 마에스트리 전망대: 토레 호수 북쪽 빙퇴석 능선 길 (토레 호수 전망대에서 연장)
+MAESTRI = [
+    ("Mirador Laguna Torre", -49.33010, -72.98893),
+    ("Mirador Maestri", -49.31653, -73.00512),
+]
+# 트레스 호수 → 포인세노 → 마드레·이하 호수 연결로(공원 안내: 피츠로이 길과 토레 길을 잇는 길) → 토레 호수 전망대
+MADREHIJA = [
+    ("Laguna de los Tres", -49.27979, -72.98572),
+    ("Campamento Poincenot", -49.28123, -72.96091),
+    ("Laguna Madre", -49.29687, -72.95620),
+    ("Laguna Hija", -49.30570, -72.95288),
+    ("Campamento De Agostini", -49.32600, -72.98650),
+    ("Mirador Laguna Torre", -49.33010, -72.98893),
+]
+
 # 모드: loop(일주) / outback(왕복) / oneway(편도)
-COURSES = {
+COURSES_DOLOMITI = {
     "trecime": (ROUTE, "loop"),
     "cadini": (CADINI, "outback"),
     "misurina": (MISURINA, "oneway", "wpen"),
@@ -86,7 +122,21 @@ COURSES = {
     "landro": (LANDRO, "oneway", "wpen"),
     "paterno": (PATERNO, "loop", "wpen"),
 }
+COURSES_FITZROY = {
+    "fitzroy": (FITZROY, "oneway", "wpen"),
+    "torre": (TORRE, "oneway", "wpen"),
+    "maestri": (MAESTRI, "oneway", "wpen"),
+    "madrehija": (MADREHIJA, "oneway", "wpen"),
+}
+# 코스가 강을 건너는 다리 = 체크포인트 (이름, OSM 강 이름). 피츠로이: 리오 블랑코 다리부터 마지막 급경사
+RIVER_CPS = {"fitzroy": [("Río Blanco", "Río Blanco")]}
+COURSES = {"dolomiti": COURSES_DOLOMITI, "fitzroy": COURSES_FITZROY}[REGION]
+MAIN_COURSE = {"dolomiti": "trecime", "fitzroy": "fitzroy"}[REGION]
 COURSE_NAMES = {
+    "fitzroy": "Laguna de los Tres (Fitz Roy)",
+    "torre": "Laguna Torre (Cerro Torre)",
+    "maestri": "Mirador Maestri",
+    "madrehija": "Laguna de los Tres - Madre e Hija - Laguna Torre",
     "trecime": "Giro delle Tre Cime",
     "cadini": "Cadini di Misurina viewpoint",
     "misurina": "Lago di Misurina - Rifugio Auronzo",
@@ -103,7 +153,7 @@ TRAIL_CLASSES = {"path", "footway", "bridleway", "steps", "track"}
 WIDTH = {"path": 2.2, "footway": 2.0, "steps": 2.0, "track": 3.5, "service": 5.0, "unclassified": 5.5,
          "residential": 5.0, "pedestrian": 4.0, "unknown": 2.2}
 
-meta = json.load(open(os.path.join(TERRAIN, "meta.json")))
+meta = json.load(open(os.path.join(TERRAIN, "meta.json")))  # build_terrain.py 결과
 LAT0, LON0 = meta["origin"]["lat"], meta["origin"]["lon"]
 M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
 M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
@@ -138,14 +188,28 @@ def elev(x, z):
     return out
 
 
+RIVERS = {}
+
+
 def main():
     src = sys.argv[1]
     segs = json.load(open(os.path.join(src, "segments.geojson")))["features"]
+    RIVERS.clear()
+    wpath0 = os.path.join(src, "water.geojson")
+    if RIVER_CPS.get(REGION) and os.path.exists(wpath0):
+        for f in json.load(open(wpath0))["features"]:
+            nm0 = (f["properties"].get("names") or {}).get("primary")
+            if f["geometry"]["type"] in ("LineString", "MultiLineString") and nm0:
+                gg = shape(f["geometry"])
+                for part in ([gg] if gg.geom_type == "LineString" else list(gg.geoms)):
+                    RIVERS.setdefault(nm0, []).append(LineString([loc(x, y) for x, y in part.coords]))
 
     # ---- 길 그래프 ----
     g = nx.Graph()
     lines = []
     for f in segs:
+        if f["properties"].get("subtype") == "water":
+            continue  # 여객선 항로 (파타고니아 피오르)
         cls = f["properties"].get("class") or "unknown"
         nm = ((f["properties"].get("names") or {}) or {}).get("primary") or ""
         # 터널 구간 (Overture road_flags: is_tunnel, between=[시작, 끝] 비율)
@@ -290,6 +354,17 @@ def main():
             dcp = 0.0 if j == 0 else rawcum[wp_idx[j]] * scale
             i = int(np.argmin(np.abs(cum - dcp)))
             checkpoints.append(dict(name=name, d=round(float(cum[i]), 1), y=round(float(ys[i]), 1)))
+        # 강을 건너는 곳을 체크포인트로 (다리 위치를 지도 데이터의 강 선과 코스의 교차점으로 찾음)
+        for cname, river in RIVER_CPS.get(REGION, []):
+            for rl in RIVERS.get(river, []):
+                hit = ls.intersection(rl)
+                for q in ([hit] if hit.geom_type == "Point" else list(getattr(hit, "geoms", []))):
+                    if q.geom_type != "Point":
+                        continue
+                    i = int(np.argmin(((pts - (q.x, q.y)) ** 2).sum(1)))
+                    if all(abs(cp["d"] - cum[i]) > 150 for cp in checkpoints):
+                        checkpoints.append(dict(name=cname, d=round(float(cum[i]), 1), y=round(float(ys[i]), 1)))
+        checkpoints.sort(key=lambda cp: cp["d"])
 
         stats = dict(km=round(km, 2), ascent=round(up), descent=round(down), hours=round(hours, 2),
                      min=round(float(ys.min())), max=round(float(ys.max())))
@@ -330,7 +405,7 @@ def main():
                     checkpoints=checkpoints, junctions=junctions, ferrata=ferrata, tunnels=tunnels)
 
     courses = {cid: build_course(*spec) for cid, spec in COURSES.items()}
-    route = courses["trecime"]
+    route = courses[MAIN_COURSE]
     path, pts = route["path"], route["pts"]
 
     # ---- 래스터: R=모든 길, G=코스, B=코스 정밀 지면 구역(±6.5 m, 이 안의 거친 지형은 그리지 않음) ----
@@ -426,6 +501,15 @@ def main():
                 if len(ring) < 4:
                     continue
                 y = float(np.percentile(elev(xs, zs), 20))
+                if REGION != "dolomiti":
+                    # Copernicus DEM 은 호수 면을 평평하게 채워 두므로 수면이 호수 안 지형보다 낮으면 묻힘 → 안쪽 지형 85 백분위 + 0.3 m 이상 (만든 지형의 잔물결 높이까지 덮음)
+                    x0b, z0b, x1b, z1b = lp.bounds
+                    gx, gz = np.meshgrid(np.arange(x0b, x1b, 10.0), np.arange(z0b, z1b, 10.0))
+                    inside = [Point(a, b).within(lp) for a, b in zip(gx.ravel(), gz.ravel())]
+                    if any(inside):
+                        ins = elev(gx.ravel()[inside], gz.ravel()[inside])
+                        cap = float(np.percentile(elev(xs, zs), 60)) + 3.0  # 빙하 혀가 걸친 호수(토레) 범람 방지
+                        y = min(max(y, float(np.percentile(ins, 85)) + 0.3), max(cap, y))
                 lakes.append(dict(name=nm, y=round(y, 1), ring=[[round(float(a), 1), round(float(b), 1)] for a, b in ring]))
     print(f"  lakes: {len(lakes)}")
 
@@ -441,8 +525,8 @@ def main():
         source="Overture Maps (OpenStreetMap contributors, ODbL)",
         trailsRaster=dict(x0=G["x0"], z0=G["z0"], width=W, height=Ht, res=RES),
         courses=cj,
-        route=cj["trecime"],
-        junctions=cj["trecime"]["junctions"],
+        route=cj[MAIN_COURSE],
+        junctions=cj[MAIN_COURSE]["junctions"],
         buildings=bld,
         lakes=lakes,
         corridorHalfWidth=6.5,

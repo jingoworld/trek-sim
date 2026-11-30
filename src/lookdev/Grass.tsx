@@ -5,6 +5,7 @@ import { useEffect, useMemo } from "react";
 import * as THREE from "three";
 import { makeFlatMaterial } from "./materials";
 import { real } from "./realism";
+import { getRegion } from "./region";
 import { BED_HALF, getGround } from "./ground";
 import type { TerrainData } from "./terrainData";
 
@@ -141,7 +142,7 @@ export default function Grass({ data, radius }: { data: TerrainData; radius: num
         vec4 veg = texture2D(uVegV, ((wxz - uVegRectV.xy) / 10.0 + 0.5) / uVegRectV.zw);
         green = smoothstep(0.32, 0.5, veg.b);
         float keep = green * (1.0 - smoothstep(0.32, 0.5, trs.r)) * (1.0 - step(0.5, onBed))
-          * (1.0 - smoothstep(0.55, 0.8, sl)) * (1.0 - smoothstep(2450.0, 2650.0, y0)) * mix(1.0, 0.35, veg.r);
+          * (1.0 - smoothstep(0.55, 0.8, sl)) * (1.0 - smoothstep(${(getRegion().shader.treeLine + 300).toFixed(1)}, ${(getRegion().shader.treeLine + 500).toFixed(1)}, y0)) * mix(1.0, 0.35, veg.r);
         float fadeD = 1.0 - smoothstep(uRadius * 0.55, uRadius, dist);
         // 풀밭이 확실하면 빽빽하게, 경계는 성기게
         float hgt = (0.12 + r3 * 0.18) * step(r1, keep * 1.6) * fadeD * (1.0 - step(0.98, veg.g));

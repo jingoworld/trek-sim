@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { DEV_MODE } from "../game/profile";
+import { getRegion, setRegionConfig } from "./region";
 import { worldHour } from "./worldClock";
 import type { PresetId, ViewId } from "./presets";
 
@@ -63,6 +64,8 @@ interface LookDevState {
   restartToken: number;
   pointerLocked: boolean;
   screen: "globe" | "region";
+  region: string; // 지금 들어온 지역 (region.ts 의 id)
+  enterRegion: (id: string) => void;
   panel: null | "gear" | "courses";
   resumeToken: number;
   viewToken: number;
@@ -120,6 +123,13 @@ export const useLookDev = create<LookDevState>((set) => ({
   restartToken: 0,
   pointerLocked: false,
   screen: "globe",
+  region: "dolomiti",
+  // 지역 입장: 지역 설정을 바꾸고 그 지역의 기본 코스·시점으로
+  enterRegion: (id) => {
+    setRegionConfig(id);
+    const r = getRegion();
+    set({ region: r.id, course: r.defaultCourse, reverse: false, view: r.defaultView, screen: "region", mode: "free", panel: null, playing: false, finished: false });
+  },
   panel: null,
   resumeToken: 0,
   viewToken: 0,

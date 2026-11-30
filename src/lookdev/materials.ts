@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { CLOUD_GLSL, DETAIL_GLSL, real } from "./realism";
+import { getRegion } from "./region";
 
 /**
  * 공유 대기(atmosphere) 유니폼. 지형·바위·하늘이 같은 값을 써서 지평선이 이어진다.
@@ -10,7 +11,12 @@ let FBM_OCTAVES = 4;
 export function setShaderOctaves(n: number) {
   FBM_OCTAVES = n;
 }
-const octDefine = () => `#define FBM_OCT ${FBM_OCTAVES}\n` + (REALISTIC ? "#define REALISTIC\n" : "");
+/** 지역별 지형 고도대·암석 (region.ts) */
+const regionDefine = () => {
+  const r = getRegion().shader;
+  return `#define TREE_LINE ${r.treeLine.toFixed(1)}\n#define SCRUB_LINE ${r.scrubLine.toFixed(1)}\n#define SCREE_H ${r.screeH.toFixed(1)}\n` + (r.granite ? "#define GRANITE\n" : "");
+};
+const octDefine = () => `#define FBM_OCT ${FBM_OCTAVES}\n` + (REALISTIC ? "#define REALISTIC\n" : "") + regionDefine();
 
 /** 최상급 '사실적' 화질: 툰 대신 물리 기반 재질 + 위성 색 + 디테일 + 볼류메트릭 구름. 재질을 만들기 전에 정한다 */
 let REALISTIC = false;
@@ -18,7 +24,7 @@ export function setRealistic(on: boolean) {
   REALISTIC = on;
 }
 export const isRealistic = () => REALISTIC;
-const rkey = () => (REALISTIC ? "-R" : "");
+const rkey = () => (REALISTIC ? "-R" : "") + "-" + getRegion().id;
 
 /** 기본 재질: 툰(셀 셰이딩) 또는 사실적(PBR) */
 function baseMaterial(roughness = 0.92, extra: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial | THREE.MeshToonMaterial {
@@ -92,6 +98,9 @@ uniform sampler2D uSat; uniform vec4 uSatRect;
 #ifdef TERRAIN_VEG
 uniform sampler2D uVeg; uniform vec4 uVegRect; // xy = 원점, zw = 텍스처 크기(px)
 #endif
+#ifdef TERRAIN_ICE
+uniform sampler2D uIce; // 눈·빙하 (Sentinel-2 눈 분류 + OSM 빙하), 식생과 같은 10 m 격자
+#endif
 vec3 srgb(float r, float g, float b){ return pow(vec3(r,g,b), vec3(2.2)); }
 vec3 terrainAlbedo(vec3 p, vec3 n){
   float slope = 1.0 - n.y;
@@ -107,6 +116,13 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   meadow *= mix(0.94, 1.03, smoothstep(0.45, 0.55, vnoise(p * 0.21)));
   vec3 mugo   = srgb(0.22, 0.34, 0.19);
   vec3 scree  = mix(srgb(0.70, 0.68, 0.62), srgb(0.80, 0.78, 0.72), n3);
+#ifdef GRANITE
+  // 파타고니아: 마른 초원(스텝)이 섞인 누런 풀밭, 회색 화강암 (층리 없음, 굵은 결정 얼룩)
+  meadow = mix(meadow, srgb(0.60, 0.56, 0.37), 0.45);
+  scree = mix(srgb(0.55, 0.53, 0.50), srgb(0.66, 0.64, 0.60), n3);
+  vec3 rock = srgb(0.60, 0.58, 0.56) * mix(0.88, 1.06, vnoise(p * 0.3));
+  rock = mix(rock, rock * srgb(0.95, 0.86, 0.74), smoothstep(0.45, 0.8, n1)); // 붉은 기 도는 화강암 얼룩
+#else
   vec3 rock   = srgb(0.83, 0.79, 0.71);
 
   // 돌로미아 석회암 지층: 불규칙한 수평 띠. 멀어지면(픽셀당 띠가 촘촘하면) 흐려져 줄무늬 앨리어싱 방지
@@ -117,33 +133,41 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   float fine = fract(h / 7.0 + n3);
   rock *= mix(1.0, mix(0.95, 1.0, step(0.3, fine)), (1.0 - smoothstep(0.1, 0.4, fwidth(h / 7.0))));
   rock = mix(rock, rock * srgb(0.93, 0.87, 0.78), smoothstep(0.4, 0.75, n1));
+#endif
   // 검은 물자국 (수직 줄무늬)
   float streak = vnoise(vec3(p.x * 0.045, p.y * 0.003, p.z * 0.045));
   rock = mix(rock, rock * 0.58, smoothstep(0.62, 0.8, streak) * smoothstep(0.55, 0.9, slope));
 
-  float treeLine = 2020.0 + n1 * 160.0;
+  float treeLine = (TREE_LINE - 130.0) + n1 * 160.0;
   vec3 col = meadow;
 #ifdef TERRAIN_VEG
   // 실제 숲·눈잣나무 분포(OSM). 10 m 격자 경계는 노이즈로 들쭉날쭉하게
   vec2 vuv = ((p.xz - uVegRect.xy) / 10.0 + 0.5) / uVegRect.zw;
   vec4 veg = texture2D(uVeg, vuv);
   float edge = (n3 - 0.5) * 0.35 + (vnoise(p * 0.05) - 0.5) * 0.25;
-  float mugoAmt = smoothstep(0.4, 0.6, veg.g + edge) * (1.0 - smoothstep(2300.0, 2450.0, h));
+  float mugoAmt = smoothstep(0.4, 0.6, veg.g + edge) * (1.0 - smoothstep(SCRUB_LINE, SCRUB_LINE + 150.0, h));
   col = mix(col, mugo * mix(0.85, 1.08, n3), mugoAmt);
-  float forestAmt = smoothstep(0.4, 0.6, veg.r + edge) * (1.0 - smoothstep(2150.0, 2300.0, h));
+  float forestAmt = smoothstep(0.4, 0.6, veg.r + edge) * (1.0 - smoothstep(TREE_LINE, TREE_LINE + 150.0, h));
   col = mix(col, forest * mix(0.85, 1.1, n2), forestAmt);
 #else
   // 눈잣나무(무고소나무) 군락
-  float mugoAmt = smoothstep(0.52, 0.6, n2 + 0.25 * (1.0 - smoothstep(2050.0, 2350.0, h)) - 0.12);
-  col = mix(col, mugo, mugoAmt * (1.0 - smoothstep(2250.0, 2380.0, h)));
+  float mugoAmt = smoothstep(0.52, 0.6, n2 + 0.25 * (1.0 - smoothstep(TREE_LINE - 100.0, TREE_LINE + 200.0, h)) - 0.12);
+  col = mix(col, mugo, mugoAmt * (1.0 - smoothstep(TREE_LINE + 100.0, TREE_LINE + 230.0, h)));
   col = mix(forest, col, smoothstep(treeLine - 25.0, treeLine + 25.0, h));
 #endif
   // 너덜: 경사 + 고도
-  float screeAmt = smoothstep(0.16, 0.26, slope + (h - 2300.0) / 800.0 + (n2 - 0.5) * 0.3);
+  float screeAmt = smoothstep(0.16, 0.26, slope + (h - SCREE_H) / 800.0 + (n2 - 0.5) * 0.3);
   col = mix(col, scree, screeAmt);
   // 암벽
   float rockAmt = smoothstep(0.44, 0.52, slope + (n3 - 0.5) * 0.1);
   col = mix(col, rock, rockAmt);
+  float iceAmt = 0.0;
+#ifdef TERRAIN_ICE
+  // 눈·빙하: 가장자리를 노이즈로 들쭉날쭉하게, 아주 가파른 벽은 바위가 드러남
+  iceAmt = smoothstep(0.38, 0.62, texture2D(uIce, ((p.xz - uVegRect.xy) / 10.0 + 0.5) / uVegRect.zw).r + (n3 - 0.5) * 0.3);
+  vec3 snowC = mix(srgb(0.95, 0.97, 1.0), srgb(0.74, 0.84, 0.93), smoothstep(0.55, 0.85, n2) * 0.7); // 푸른 빙하 얼음 얼룩
+  col = mix(col, snowC, iceAmt * (1.0 - smoothstep(0.55, 0.75, slope) * 0.7));
+#endif
 #ifdef REALISTIC
   // 위성 색(Sentinel-2, 그늘 제거한 알베도). 절벽은 위성에 거의 안 찍히므로 석회암 색을 섞음
   vec2 suv = (p.xz - uSatRect.xy) / uSatRect.zw;
@@ -152,12 +176,19 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     sat = max(mix(vec3(dot(sat, vec3(0.3, 0.59, 0.11))), sat, 1.18), 0.0); // 톤매핑이 빼는 채도 보정
     sat *= mix(1.0, 0.8, smoothstep(0.15, 0.45, dot(sat, vec3(0.3, 0.59, 0.11)))); // 밝은 너덜이 눈처럼 뜨지 않게
     float sl = dot(sat, vec3(0.3, 0.59, 0.11));
+#ifdef GRANITE
+    // 화강암 절벽: 층리 대신 굵은 결정 얼룩과 세로 균열
+    vec3 rockR = rock * mix(0.75, 1.0, smoothstep(0.08, 0.3, sl)) * 0.65;
+    rockR *= mix(0.72, 1.12, detailTri(p, n, 47.0).b) * mix(0.8, 1.05, smoothstep(0.3, 0.7, vnoise(vec3(p.x * 0.08, p.y * 0.01, p.z * 0.08))));
+    col = mix(sat * 0.92, rockR, rockAmt * 0.85 * (1.0 - iceAmt * 0.6));
+#else
     // 돌로마이트 절벽: 수평 층리(약 11 m·35 m 띠)와 턱, 큰 얼룩, 세로 물자국
     float bed = smoothstep(0.82, 0.95, fract(h / 11.0 + n2 * 0.6 + n1)) + 0.6 * smoothstep(0.88, 0.97, fract(h / 35.0 + n1 * 1.3));
     vec3 rockR = rock * mix(0.75, 1.0, smoothstep(0.08, 0.3, sl)) * 0.6;
     rockR *= mix(1.0, 0.62, bed * (1.0 - smoothstep(0.1, 0.6, fwidth(h / 11.0))));
     rockR *= mix(0.72, 1.12, detailTri(p, n, 47.0).b) * mix(vec3(1.0), vec3(1.05, 0.98, 0.86), smoothstep(0.5, 0.8, n1));
     col = mix(sat * 0.92, rockR, rockAmt * 0.85);
+#endif
   } else {
     col *= 0.55;
   }
@@ -404,6 +435,8 @@ const gradientMap = () => (gradient ??= makeGradientMap());
 export interface VegTex {
   tex: THREE.Texture;
   rect: THREE.Vector4;
+  /** 눈·빙하 (식생과 같은 격자). 없는 지역은 undefined */
+  ice?: THREE.Texture;
 }
 
 export function makeTerrainMaterial(
@@ -420,6 +453,7 @@ export function makeTerrainMaterial(
   }
   if (trails) m.defines = corridor ? { TERRAIN_TRAILS: "", CORRIDOR_MESH: "" } : { TERRAIN_TRAILS: "" };
   if (trails?.veg) m.defines = { ...m.defines, TERRAIN_VEG: "" };
+  if (trails?.veg?.ice) m.defines = { ...m.defines, TERRAIN_ICE: "" };
   if (corridor) {
     // 정밀 지면이 경계에서 거친 지형과 겹쳐도 앞에 보이도록
     m.polygonOffset = true;
@@ -433,12 +467,13 @@ export function makeTerrainMaterial(
       if (trails.veg) {
         s.uniforms.uVeg = { value: trails.veg.tex };
         s.uniforms.uVegRect = { value: trails.veg.rect };
+        if (trails.veg.ice) s.uniforms.uIce = { value: trails.veg.ice };
       }
     }
     injectAtmosphere(s, { terrain: true, far, nearRect });
   };
   m.customProgramCacheKey = () =>
-    (far ? "terrain-far" : corridor ? "terrain-corridor" : "terrain-near") + (trails?.veg ? "-veg" : "") + FBM_OCTAVES + rkey();
+    (far ? "terrain-far" : corridor ? "terrain-corridor" : "terrain-near") + (trails?.veg ? "-veg" : "") + (trails?.veg?.ice ? "-ice" : "") + FBM_OCTAVES + rkey();
   return m;
 }
 

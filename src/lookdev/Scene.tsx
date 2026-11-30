@@ -20,7 +20,7 @@ import RouteMarkers from "./RouteMarkers";
 import Walker from "./Walker";
 import { OutlineEffect } from "./OutlineEffect";
 import type { QualitySpec } from "./quality";
-import { type ViewId } from "./presets";
+import { getRegion } from "./region";
 import { moonAt, newBlended, paletteAt, sunAt, worldHour } from "./worldClock";
 import { useLookDev } from "./store";
 import { buildChunk, buildGeometry, heightAt, terrainHeight, vegTex, type TerrainData } from "./terrainData";
@@ -189,7 +189,7 @@ function Boulders({ data, count }: { data: TerrainData; count: number }) {
       const dx = (heightAt(h, grid, x + 5, z) - heightAt(h, grid, x - 5, z)) / 10;
       const dz = (heightAt(h, grid, x, z + 5) - heightAt(h, grid, x, z - 5)) / 10;
       const slope = Math.hypot(dx, dz);
-      if (y < 2200 || slope < 0.25 || slope > 1.0 || nearRoute(x, z)) continue;
+      if (y < getRegion().shader.treeLine + 50 || slope < 0.25 || slope > 1.0 || nearRoute(x, z)) continue;
       const s = 0.4 + Math.pow(rand(), 3) * 4.5;
       e.set(rand() * 6.28, rand() * 6.28, rand() * 6.28);
       q.setFromEuler(e);
@@ -391,25 +391,13 @@ function Atmosphere({
   );
 }
 
-// ---------- 카메라 시점 ----------
+// ---------- 카메라 시점 (지역별: region.ts) ----------
 function useViewpoints(data: TerrainData) {
   return useMemo(() => {
     const L = Object.fromEntries(data.landmarks.map((l) => [l.name, l]));
     const ground = (x: number, z: number) => terrainHeight(data, x, z);
     const eye = (x: number, z: number, up = 1.7) => new THREE.Vector3(x, ground(x, z) + up, z);
-    const loc = L["Rifugio Locatelli"];
-    const fl = L["Forcella Lavaredo"];
-    const au = L["Rifugio Auronzo"];
-    const cv = L["Cadini Viewpoint"];
-    const cc = L["Cima Cadin di Misurina"];
-    const v: Record<ViewId, { pos: THREE.Vector3; target: THREE.Vector3 }> = {
-      locatelli: { pos: eye(loc.x - 75, loc.z + 45, 6), target: new THREE.Vector3(60, 2600, 90) },
-      forcella: { pos: eye(fl.x + 120, fl.z - 380, 8), target: new THREE.Vector3(-80, 2640, 20) },
-      auronzo: { pos: eye(au.x + 20, au.z + 210, 12), target: new THREE.Vector3(0, 2720, 90) },
-      aerial: { pos: new THREE.Vector3(3100, 3500, -3200), target: new THREE.Vector3(200, 2600, -100) },
-      cadini: { pos: eye(cv.x - 10, cv.z - 25, 4), target: new THREE.Vector3(cc.x, cc.y - 60, cc.z) },
-    };
-    return v;
+    return getRegion().views(L, eye);
   }, [data]);
 }
 
@@ -424,7 +412,7 @@ function CameraRig({ data }: { data: TerrainData }) {
   const first = useRef(true);
 
   useEffect(() => {
-    const v = views[view];
+    const v = views[view] ?? Object.values(views)[0];
     if (first.current && controls.current) {
       first.current = false;
       camera.position.copy(v.pos);
@@ -446,7 +434,7 @@ function CameraRig({ data }: { data: TerrainData }) {
     if (!a || !controls.current) return;
     a.t = Math.min(1, a.t + dt / 2.5);
     const s = a.t * a.t * (3 - 2 * a.t);
-    const v = views[view];
+    const v = views[view] ?? Object.values(views)[0];
     camera.position.lerpVectors(a.fromP, v.pos, s);
     controls.current.target.lerpVectors(a.fromT, v.target, s);
     controls.current.update();
@@ -468,29 +456,7 @@ function CameraRig({ data }: { data: TerrainData }) {
   );
 }
 
-// ---------- 지명 라벨 ----------
-const KO: Record<string, string> = {
-  "Rifugio Auronzo": "아우론초 산장 2,320m",
-  "Maria Ausiliatrice": "마리아 아우실리아트리체 예배당",
-  "Rifugio Lavaredo": "라바레도 산장 2,344m",
-  "Forcella Lavaredo": "포르첼라 라바레도 2,454m",
-  "Rifugio Locatelli": "로카텔리 산장 2,405m",
-  "Malga Langalm": "말가 랑알름",
-  "Forcella Col di Mezzo": "포르첼라 콜 디 메초 2,315m",
-  "Monte Paterno": "몬테 파테르노 2,744m",
-  "Lago dei Piani": "피아니 호수",
-  "Cima Ovest": "치마 오베스트 2,973m",
-  "Cima Grande": "치마 그란데 2,999m",
-  "Cima Piccola": "치마 피콜라 2,857m",
-  "Cadini Viewpoint": "카디니 전망대",
-  "Rifugio Fonda Savio": "폰다 사비오 산장",
-  "Cima Cadin di Misurina": "치마 카딘 디 미수리나 2,670m",
-  "Lago di Misurina": "미수리나 호수 1,754m",
-  "Auronzo di Cadore": "아우론초 디 카도레",
-  Landro: "란드로 · 드라이 친넨 호텔",
-  "Forcella del Camoscio": "포르첼라 델 카모시오",
-};
-
+// ---------- 지명 라벨 (한국어 이름: region.ts) ----------
 function Labels({ data }: { data: TerrainData }) {
   const on = useLookDev((s) => s.labels);
   const { gl, camera, size } = useThree();
@@ -503,7 +469,7 @@ function Labels({ data }: { data: TerrainData }) {
     const nodes = data.landmarks.map((l) => {
       const d = document.createElement("div");
       d.className = `lbl lbl-${l.kind}`;
-      d.textContent = KO[l.name] ?? l.name;
+      d.textContent = getRegion().labelsKo[l.name] ?? l.name;
       parent.appendChild(d);
       return d;
     });

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { getRegion, terrainBase } from "./region";
 
 export interface Grid {
   width: number;
@@ -74,10 +75,11 @@ export interface TerrainData {
   trailMask: Uint8Array;
   /** 식생 (근경 범위, 10 m/px): R = 숲, G = 눈잣나무 덤불, B = 식생 지수 NDVI(Sentinel-2). 없으면 null */
   veg: { tex: THREE.Texture; px: Uint8ClampedArray; width: number; height: number } | null;
+  /** 눈·빙하 (근경 범위, 10 m/px, R = 0~1). 파타고니아처럼 빙하가 있는 지역만 */
+  ice?: THREE.Texture | null;
 }
 
-// 정적 단일 페이지 빌드(standalone)에서는 window.TERRAIN_BASE = "terrain/" 로 상대 경로를 쓴다
-const BASE = (globalThis as { TERRAIN_BASE?: string }).TERRAIN_BASE ?? "/terrain/";
+// 지역별 폴더 public/terrain/<지역>/ (정적 단일 페이지 빌드는 window.TERRAIN_BASE = "terrain/" 상대 경로)
 
 /** 격자 솎기: f 칸마다 한 점 (모바일용, 삼각형 1/f²). 캐릭터·흙길도 같은 격자를 쓰므로 지면과 어긋나지 않음 */
 function decimate(h: Float32Array, g: Grid, f: number): { h: Float32Array; grid: Grid } {
@@ -90,21 +92,24 @@ function decimate(h: Float32Array, g: Grid, f: number): { h: Float32Array; grid:
 }
 
 export async function loadTerrain(decimateBy = 1, withHero = false): Promise<TerrainData> {
+  const BASE = terrainBase();
   const meta = await fetch(`${BASE}meta.json`).then((r) => r.json());
   const useHero = withHero && decimateBy === 1 && !!meta.hero;
-  const [nearBuf, farBuf, features, trails, veg, heroBuf] = await Promise.all([
+  const [nearBuf, farBuf, features, trails, veg, heroBuf, ice] = await Promise.all([
     decodeHeightPng(`${BASE}near.png`),
     decodeHeightPng(`${BASE}far.png`),
     fetch(`${BASE}features.json`).then((r) => r.json()),
     loadDataTexture(`${BASE}trails.png`),
     loadDataTexture(`${BASE}veg.png`).catch(() => null),
     useHero ? decodeHeightPng(`${BASE}hero.png`).catch(() => null) : Promise.resolve(null),
+    getRegion().shader.ice ? loadDataTexture(`${BASE}ice.png`).catch(() => null) : Promise.resolve(null),
   ]);
   return {
     features,
     trails: trails.tex,
     trailMask: trails.mask,
     veg: veg && { tex: veg.tex, px: veg.px, width: veg.width, height: veg.height },
+    ice: ice?.tex ?? null,
     near: decimate(nearBuf, meta.near, decimateBy),
     far: decimate(farBuf, meta.far, decimateBy),
     hero: heroBuf ? { grid: meta.hero as Grid, h: heroBuf } : null,
@@ -296,16 +301,16 @@ export function buildChunk(h: Float32Array, g: Grid, c0: number, r0: number, c1:
 }
 
 /** 셰이더용 식생 텍스처 정보 (원점은 근경 격자 원점, 10 m/px) */
-export function vegTex(d: TerrainData): { tex: THREE.Texture; rect: THREE.Vector4 } | undefined {
+export function vegTex(d: TerrainData): { tex: THREE.Texture; rect: THREE.Vector4; ice?: THREE.Texture } | undefined {
   if (!d.veg) return undefined;
   const g = d.near.grid;
-  return { tex: d.veg.tex, rect: new THREE.Vector4(g.x0, g.z0, d.veg.width, d.veg.height) };
+  return { tex: d.veg.tex, rect: new THREE.Vector4(g.x0, g.z0, d.veg.width, d.veg.height), ice: d.ice ?? undefined };
 }
 
 /** 위성 알베도(sat.jpg, 10 m/px, sRGB) — 최상급 사실적 화질에서만. rect: xy 원점, zw 크기(m) */
 export async function loadSatellite(d: TerrainData): Promise<{ tex: THREE.Texture; rect: THREE.Vector4 } | null> {
   try {
-    const res = await fetch(`${BASE}sat.jpg`);
+    const res = await fetch(`${terrainBase()}sat.jpg`);
     if (!res.ok) return null;
     const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: "none" });
     const tex = new THREE.Texture(bmp);

@@ -1,13 +1,13 @@
 """
-Tre Cime di Lavaredo terrain builder (look-dev).
+지형 생성 (지역별). 기본은 돌로미티 트레치메, REGION=fitzroy 는 파타고니아 엘 찰텐.
 
-Input : Copernicus GLO-30 DEM tile (N46 E012)
-        https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N46_00_E012_00_DEM/Copernicus_DSM_COG_10_N46_00_E012_00_DEM.tif
-Output: public/terrain/near.png, far.png, meta.json
+Input : Copernicus GLO-30 DEM tile(s) (AWS 공개 버킷 copernicus-dem-30m)
+        https://copernicus-dem-30m.s3.amazonaws.com/<tile>/<tile>.tif  (tools/regions.py 의 dem_tiles)
+Output: public/terrain/<region>/near.png, far.png, meta.json
         PNG: 16-bit height in R (high byte) + G (low byte), h = (R*256+G)/10 - 100 m (0.1 m, lossless)
         row 0 = north
 
-Local frame: origin = Cima Grande summit (46.61944N, 12.30254E, OSM)
+Local frame: origin = tools/regions.py (돌로미티: Cima Grande 정상, 파타고니아: 피츠로이 정상)
   x = east (m), z = south (m)  -> three.js: -z is north, y = elevation (m, real)
 
 Precise terrain: South Tyrol LiDAR DTM 2.5 m (+ DSM 2.5 m on bare rock above ~2,500 m so
@@ -19,7 +19,13 @@ the tower summits are not clipped by the ground filter), CC0, Provincia autonoma
   - TOWERS re-sculpting (old 30 m workaround) only runs for a tower whose summit has no LiDAR.
 Download the LiDAR with tools/fetch_bz_dtm.py.
 
-usage: python3 tools/build_terrain.py <cop30.tif> [<dtm25.tif> <dsm25.tif>]
+
+Patagonia (REGION=fitzroy): Copernicus only. 30 m DEM squashes the granite spires
+(~2860 m for the 3405 m Fitz Roy, ~2590 m for the 3128 m Cerro Torre), so SPIRES are lifted
+cone-wise to their real summit heights (OSM natural=peak).
+
+usage: python3 tools/build_terrain.py <cop30.tif> [<dtm25.tif> <dsm25.tif>]      (돌로미티, 기본)
+       REGION=fitzroy python3 tools/build_terrain.py <cop30 tile> [<cop30 tile> ...]
 """
 import json
 import math
@@ -28,26 +34,21 @@ import sys
 
 import numpy as np
 import rasterio
+from rasterio.merge import merge
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
-LAT0, LON0 = 46.61944, 12.30254
-M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
-M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
+from regions import LAT0, LON0, M_LAT, M_LON, ORIGIN_NAME, R, REGION, TERRAIN as OUT, to_local
 
-OUT = os.path.join(os.path.dirname(__file__), "..", "public", "terrain")
-
-# near: walkable / hero area (includes Cadini di Misurina, Paterno, Locatelli)
-NEAR = dict(lat=(46.535, 46.648), lon=(12.205, 12.460), cell=12.5)
-# hero: 2.5 m patch = near chunks (64 cells) cols 8..10, rows 2..4 -> x -1071..1329, z -1575..825
+NEAR = R["near"]
+FAR = R["far"]
+# hero (돌로미티 LiDAR 만): 2.5 m patch = near chunks (64 cells) cols 8..10, rows 2..4 -> x -1071..1329, z -1575..825
 CHUNK = 64
 HERO = dict(c0=8 * CHUNK, c1=11 * CHUNK, r0=2 * CHUNK, r1=5 * CHUNK, f=5)
 LIDAR_FEATHER = 250.0  # m, LiDAR -> Copernicus blend inside the LiDAR edge
 HERO_FEATHER = 120.0  # m, hero -> near blend inside the hero edge
-# far: horizon ranges (Cristallo, Sorapiss, Antelao, Sesto Dolomites, Croda Rossa)
-FAR = dict(lat=(46.40, 46.84), lon=(12.0, 12.66), n=640)
 
 # real summit heights; positions from published coordinates
-TOWERS = [
+TOWERS_DOLOMITI = [
     # 위치·고도: OpenStreetMap (Overture Maps 경유) 정상 좌표
     # name, lat, lon, summit, rx, ry, rot(deg, +=남쪽으로 기움), top profile along u (-1=W, +1=E)
     #   peak: u of summit, drop: m lost at footprint edge, p: 1=pointed 3=flat,
@@ -62,7 +63,7 @@ TOWERS = [
     ("Monte Paterno",  46.63041, 12.31518, 2744, 120, 100, 20,  dict(peak=0.0, drop=200, p=1.2, shoulder=None)),
 ]
 
-LANDMARKS = [
+LANDMARKS_DOLOMITI = [
     # name, lat, lon, kind  (OSM 좌표)
     ("Rifugio Auronzo", 46.61220, 12.29610, "hut"),
     ("Maria Ausiliatrice", 46.61360, 12.30735, "poi"),
@@ -83,15 +84,61 @@ LANDMARKS = [
 ]
 
 
-def to_local(lat, lon):
-    return (lon - LON0) * M_LON, -(lat - LAT0) * M_LAT
+
+# ---- 파타고니아 엘 찰텐: 화강암 첨봉 (정상 좌표·고도 OSM natural=peak, Overture base/land 경유) ----
+# Copernicus 30 m 가 뭉갠 정도: 피츠로이 2,858 m(실제 3,405), 세로토레 2,593 m(3,128), 포인세노 2,704 m(3,002)
+# name, lat, lon, summit, radius(m) — 반경 안을 원뿔꼴로 들어 올려 실제 정상 고도에 맞춤(벽이 가팔라짐)
+SPIRES_FITZROY = [
+    ("Monte Fitz Roy", -49.27125, -73.04321, 3405, 520),
+    ("Aguja Poincenot", -49.28045, -73.03979, 3002, 300),
+    ("Aguja Val de Biois", -49.26680, -73.04067, 2653, 170),
+    ("Aguja Mermoz", -49.26362, -73.03712, 2732, 230),
+    ("Aguja Guillaumet", -49.26090, -73.03298, 2574, 210),
+    ("Aguja Desmochada", -49.27822, -73.04886, 2550, 160),
+    ("Aguja Rafael Juárez", -49.28447, -73.03978, 2482, 140),
+    ("Aguja Saint-Exupéry", -49.28818, -73.03882, 2558, 210),
+    ("Cerro Torre", -49.29194, -73.09923, 3128, 280),
+    # 토레 에거(문헌 2,685 m / OSM 2,850 m)는 120 m 옆 세로토레를 올리면서 약 2,830 m 가 됨 (그대로 둠)
+    ("Torre Egger", -49.29089, -73.09913, 2685, 170),
+    ("Cerro Standhardt", -49.28672, -73.09648, 2730, 200),  # 2,730 m (OSM 3,050 은 과대)
+]
+LANDMARKS_FITZROY = [
+    # name, lat, lon, kind  (OSM: tourism=viewpoint·camp_site, information, water 이름)
+    ("El Chaltén", -49.33152, -72.88629, "poi"),
+    ("Centro de Visitantes", -49.33748, -72.88141, "poi"),
+    ("Mirador Río de las Vueltas", -49.31645, -72.89858, "poi"),
+    ("Laguna Capri", -49.30285, -72.92968, "poi"),
+    ("Mirador Fitz Roy", -49.30023, -72.92007, "poi"),
+    ("Campamento Poincenot", -49.28123, -72.96091, "hut"),
+    ("Laguna de los Tres", -49.27979, -72.98572, "poi"),
+    ("Laguna Sucia", -49.28530, -73.00173, "poi"),
+    ("Laguna Madre", -49.29687, -72.95620, "poi"),
+    ("Laguna Hija", -49.30570, -72.95288, "poi"),
+    ("Mirador Cascada Margarita", -49.33618, -72.90434, "poi"),
+    ("Mirador Cerro Torre", -49.33278, -72.92710, "poi"),
+    ("Campamento De Agostini", -49.32600, -72.98650, "hut"),
+    ("Mirador Laguna Torre", -49.33010, -72.98893, "poi"),
+    ("Mirador Maestri", -49.31820, -73.00176, "poi"),
+    ("Laguna Torre", -49.32293, -73.00841, "poi"),
+    ("Cerro Madsen", -49.26939, -72.99246, "peak"),
+    ("Loma del Pliegue Tumbado", -49.35944, -72.96752, "peak"),
+    ("Cerro Solo", -49.34291, -73.02771, "peak"),
+]
+
+TOWERS = TOWERS_DOLOMITI if REGION == "dolomiti" else []
+SPIRES = SPIRES_FITZROY if REGION == "fitzroy" else []
+LANDMARKS = {"dolomiti": LANDMARKS_DOLOMITI, "fitzroy": LANDMARKS_FITZROY}[REGION]
+
+# 화소 위치 보정: 돌로미티는 처음 만들 때의 식(타일 북서 모서리 정수 경위도 기준 -0.5 px)을 그대로 유지
+PX_SHIFT = {"dolomiti": -0.5}.get(REGION, 0.0)
 
 
 def sample(dem, lat, lon, order):
-    # tile: row = (47 - lat) * 3600, col = (lon - 12) * 3600 (pixel-is-area, centre +0.5)
-    r = (47.0 - lat) * 3600.0 - 0.5
-    c = (lon - 12.0) * 3600.0 - 0.5
-    return map_coordinates(dem, [r, c], order=order, mode="nearest")
+    # dem = (배열, 북서 모서리 lon, lat, 화소 크기 deg). 화소 중심 = 모서리 + (i + 0.5) * res
+    a, lon0, lat0, res = dem
+    r = (lat0 - lat) / res - 0.5 + PX_SHIFT
+    c = (lon - lon0) / res - 0.5 + PX_SHIFT
+    return map_coordinates(a, [r, c], order=order, mode="nearest")
 
 
 class Lidar:
@@ -252,6 +299,23 @@ def build_near(dem, lidar=None):
         H = np.maximum(H, stamp)
         print(f"  {name:15s} base {base:6.0f} -> summit {summit}")
 
+    # 2b) 화강암 첨봉: DEM 모양은 살리고 정상 둘레를 원뿔꼴로 들어 올려 실제 고도로 (3번 반복해 정확히 맞춤)
+    for name, la, lo, summit, rad in SPIRES:
+        cx, cz = to_local(la, lo)
+        d = np.hypot(X - cx, Z - cz)
+        win = d < rad * 1.8
+        ring = (d > rad) & (d < rad * 1.6)
+        base = np.percentile(H[ring], 25)
+        before = H[d < 40].max()
+        for _ in range(3):
+            top = H[d < 40].max()
+            if summit - top < 1:
+                break
+            rel = np.clip((H - base) / max(top - base, 1), 0, 1) ** 1.3
+            cone = np.clip(1 - d / rad, 0, 1) ** 1.5
+            H = np.where(win, H + (summit - top) * cone * rel, H)
+        print(f"  {name:20s} DEM {before:6.0f} -> {H[d < 40].max():6.0f} (real {summit}, base {base:.0f})")
+
     # 3) fine crag detail on rock (horizontal-ish strata + noise), only where steep
     gy, gx = np.gradient(H, cell)
     slope = np.sqrt(gx * gx + gy * gy)
@@ -331,9 +395,19 @@ def save_png(H, path):
 
 
 def main():
-    src = sys.argv[1]
-    dem = rasterio.open(src).read(1).astype(np.float32)
-    lidar = Lidar(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None) if len(sys.argv) > 2 else None
+    if REGION == "dolomiti":
+        # 돌로미티: Copernicus 타일 1개 + (선택) 남티롤 LiDAR DTM/DSM
+        srcs = [rasterio.open(sys.argv[1])]
+        lidar = Lidar(sys.argv[2], sys.argv[3] if len(sys.argv) > 3 else None) if len(sys.argv) > 2 else None
+    else:
+        srcs = [rasterio.open(p) for p in sys.argv[1:]]
+        lidar = None
+    if len(srcs) == 1:
+        a, t = srcs[0].read(1), srcs[0].transform
+    else:  # 여러 타일 이어 붙이기
+        m, t = merge(srcs)
+        a = m[0]
+    dem = (a.astype(np.float32), t.c, t.f, t.a)
     os.makedirs(OUT, exist_ok=True)
 
     print("near ...")
@@ -355,7 +429,7 @@ def main():
             os.remove(os.path.join(OUT, old))
 
     marks = []
-    for name, la, lo, kind in LANDMARKS + [(t[0], t[1], t[2], "peak") for t in TOWERS[:3]]:
+    for name, la, lo, kind in LANDMARKS + [(t[0], t[1], t[2], "peak") for t in TOWERS[:3]] + [(t[0], t[1], t[2], "peak") for t in SPIRES]:
         x, z = to_local(la, lo)
         inside = hm and hm["x0"] <= x <= hm["x0"] + (hm["width"] - 1) * hm["cell"] and \
             hm["z0"] <= z <= hm["z0"] + (hm["height"] - 1) * hm["cell"]
@@ -370,7 +444,7 @@ def main():
         print(f"  {name:22s} x={x:8.0f} z={z:8.0f} elev={y:6.0f}")
 
     meta = dict(
-        origin=dict(lat=LAT0, lon=LON0, name="Cima Grande di Lavaredo"),
+        origin=dict(lat=LAT0, lon=LON0, name=ORIGIN_NAME),
         source=("South Tyrol LiDAR DTM/DSM 2.5 m (CC0, Provincia autonoma di Bolzano) + Copernicus GLO-30 DEM (ESA)"
                 if lidar else "Copernicus GLO-30 DEM (ESA) - towers re-sculpted to real summit heights"),
         near=nm,

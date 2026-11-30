@@ -14,7 +14,7 @@ import pyarrow.parquet as pq
 from shapely import wkb
 from shapely.geometry import mapping
 
-BBOX = (12.205, 46.535, 12.460, 46.648)  # xmin, ymin, xmax, ymax
+BBOX = tuple(float(v) for v in os.environ["BBOX"].split(",")) if os.environ.get("BBOX") else (12.205, 46.535, 12.460, 46.648)  # xmin, ymin, xmax, ymax
 RELEASE = sys.argv[2] if len(sys.argv) > 2 else "2026-11-18.0"
 BUCKET = "overturemaps-us-west-2/release/" + RELEASE
 
@@ -24,6 +24,8 @@ THEMES = {
     "water": ("theme=base/type=water", ["id", "geometry", "bbox", "names", "subtype", "class"]),
     "land": ("theme=base/type=land", ["id", "geometry", "bbox", "names", "subtype", "class", "elevation"]),
     "buildings": ("theme=buildings/type=building", ["id", "geometry", "bbox", "names", "height", "num_floors", "roof_shape", "class"]),
+    # OSM 시설물(전망대·야영장·안내소 등): 체크포인트 이름·좌표 확인용
+    "infrastructure": ("theme=base/type=infrastructure", ["id", "geometry", "bbox", "names", "subtype", "class"]),
 }
 
 
