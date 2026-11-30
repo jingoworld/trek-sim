@@ -26,11 +26,12 @@ export interface WalkHud {
 /** 상호작용 대상: 이정표(체크포인트·갈림길) 또는 산장 */
 export interface Interactable {
   key: string;
-  kind: "sign" | "hut";
+  kind: "sign" | "hut" | "photo";
   label: string; // 버튼에 보일 이름
   name?: string; // 산장 이름
   junction?: number; // 갈림길 인덱스
   checkpoint?: number; // 체크포인트 인덱스
+  spot?: string; // 사진 명소 id
 }
 
 export interface Toast {
@@ -66,7 +67,11 @@ interface LookDevState {
   screen: "globe" | "region";
   region: string; // 지금 들어온 지역 (region.ts 의 id)
   enterRegion: (id: string) => void;
-  panel: null | "gear" | "courses";
+  panel: null | "gear" | "courses" | "album";
+  /** 사진 찍기 중인 명소 id (null = 아님) */
+  photo: string | null;
+  /** 사진에 내 캐릭터를 넣을까 */
+  photoPerson: boolean;
   resumeToken: number;
   viewToken: number;
   setPreset: (p: PresetId) => void;
@@ -94,7 +99,9 @@ interface LookDevState {
   restart: () => void;
   setPointerLocked: (v: boolean) => void;
   setScreen: (s: "globe" | "region") => void;
-  setPanel: (p: null | "gear" | "courses") => void;
+  setPanel: (p: null | "gear" | "courses" | "album") => void;
+  setPhoto: (id: string | null) => void;
+  togglePhotoPerson: () => void;
   resume: () => void;
 }
 
@@ -128,9 +135,11 @@ export const useLookDev = create<LookDevState>((set) => ({
   enterRegion: (id) => {
     setRegionConfig(id);
     const r = getRegion();
-    set({ region: r.id, course: r.defaultCourse, reverse: false, view: r.defaultView, screen: "region", mode: "free", panel: null, playing: false, finished: false });
+    set({ region: r.id, course: r.defaultCourse, reverse: false, view: r.defaultView, screen: "region", mode: "free", panel: null, playing: false, finished: false, photo: null });
   },
   panel: null,
+  photo: null,
+  photoPerson: true,
   resumeToken: 0,
   viewToken: 0,
   setPreset: (preset) => set({ preset }),
@@ -138,7 +147,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   toggleLabels: () => set((s) => ({ labels: !s.labels })),
   toggleOutlines: () => set((s) => ({ outlines: !s.outlines })),
   toggleRoute: () => set((s) => ({ route: !s.route })),
-  setMode: (mode) => set({ mode, playing: false }),
+  setMode: (mode) => set({ mode, playing: false, photo: null }),
   setPlaying: (playing) => set({ playing }),
   setRun: (run) => set({ run }),
   toggleRun: () => set((s) => ({ run: !s.run })),
@@ -159,8 +168,10 @@ export const useLookDev = create<LookDevState>((set) => ({
   showToast: (t) => set({ toast: { ...t, id: Date.now() } }),
   clearToast: (id) => set((s) => (s.toast?.id === id ? { toast: null } : {})),
   setPointerLocked: (pointerLocked) => set({ pointerLocked }),
-  setScreen: (screen) => set({ screen, mode: "free", panel: null, playing: false }),
+  setScreen: (screen) => set({ screen, mode: "free", panel: null, playing: false, photo: null }),
   setPanel: (panel) => set({ panel }),
+  setPhoto: (photo) => set({ photo, playing: false, openInteract: null }),
+  togglePhotoPerson: () => set((s) => ({ photoPerson: !s.photoPerson })),
   restart: () => set((s) => ({ restartToken: s.restartToken + 1, playing: false, finished: false })),
   resume: () => set((s) => ({ resumeToken: s.resumeToken + 1 })),
 }));

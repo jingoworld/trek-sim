@@ -12,6 +12,7 @@ import { connectable, courseTitle, reverseCourse } from "./courseDir";
 import { walkState } from "./walk";
 import ContinuePanel from "./ContinuePanel";
 import { InteractPanel, InteractPrompt } from "./Interact";
+import { AlbumPanel, PhotoOverlay } from "./PhotoUI";
 import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
@@ -100,7 +101,7 @@ export default function LookDev() {
   }, [quality]);
 
   // 패널을 열면 마우스 커서가 보이도록 포인터 잠금 해제
-  const openPanel = (p: "gear" | "courses") => {
+  const openPanel = (p: "gear" | "courses" | "album") => {
     if (document.pointerLockElement) document.exitPointerLock();
     s.setPanel(p);
   };
@@ -127,24 +128,31 @@ export default function LookDev() {
         <div className="loading">지형 데이터 불러오는 중…</div>
       )}
 
-      <header className="hud-title">
-        <button className="back" onClick={() => s.setScreen("globe")}>← 지구본</button>
-        <h1>{s.mode === "walk" ? courseTitle(s.course, s.reverse) : region.title}</h1>
-        <p>{region.subtitle}</p>
-      </header>
+      {data && s.mode === "walk" && s.photo && <PhotoOverlay key={s.photo} />}
+      {/* 사진 찍기 중에는 화면을 비움 (보상 알림·앨범만 보임) */}
+      {!s.photo && (
+        <>
+          <header className="hud-title">
+            <button className="back" onClick={() => s.setScreen("globe")}>← 지구본</button>
+            <h1>{s.mode === "walk" ? courseTitle(s.course, s.reverse) : region.title}</h1>
+            <p>{region.subtitle}</p>
+          </header>
 
-      {data && <CoursePanel route={data.features.route} />}
-      {data && s.mode === "walk" && touch && <MobileControls />}
-      {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
-      {data && s.mode === "walk" && <InteractPrompt />}
-      {data && s.openInteract && <InteractPanel data={data} />}
-      {raw && s.mode === "walk" && s.finished && <ContinuePanel data={raw} />}
-      <WorldClockChip offset={s.timeOffset} />
-      <GuideToast />
-      <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} />
+          {data && <CoursePanel route={data.features.route} />}
+          {data && s.mode === "walk" && touch && <MobileControls />}
+          {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
+          {data && s.mode === "walk" && <InteractPrompt />}
+          {data && s.openInteract && <InteractPanel data={data} />}
+          {raw && s.mode === "walk" && s.finished && <ContinuePanel data={raw} />}
+          <WorldClockChip offset={s.timeOffset} />
+          <GuideToast />
+          <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} />
+        </>
+      )}
       <GainsFeed />
       <LevelUpBanner />
       {s.panel === "gear" && <GearPanel onClose={() => s.setPanel(null)} />}
+      {s.panel === "album" && <AlbumPanel onClose={() => s.setPanel(null)} />}
       {s.panel === "courses" && (
         <CoursePicker
           onClose={() => s.setPanel(null)}
@@ -162,60 +170,66 @@ export default function LookDev() {
         />
       )}
 
-      {s.mode === "walk" ? (
-        // 걷기 모드: 한 줄로 접어서 캐릭터를 가리지 않게
-        <nav className="hud-panel compact">
-          <div className="row">
-            <button className="on" onClick={() => s.setMode("free")}>걷기 끝내기</button>
-            <span className="sep tp" />
-            {region.timeJumps.map((t) => (
-              <button key={t.id} className="tp" onClick={() => s.jumpTo(t.hour)}>
-                {t.label}
-              </button>
-            ))}
-            <span className="sep" />
-            <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
-            <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
-            {qualitySelect}
-          </div>
-        </nav>
-      ) : (
-        <nav className="hud-panel">
-          <div className="row">
-            <span className="cap">모드</span>
-            <button className="accent" onClick={() => openPanel("courses")}>코스 걷기 시작</button>
-          </div>
-          <div className="row">
-            <span className="cap">시간</span>
-            {region.timeJumps.map((t) => (
-              <button key={t.id} onClick={() => s.jumpTo(t.hour)}>
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <div className="row views">
-            <span className="cap">시점</span>
-            {viewLabels.map(([id, label]) => (
-              <button key={id} className={s.view === id ? "on" : ""} onClick={() => s.setView(id)}>
-                {label}
-              </button>
-            ))}
-          </div>
-          <div className="row">
-            <span className="cap">표시</span>
-            <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
-            <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
-            {q.postFx && (
-              <button className={s.outlines ? "on" : ""} onClick={s.toggleOutlines}>외곽선</button>
-            )}
-            {qualitySelect}
-          </div>
-        </nav>
-      )}
+      {!s.photo && (
+        <>
+          {s.mode === "walk" ? (
+            // 걷기 모드: 한 줄로 접어서 캐릭터를 가리지 않게
+            <nav className="hud-panel compact">
+              <div className="row">
+                <button className="on" onClick={() => s.setMode("free")}>걷기 끝내기</button>
+                <span className="sep tp" />
+                {region.timeJumps.map((t) => (
+                  <button key={t.id} className="tp" onClick={() => s.jumpTo(t.hour)}>
+                    {t.label}
+                  </button>
+                ))}
+                <span className="sep" />
+                <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
+                <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
+                <button onClick={() => openPanel("album")}>앨범</button>
+                {qualitySelect}
+              </div>
+            </nav>
+          ) : (
+            <nav className="hud-panel">
+              <div className="row">
+                <span className="cap">모드</span>
+                <button className="accent" onClick={() => openPanel("courses")}>코스 걷기 시작</button>
+              </div>
+              <div className="row">
+                <span className="cap">시간</span>
+                {region.timeJumps.map((t) => (
+                  <button key={t.id} onClick={() => s.jumpTo(t.hour)}>
+                    {t.label}
+                  </button>
+                ))}
+              </div>
+              <div className="row views">
+                <span className="cap">시점</span>
+                {viewLabels.map(([id, label]) => (
+                  <button key={id} className={s.view === id ? "on" : ""} onClick={() => s.setView(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <div className="row">
+                <span className="cap">표시</span>
+                <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
+                <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
+                {q.postFx && (
+                  <button className={s.outlines ? "on" : ""} onClick={s.toggleOutlines}>외곽선</button>
+                )}
+                <button onClick={() => openPanel("album")}>앨범</button>
+                {qualitySelect}
+              </div>
+            </nav>
+          )}
 
-      <footer className="hud-credit">
-        지형: {region.terrainCredit}{q.realistic ? ` · 위성: ${region.satCredit}` : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
-      </footer>
+          <footer className="hud-credit">
+            지형: {region.terrainCredit}{q.realistic ? ` · 위성: ${region.satCredit}` : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
+          </footer>
+        </>
+      )}
     </div>
   );
 }

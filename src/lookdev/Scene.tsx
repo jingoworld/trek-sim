@@ -18,6 +18,8 @@ import Forest from "./Forest";
 import Grass from "./Grass";
 import RouteMarkers from "./RouteMarkers";
 import Walker from "./Walker";
+import { Caves, PhotoCamera, PhotoMarkers } from "./PhotoSpots3D";
+import { regionSpots } from "./photoSpots";
 import { OutlineEffect } from "./OutlineEffect";
 import type { QualitySpec } from "./quality";
 import { getRegion } from "./region";
@@ -169,6 +171,7 @@ function Boulders({ data, count }: { data: TerrainData; count: number }) {
       if (!bucket.has(k)) bucket.set(k, []);
       bucket.get(k)!.push([px, pz]);
     }
+    const spots = regionSpots();
     const nearRoute = (x: number, z: number) => {
       const cx = Math.floor(x / 20);
       const cz = Math.floor(z / 20);
@@ -190,6 +193,8 @@ function Boulders({ data, count }: { data: TerrainData; count: number }) {
       const dz = (heightAt(h, grid, x, z + 5) - heightAt(h, grid, x, z - 5)) / 10;
       const slope = Math.hypot(dx, dz);
       if (y < getRegion().shader.treeLine + 50 || slope < 0.25 || slope > 1.0 || nearRoute(x, z)) continue;
+      // 사진 명소(동굴 입구) 둘레는 비움
+      if (spots.some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 15 * 15)) continue;
       const s = 0.4 + Math.pow(rand(), 3) * 4.5;
       e.set(rand() * 6.28, rand() * 6.28, rand() * 6.28);
       q.setFromEuler(e);
@@ -458,7 +463,8 @@ function CameraRig({ data }: { data: TerrainData }) {
 
 // ---------- 지명 라벨 (한국어 이름: region.ts) ----------
 function Labels({ data }: { data: TerrainData }) {
-  const on = useLookDev((s) => s.labels);
+  // 사진 찍기 중에는 지명표를 숨김 (뷰파인더를 가리지 않게)
+  const on = useLookDev((s) => s.labels && !s.photo);
   const { gl, camera, size } = useThree();
   const els = useRef<HTMLDivElement[]>([]);
   const v = useMemo(() => new THREE.Vector3(), []);
@@ -559,6 +565,9 @@ export default function Scene({ data, q }: { data: TerrainData; q: QualitySpec }
       <Labels data={data} />
       <CameraRig data={data} />
       <Walker data={data} />
+      <Caves data={data} />
+      <PhotoMarkers data={data} />
+      <PhotoCamera data={data} />
       {q.realistic ? <RealEffects /> : q.postFx && <Effects outline={outline} />}
     </>
   );

@@ -38,9 +38,13 @@ export function InteractPrompt() {
   return (
     <div className="interact-list">
       {list.map((it, i) => (
-        <button key={it.key} className="interact-prompt" onClick={() => setOpen(it)}>
+        <button
+          key={it.key}
+          className={`interact-prompt${it.kind === "photo" ? " photo" : ""}`}
+          onClick={() => (it.kind === "photo" ? useLookDev.getState().setPhoto(it.spot!) : setOpen(it))}
+        >
           {!touch && i === 0 && <kbd>F</kbd>}
-          {it.kind === "sign" ? "이정표 보기" : `${it.label} 들어가기`}
+          {it.kind === "sign" ? "이정표 보기" : it.kind === "photo" ? `사진 찍기 · ${it.label}` : `${it.label} 들어가기`}
         </button>
       ))}
     </div>

@@ -39,6 +39,16 @@ export const seeThrough = {
   uSeeOn: { value: 0 },
 };
 
+/**
+ * 동굴: 지형(근경) 셰이더가 동굴 통로 안쪽 조각을 버려 산에 구멍을 낸다 (높이 지도로는 굴을 팔 수 없으므로).
+ * uCave[i] = (입구 x, 바닥 y, 입구 z, 바깥 방위 yaw), uCaveDim = (깊이, 반폭, 높이)
+ */
+export const caveCut = {
+  uCave: { value: [0, 1, 2, 3].map(() => new THREE.Vector4()) },
+  uCaveN: { value: 0 },
+  uCaveDim: { value: new THREE.Vector4(8, 1.6, 2.6, 0) },
+};
+
 export const atmo = {
   uSunDir: { value: new THREE.Vector3(0, 1, 0) },
   uZenith: { value: new THREE.Color() },
@@ -254,6 +264,8 @@ function injectAtmosphere(
   Object.assign(shader.uniforms, atmo, seeThrough);
   if (REALISTIC) Object.assign(shader.uniforms, real);
   if (opts.nearRect) shader.uniforms.uNearRect = { value: opts.nearRect };
+  const caves = opts.terrain && !opts.far;
+  if (caves) Object.assign(shader.uniforms, caveCut);
 
   shader.vertexShader =
     "varying vec3 vWPos;\nvarying vec3 vWNor;\n" +
@@ -400,6 +412,20 @@ function injectAtmosphere(
         if (fade * 0.85 > ign) discard;
       }`
   );
+  if (caves)
+    frag = frag.replace(
+      "void main() {",
+      `uniform vec4 uCave[4]; uniform float uCaveN; uniform vec4 uCaveDim;
+      void main() {
+        for (int i = 0; i < 4; i++) {
+          if (float(i) >= uCaveN) break;
+          vec3 cd = vWPos - uCave[i].xyz;
+          float cs = sin(uCave[i].w), cc = cos(uCave[i].w);
+          float inward = -(cd.x * cs + cd.z * cc);
+          float lat = cd.x * cc - cd.z * cs;
+          if (inward > -0.6 && inward < uCaveDim.x + 0.4 && abs(lat) < uCaveDim.y * 1.25 + 0.2 && cd.y > -0.25 && cd.y < uCaveDim.z + 0.25) discard;
+        }`
+    );
   shader.fragmentShader = frag;
 }
 

@@ -41,9 +41,9 @@ from regions import LAT0, LON0, M_LAT, M_LON, ORIGIN_NAME, R, REGION, TERRAIN as
 
 NEAR = R["near"]
 FAR = R["far"]
-# hero (돌로미티 LiDAR 만): 2.5 m patch = near chunks (64 cells) cols 8..10, rows 2..4 -> x -1071..1329, z -1575..825
+# hero (돌로미티 LiDAR 만): 2.5 m patch = near chunks (64 cells) cols 8..10, rows 1..4 -> x -1071..1329, z -2375..825 (Locatelli 포함)
 CHUNK = 64
-HERO = dict(c0=8 * CHUNK, c1=11 * CHUNK, r0=2 * CHUNK, r1=5 * CHUNK, f=5)
+HERO = dict(c0=8 * CHUNK, c1=11 * CHUNK, r0=1 * CHUNK, r1=5 * CHUNK, f=5)
 LIDAR_FEATHER = 250.0  # m, LiDAR -> Copernicus blend inside the LiDAR edge
 HERO_FEATHER = 120.0  # m, hero -> near blend inside the hero edge
 

@@ -10,6 +10,7 @@ import { FollowCamera } from "./followCamera";
 import { guideNote } from "./guideNotes";
 import { HUT_KO, isHut } from "./Interact";
 import type { Interactable } from "./store";
+import { regionSpots, spotById, spotView } from "./photoSpots";
 import { currentStats, DEV_MODE, REWARD, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
@@ -94,6 +95,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   const ground = (x: number, z: number) => gnd.height(x, z);
   const junctions = data.features.junctions;
   const nextJunction = useRef(0);
+  const spotsNoticed = useRef(new Set<string>()); // 이번에 안내한 사진 명소
 
   // 상호작용 대상: 체크포인트·갈림길 이정표, 산장 (위치는 RouteMarkers 의 배치와 같음)
   const interactables = useMemo(() => {
@@ -125,6 +127,8 @@ export default function Walker({ data }: { data: TerrainData }) {
         r: 10,
       })
     );
+    for (const p of regionSpots())
+      out.push({ it: { key: `p${p.id}`, kind: "photo", label: p.name, spot: p.id }, x: p.x, z: p.z, r: 7 });
     for (const b of data.features.buildings) {
       if (!isHut(b.name, b.kind)) continue;
       const label = HUT_KO[b.name!] ?? b.name!;
@@ -265,19 +269,22 @@ export default function Walker({ data }: { data: TerrainData }) {
     if (mode !== "walk") return;
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
+      if (useLookDev.getState().photo) return; // 사진 찍기 화면은 PhotoOverlay 가 키를 받음
       if (e.code === "Space") {
         e.preventDefault();
         const s = useLookDev.getState();
         if (canUseAuto(currentStats().level)) s.setPlaying(!s.playing);
         return;
       }
-      // 상호작용 (원신 F): 가까운 이정표·산장
+      // 상호작용 (원신 F): 가까운 이정표·산장·사진 명소
       if (e.code === "KeyF" || e.code === "KeyE") {
         const s = useLookDev.getState();
         if (s.openInteract) s.setOpenInteract(null);
         else if (s.interact.length) {
           if (document.pointerLockElement) document.exitPointerLock();
-          s.setOpenInteract(s.interact[0]);
+          const it = s.interact[0];
+          if (it.kind === "photo") s.setPhoto(it.spot!);
+          else s.setOpenInteract(it);
         }
         return;
       }
@@ -398,6 +405,19 @@ export default function Walker({ data }: { data: TerrainData }) {
     const dt = Math.min(dtRaw, 0.1);
     const st = useLookDev.getState();
     const ws = walkState;
+    // 사진 찍기: 걷기·카메라를 멈추고, 캐릭터는 명소의 인물 자리에 (PhotoCamera 가 카메라를 잡음)
+    const spot = spotById(st.photo);
+    if (spot) {
+      const v = spotView(data, spot);
+      const root = char.current.root;
+      root.position.copy(v.person);
+      root.rotation.y = v.personYaw;
+      root.visible = st.photoPerson;
+      amount.current = 0;
+      char.current.pose(phase.current, 0, 0, 0, false);
+      ws.moving = false;
+      return;
+    }
     let speed = 0; // 실제 보행 속도 m/s
 
     const k = keys.current;
@@ -686,12 +706,24 @@ export default function Walker({ data }: { data: TerrainData }) {
         .filter(({ o, dd }) => dd < o.r)
         .sort((a, b) => a.dd - b.dd);
       const pick: Interactable[] = [];
-      for (const kind of ["sign", "hut"] as const) {
+      for (const kind of ["sign", "hut", "photo"] as const) {
         const f = near.find(({ o }) => o.it.kind === kind);
         if (f) pick.push(f.o.it);
       }
       pick.sort((a, b) => near.findIndex(({ o }) => o.it === a) - near.findIndex(({ o }) => o.it === b));
       st.setInteract(pick);
+      // 사진 명소에 가까워지면 한 번 안내 (동굴 셋은 한 번에)
+      for (const p of regionSpots()) {
+        const group = p.cave ? "caves" : p.id;
+        if (spotsNoticed.current.has(group) || Math.hypot(p.x - ws.pos.x, p.z - ws.pos.z) > 140) continue;
+        spotsNoticed.current.add(group);
+        st.showToast({
+          title: p.cave ? "사진 명소: 로카텔리 동굴" : `사진 명소: ${p.name}`,
+          note: p.cave
+            ? "산장 뒤 사소 디 세스토 기슭의 1차 대전 동굴 세 곳. 카메라 표시로 가서 [F]를 누르면 동굴 안에서 트레치메를 찍을 수 있습니다."
+            : "카메라 표시로 가서 [F]를 누르면 사진을 찍어 앨범에 간직할 수 있습니다.",
+        });
+      }
       st.setHud({
         d: ws.d,
         y: ws.pos.y,

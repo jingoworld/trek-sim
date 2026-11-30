@@ -14,7 +14,7 @@ export const GUIDE_NOTES: Record<string, { title: string; note: string }> = {
   },
   "Rifugio Locatelli": {
     title: "로카텔리 산장 · 2,405m",
-    note: "트레치메 북벽을 정면으로 바라보는 전망 명소. 산장 뒤 사소 디 세스토에는 1차 세계대전 동굴 유적이 있고, 아래쪽에 피아니 호수가 있습니다.",
+    note: "트레치메 북벽을 정면으로 바라보는 전망 명소. 산장 뒤(북서쪽 약 150 m) 사소 디 세스토 기슭에 1차 세계대전 동굴 세 곳이 있어, 동굴 안에서 트레치메를 담는 사진 명소입니다(카메라 표시에서 [F]). 아래쪽에 피아니 호수가 있습니다.",
   },
   "Malga Langalm": {
     title: "말가 랑알름",
