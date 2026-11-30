@@ -79,8 +79,9 @@ const Character = forwardRef<CharacterHandle, Props>(function Character({ equipp
   const root = useRef<THREE.Group>(null);
   const a = look ?? defaultAppearance();
   const gender = a.gender;
-  const rig = useMemo(() => buildRig(bodySpec(gender)), [gender]);
-  const lookKey = `${a.gender}|${a.skin}|${a.hair}|${a.hairColor}|${a.beard}`;
+  const body = a.body ?? "normal";
+  const rig = useMemo(() => buildRig(bodySpec(gender, body)), [gender, body]);
+  const lookKey = `${a.gender}|${body}|${a.skin}|${a.hair}|${a.hairColor}|${a.beard}`;
   const eqKey = JSON.stringify(equipped);
   const hasPoles = !!equipped.poles && !equipped.poles.startsWith("poles_none");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 외형·장비 문자열 키로만 다시 만듦

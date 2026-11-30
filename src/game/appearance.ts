@@ -2,6 +2,25 @@
 
 export type Gender = "male" | "female";
 
+/** 체형 (남녀 각 5가지): 보통 · 건장 · 뚱뚱 · 마름 · 왜소 */
+export type BodyType = "normal" | "athletic" | "heavy" | "slim" | "small";
+export const BODY_TYPES: Record<Gender, { id: BodyType; label: string }[]> = {
+  male: [
+    { id: "normal", label: "보통" },
+    { id: "athletic", label: "건장" },
+    { id: "heavy", label: "뚱뚱" },
+    { id: "slim", label: "마름" },
+    { id: "small", label: "왜소" },
+  ],
+  female: [
+    { id: "normal", label: "보통" },
+    { id: "athletic", label: "탄탄" },
+    { id: "heavy", label: "통통" },
+    { id: "slim", label: "마름" },
+    { id: "small", label: "왜소" },
+  ],
+};
+
 export interface Appearance {
   nickname: string;
   gender: Gender;
@@ -9,6 +28,8 @@ export interface Appearance {
   hair: string; // HAIR_STYLES id
   hairColor: string; // HAIR_COLORS id
   beard: boolean; // 남성만
+  /** 체형 (예전 저장본에는 없음 → 보통) */
+  body?: BodyType;
 }
 
 export const SKINS = [
@@ -53,6 +74,7 @@ export const defaultAppearance = (gender: Gender = "male", nickname = ""): Appea
   hair: HAIR_STYLES[gender][0].id,
   hairColor: "black",
   beard: false,
+  body: "normal",
 });
 
 export const skinHex = (id: string) => (SKINS.find((s) => s.id === id) ?? SKINS[1]).c;

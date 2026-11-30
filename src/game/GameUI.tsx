@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { getRegion } from "../lookdev/region";
 import { CAI_INFO, COURSES, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG_LABEL, WEAR_SLOTS, type Gear, type Slot } from "./catalog";
-import { defaultAppearance, HAIR_COLORS, HAIR_STYLES } from "./appearance";
+import { BODY_TYPES, defaultAppearance, HAIR_COLORS, HAIR_STYLES } from "./appearance";
 import CharacterPreview from "./CharacterPreview";
 import {
   computeStats,
@@ -186,7 +186,14 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
             </nav>
             {slot === "look" ? (
               <div className="wd-look">
-                <p className="fine">머리 모양·색은 언제든 무료로 바꿀 수 있습니다. (성별·피부는 캐릭터를 만들 때 정함)</p>
+                <p className="fine">체형·머리 모양·색은 언제든 무료로 바꿀 수 있습니다. (성별·피부는 캐릭터를 만들 때 정함)</p>
+                <div className="chips">
+                  {BODY_TYPES[look.gender].map((t) => (
+                    <button key={t.id} className={(look.body ?? "normal") === t.id ? "on" : ""} onClick={() => setLook({ body: t.id })}>
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
                 <div className="chips">
                   {HAIR_STYLES[look.gender].map((h) => (
                     <button key={h.id} className={look.hair === h.id ? "on" : ""} onClick={() => setLook({ hair: h.id })}>

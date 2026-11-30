@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { defaultAppearance, HAIR_COLORS, HAIR_STYLES, nicknameError, SKINS, type Appearance, type Gender } from "./appearance";
+import { BODY_TYPES, defaultAppearance, HAIR_COLORS, HAIR_STYLES, nicknameError, SKINS, type Appearance, type Gender } from "./appearance";
 import { STARTER } from "./catalog";
 import CharacterPreview from "./CharacterPreview";
 import { createCharacter, koError, signOut, useAuth } from "./cloud";
@@ -51,6 +51,16 @@ export default function CharacterCreate() {
                 {(["male", "female"] as Gender[]).map((g) => (
                   <button key={g} type="button" className={a.gender === g ? "on" : ""} onClick={() => setGender(g)}>
                     {g === "male" ? "남성" : "여성"}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <fieldset>
+              <legend>체형</legend>
+              <div className="chips">
+                {BODY_TYPES[a.gender].map((t) => (
+                  <button key={t.id} type="button" className={(a.body ?? "normal") === t.id ? "on" : ""} onClick={() => set({ body: t.id })}>
+                    {t.label}
                   </button>
                 ))}
               </div>

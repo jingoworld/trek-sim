@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import type { Gender } from "../game/appearance";
+import type { BodyType, Gender } from "../game/appearance";
 
 /**
  * 공유 스켈레톤 (CLAUDE.md 2번): 모든 슬롯 메시(slot_head/torso/legs/feet/pack)가 이 뼈대 하나에 묶인다.
@@ -77,8 +77,39 @@ const PARENT: Record<BoneName, BoneName | null> = {
 };
 
 /** 체형 치수 (m). 관절 위치는 모두 rig_root 기준 '서 있는 자세(팔 내림)' */
+/**
+ * 체형 배율 (보통 = 1). 키·어깨·가슴·허리·배·골반·팔다리 굵기·목·얼굴 폭·머리 크기
+ * - 건장: 어깨·가슴·팔다리가 두껍고 허리는 보통 (역삼각형)
+ * - 뚱뚱: 배가 앞으로 나오고 허리·골반·팔다리·목이 굵음, 얼굴이 둥글게
+ * - 마름: 키가 약간 크고 전체가 가늚
+ * - 왜소: 키가 10 % 작고 어깨가 좁음 (머리는 덜 줄어 상대적으로 큼)
+ */
+export interface BodyShape {
+  height: number;
+  shoulder: number;
+  chest: number;
+  chestD: number;
+  waist: number;
+  belly: number; // 0 ~ 1: 배가 앞으로 나온 정도
+  hip: number;
+  arm: number;
+  leg: number;
+  neck: number;
+  headW: number;
+  head: number;
+}
+export const BODY_SHAPES: Record<BodyType, BodyShape> = {
+  normal: { height: 1, shoulder: 1, chest: 1, chestD: 1, waist: 1, belly: 0, hip: 1, arm: 1, leg: 1, neck: 1, headW: 1, head: 1 },
+  athletic: { height: 1.02, shoulder: 1.2, chest: 1.24, chestD: 1.2, waist: 1.02, belly: 0, hip: 1.02, arm: 1.4, leg: 1.22, neck: 1.35, headW: 1.04, head: 1 },
+  heavy: { height: 0.99, shoulder: 1.12, chest: 1.28, chestD: 1.35, waist: 1.42, belly: 1.6, hip: 1.32, arm: 1.45, leg: 1.42, neck: 1.45, headW: 1.13, head: 1.03 },
+  slim: { height: 1.03, shoulder: 0.9, chest: 0.82, chestD: 0.8, waist: 0.8, belly: 0, hip: 0.86, arm: 0.72, leg: 0.76, neck: 0.85, headW: 0.94, head: 0.99 },
+  small: { height: 0.88, shoulder: 0.88, chest: 0.9, chestD: 0.92, waist: 0.92, belly: 0, hip: 0.93, arm: 0.86, leg: 0.88, neck: 0.9, headW: 0.98, head: 0.95 },
+};
+
 export interface BodySpec {
   gender: Gender;
+  body: BodyType;
+  shape: BodyShape;
   height: number;
   headR: number; // 머리 반지름 (세로 1.06배)
   /** 관절 위치 (모델 공간, 쉬는 자세) */
@@ -97,14 +128,15 @@ export interface BodySpec {
   poleLen: number;
 }
 
-export function bodySpec(gender: Gender): BodySpec {
+export function bodySpec(gender: Gender, body: BodyType = "normal"): BodySpec {
   const f = gender === "female";
-  const H = f ? 1.7 : 1.8;
+  const B = BODY_SHAPES[body] ?? BODY_SHAPES.normal;
+  const H = (f ? 1.7 : 1.8) * B.height;
   const k = H / 1.8;
-  const headR = f ? 0.116 : 0.122;
-  const v = (x: number, y: number, z = 0) => new THREE.Vector3(x, y * k, z);
-  const sh = f ? 0.165 : 0.19; // 어깨 반폭
-  const legX = f ? 0.088 : 0.095;
+  const headR = (f ? 0.116 : 0.122) * B.head;
+  const v = (x: number, y: number, z = 0) => new THREE.Vector3(x * Math.sqrt(k), y * k, z);
+  const sh = (f ? 0.165 : 0.19) * B.shoulder * (1 + (B.arm - 1) * 0.25); // 어깨 반폭 (팔이 굵으면 관절도 바깥)
+  const legX = (f ? 0.088 : 0.095) * (B.hip * 0.6 + B.leg * 0.4);
   const neckY = 1.495;
   const joint: Record<BoneName, THREE.Vector3> = {
     rig_root: v(0, 0),
@@ -139,19 +171,21 @@ export function bodySpec(gender: Gender): BodySpec {
   };
   return {
     gender,
+    body,
+    shape: B,
     height: H,
     headR,
     joint,
-    thighR: f ? 0.074 : 0.078,
-    shinR: f ? 0.056 : 0.06,
-    upperArmR: f ? 0.042 : 0.048,
-    foreArmR: f ? 0.036 : 0.041,
-    handR: f ? 0.042 : 0.047,
-    torsoW: f ? 0.15 : 0.17,
-    torsoD: f ? 0.105 : 0.115,
-    hipW: f ? 0.16 : 0.15,
-    waistW: f ? 0.12 : 0.135,
-    footLen: f ? 0.24 : 0.27,
+    thighR: (f ? 0.074 : 0.078) * B.leg,
+    shinR: (f ? 0.056 : 0.06) * (1 + (B.leg - 1) * 0.8),
+    upperArmR: (f ? 0.042 : 0.048) * B.arm,
+    foreArmR: (f ? 0.036 : 0.041) * (1 + (B.arm - 1) * 0.8),
+    handR: (f ? 0.042 : 0.047) * Math.sqrt(B.arm) * Math.sqrt(k),
+    torsoW: (f ? 0.15 : 0.17) * B.chest,
+    torsoD: (f ? 0.105 : 0.115) * B.chestD,
+    hipW: (f ? 0.16 : 0.15) * B.hip,
+    waistW: (f ? 0.12 : 0.135) * B.waist,
+    footLen: (f ? 0.24 : 0.27) * k,
     poleLen: 1.1 * k,
   };
 }
