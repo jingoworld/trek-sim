@@ -116,7 +116,9 @@ def main():
     if os.path.exists(vp):
         veg = np.array(Image.open(vp).convert("RGBA"))
         if veg.shape[:2] == ndvi.shape:
-            veg[..., 2] = np.clip(ndvi * 255, 0, 255).astype(np.uint8)
+            # 32단계로 줄이고 살짝 흐리게 (모든 화질이 내려받는 파일이라 용량 절약; 풀잎 배치엔 충분)
+            q = np.round(np.clip(gaussian_filter(ndvi, 0.7), 0, 1) * 31) / 31
+            veg[..., 2] = (q * 255).astype(np.uint8)
             veg[..., 3] = 255
             Image.fromarray(veg, "RGBA").save(vp, optimize=True)
             print(f"veg.png B = NDVI (>0.3: {np.mean(ndvi > 0.3) * 100:.0f}%)")
