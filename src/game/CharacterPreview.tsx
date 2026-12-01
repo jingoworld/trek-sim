@@ -64,7 +64,8 @@ function Turntable({ equipped, look, spin, walk }: { equipped: Record<Slot, stri
       );
       return;
     }
-    ch.current.pose(t.current * (walk ? 6 : 1.2), walk ? 0.8 : 0.04);
+    // 걷기: 초당 약 1주기(보통 걸음), 서기: 숨쉬기 동작 (UAL 클립)
+    ch.current.pose(t.current * (walk ? 6 : 1.2), walk ? 1 : 0, 0, 0, false, t.current);
   });
   return <Character ref={ch} equipped={equipped} look={look} />;
 }

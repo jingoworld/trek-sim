@@ -244,7 +244,7 @@ export default function LookDev() {
           )}
 
           <footer className="hud-credit">
-            지형: {region.terrainCredit} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 드래그로 회전, 휠로 확대
+            지형: {region.terrainCredit} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 캐릭터 동작: Quaternius UAL (CC0) · 드래그로 회전, 휠로 확대
           </footer>
         </>
       )}

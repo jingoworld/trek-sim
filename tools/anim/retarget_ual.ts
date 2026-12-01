@@ -3,7 +3,8 @@
  *
  * 사용:
  *   npx esbuild tools/anim/retarget_ual.ts --bundle --platform=node --format=esm --outfile=/tmp/retarget_ual.mjs
- *   node /tmp/retarget_ual.mjs <ual.glb> <out.json> [클립,이름,...] [빠른걸음 m/s]
+ *   node /tmp/retarget_ual.mjs <ual.glb> <out.json> [클립,이름,...] [빠른걸음 m/s] [게임용 출력 json]
+ *   게임용: node /tmp/retarget_ual.mjs ual.glb /tmp/all.json Idle_Loop,Walk_Loop 2.38 src/animation/data/ualLoco.json
  *
  * - 좌우는 이름이 아니라 위치로 대응 (우리 _L 은 -X, UAL _r 이 -X)
  * - 뼈마다 '쉬는 자세 맞춤'(우리 팔 내림 ↔ UAL T 자세) 후, UAL 뼈의 쉬는 자세 대비 세계 회전을 그대로 옮김 → 뼈 방향 오차 0
@@ -23,6 +24,7 @@ const GLB = process.argv[2];
 const OUT = process.argv[3];
 const CLIPS = (process.argv[4] ?? "Idle_Loop,Walk_Loop").split(",");
 const FAST = +(process.argv[5] ?? 2.38);
+const RUNTIME = process.argv[6];
 const FPS = 30;
 
 // ---------- GLB 읽기
@@ -223,13 +225,16 @@ for (const name of CLIPS) {
     for (let f = 1; f < n; f++) if (ys[f] < minY + 0.012 && ys[f - 1] < minY + 0.012) { vSum += -(footZ[f][j] - footZ[f - 1][j]) * FPS * ((n - 1) / (duration * FPS)); vN++; }
   }
   const speed = vN ? vSum / vN : 0;
-  out.clips[name] = { duration: +duration.toFixed(4), n, rot: rots, hips: hips.map((v) => +v.toFixed(4)), speed: +speed.toFixed(3), lift: +lift.toFixed(4) };
+  // 우리 foot_L 뒤꿈치 착지(가장 앞에 있을 때) 프레임 → 절차 보행 위상 0 과 맞춤 (스틱 박자)
+  let strike = 0;
+  for (let f = 1; f < n; f++) if (footZ[f][0] > footZ[strike][0]) strike = f;
+  out.clips[name] = { duration: +duration.toFixed(4), n, rot: rots, hips: hips.map((v) => +v.toFixed(4)), speed: +speed.toFixed(3), lift: +lift.toFixed(4), phase0: +(strike / (n - 1)).toFixed(4) };
   console.log(`${name}: ${duration.toFixed(2)}s, ${n} 프레임, 걷는 속도(원래 재생) ${speed.toFixed(2)} m/s, 골반 보정 ${(lift * 100).toFixed(1)} cm, 뼈 방향 최대 오차 ${THREE.MathUtils.radToDeg(maxErr).toFixed(2)}°`);
 }
 
 
 // ---------- 빠르게 걷기: 보폭 늘리기 (Walk_Loop 가 있을 때)
-interface WarpClip { duration: number; n: number; rot: number[]; hips: number[]; speed: number; lift: number; warp?: number; rate?: number }
+interface WarpClip { duration: number; n: number; rot: number[]; hips: number[]; speed: number; lift: number; phase0?: number; warp?: number; rate?: number }
 if (out.clips.Walk_Loop) {
   const SPEED = FAST;
   const data = out as unknown as { bones: BoneName[]; clips: Record<string, WarpClip> };
@@ -306,3 +311,22 @@ if (out.clips.Walk_Loop) {
 }
 fs.writeFileSync(OUT, JSON.stringify(out));
 console.log("저장", OUT, (fs.statSync(OUT).size / 1024).toFixed(0) + " KB", "키 비율", ratio.toFixed(3));
+
+// ---------- 게임용 (src/animation/clipLocomotion.ts 가 읽음): 서기·걷기·빠르게 걷기, 소수 4자리
+if (RUNTIME) {
+  const C = out.clips as Record<string, WarpClip>;
+  const pick = (c: WarpClip) => ({ duration: c.duration, n: c.n, rot: c.rot.map((v) => +v.toFixed(4)), hips: c.hips.map((v) => +v.toFixed(4)) });
+  const rt = {
+    source: "Quaternius Universal Animation Library vol.1 (CC0 1.0) Idle_Loop · Walk_Loop → trek-sim 29본 뼈대 (tools/anim/retarget_ual.ts). 빠르게 걷기는 Walk_Loop 보폭 늘리기",
+    bones: out.bones,
+    phase0: C.Walk_Loop.phase0,
+    walkCycle: +(C.Walk_Loop.speed * C.Walk_Loop.duration).toFixed(4),
+    fastCycle: +(C.Walk_Fast.speed * C.Walk_Fast.duration).toFixed(4),
+    fastSpeed: FAST,
+    idle: pick(C.Idle_Loop),
+    walk: pick(C.Walk_Loop),
+    fast: pick(C.Walk_Fast),
+  };
+  fs.writeFileSync(RUNTIME, JSON.stringify(rt));
+  console.log("게임용 저장", RUNTIME, (fs.statSync(RUNTIME).size / 1024).toFixed(0) + " KB", "위상 0 =", rt.phase0, "주기", rt.walkCycle, "/", rt.fastCycle, "m");
+}

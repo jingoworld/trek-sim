@@ -6,10 +6,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import Character, { racked, simplePose, type CharacterHandle } from "./Character";
-import { cycleLength, gaitPose } from "../animation/slopeGait";
+import { cycleLength, gaitParams, gaitPose, poleTargets } from "../animation/slopeGait";
+import { clipCycle, locoPose, makeClipPose } from "../animation/clipLocomotion";
+import { UAL_LOCO } from "../animation/ualLoco";
 import { newClimbState, stepClimb, type ClimbPose, type ClimbState } from "../animation/climbingIK";
 import { newSecondary, stepSecondary } from "../animation/secondary";
-import { applyClimb, applyGait, applySecondary, blendFrom, snapPose, stowPoles, type PoseSnap } from "../character/poseRig";
+import { applyClimb, applyClipGait, applyGait, applySecondary, blendFrom, snapPose, stowPoles, type PoseSnap } from "../character/poseRig";
 import { getRegion } from "./region";
 import { FollowCamera } from "./followCamera";
 import { guideNote } from "./guideNotes";
@@ -29,6 +31,9 @@ const MAX_ANIM_HZ = 2.0; // 다리 주기 상한 (초당 두 걸음 주기 = 빠
 /** 게임 배속(기본 6배)에서도 팔다리는 사람 박자로: 화면상 몸 속도는 배속만큼 빠르지만, 걸음 박자는 이 배율까지만 따라감 */
 const ANIM_TIME_CAP = 1.5;
 const SPRINT = 2; // Shift
+/** 개발용(?dev): 자세 계산 시간 누적 (globalThis.__poseStats) · globalThis.__proceduralGait = true 면 예전 절차 보행 */
+const POSE_STATS = { n: 0, ms: 0 };
+const proceduralGaitOn = () => DEV_MODE && !!(globalThis as { __proceduralGait?: boolean }).__proceduralGait;
 const MIN_KMH = 1.2;
 const START_D = 30;
 // 체력 (원신처럼 달리기·급경사에서 줄고 쉬면 회복). 실제 초 기준
@@ -95,6 +100,9 @@ export default function Walker({ data }: { data: TerrainData }) {
   const keys = useRef(new Set<string>());
   const phase = useRef(0);
   const amount = useRef(0);
+  // 동작 클립: 서기 시간, 작업용 자세 두 벌 (매 프레임 새로 만들지 않음)
+  const idleT = useRef(0);
+  const clipPose = useMemo(() => ({ a: makeClipPose(UAL_LOCO.bones.length), b: makeClipPose(UAL_LOCO.bones.length) }), []);
   const gaitSpeed = useRef(1.2); // 보행 속도 (애니메이션 기준, 부드럽게 따라감)
   const hudTimer = useRef(0);
   const finished = useRef(false);
@@ -440,7 +448,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       root.rotation.y = v.personYaw;
       root.visible = st.photoPerson;
       amount.current = 0;
-      char.current.pose(phase.current, 0, 0, 0, false);
+      idleT.current += dtRaw;
+      char.current.pose(phase.current, 0, 0, 0, false, idleT.current);
       ws.moving = false;
       return;
     }
@@ -734,7 +743,11 @@ export default function Walker({ data }: { data: TerrainData }) {
     // 빠른 걸음은 속도가 커져 보폭이 길어지고 팔을 크게 흔듦 (slopeGait)
     const animSpeed = speed * Math.min(st.timeScale, ANIM_TIME_CAP) * Math.sqrt(1 + slopeNow * slopeNow);
     if (ws.moving) gaitSpeed.current += (animSpeed - gaitSpeed.current) * Math.min(1, dt * 3);
-    phase.current += Math.min((animSpeed / cycleLength(slopeAlong, gaitSpeed.current)) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
+    // 한 주기 거리: 동작 클립(걷기 1.22 m ↔ 빠르게 걷기 1.86 m, 경사 보폭 배율) — 발이 땅에서 미끄러지지 않는 박자
+    const procedural = proceduralGaitOn();
+    const cyc = procedural ? cycleLength(slopeAlong, gaitSpeed.current) : clipCycle(UAL_LOCO, gaitSpeed.current) * gaitParams(slopeAlong, gaitSpeed.current).strideScale;
+    phase.current += Math.min((animSpeed / cyc) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
+    idleT.current += dtRaw; // 서 있을 때 숨쉬기·체중 옮기기 (실제 시간)
     // 출발·멈춤은 0.3초 남짓에 걸쳐 부드럽게 (발이 디딘 자세로 모이며 멈춤)
     amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * (ws.moving ? 5 : 3.5));
     const rig = char.current.rig;
@@ -754,20 +767,40 @@ export default function Walker({ data }: { data: TerrainData }) {
       const l = Math.hypot(nx, 1, nz);
       return { y: y - ws.pos.y, normal: { x: nx / l, y: 1 / l, z: nz / l } };
     };
-    const gait = gaitPose({
-      phase: phase.current,
-      amount: amount.current * (1 - climbAmt.current),
-      slope: slopeAlong,
-      hipRestY: J.thigh_L.y,
-      legX: Math.abs(J.thigh_L.x),
-      legLen: J.thigh_L.y - J.foot_L.y,
-      ankleH: J.foot_L.y,
-      groundAt,
-      poles: equipped.poles ? !equipped.poles.startsWith("poles_none") : false,
-      poleLen: rig.spec.poleLen,
-      speed: gaitSpeed.current,
-    });
-    applyGait(rig, gait);
+    const tp0 = DEV_MODE ? performance.now() : 0;
+    const hasPoles = equipped.poles ? !equipped.poles.startsWith("poles_none") : false;
+    const walkAmt = amount.current * (1 - climbAmt.current);
+    if (procedural) {
+      const gait = gaitPose({
+        phase: phase.current,
+        amount: walkAmt,
+        slope: slopeAlong,
+        hipRestY: J.thigh_L.y,
+        legX: Math.abs(J.thigh_L.x),
+        legLen: J.thigh_L.y - J.foot_L.y,
+        ankleH: J.foot_L.y,
+        groundAt,
+        poles: hasPoles,
+        poleLen: rig.spec.poleLen,
+        speed: gaitSpeed.current,
+      });
+      applyGait(rig, gait);
+    } else {
+      // 동작 클립(UAL) + 우리 층: 경사 기울기·보폭·무릎, 지형 발 IK, 스틱 (clipLocomotion · poseRig.applyClipGait)
+      const p0 = gaitParams(0, gaitSpeed.current);
+      const ps = gaitParams(slopeAlong, gaitSpeed.current);
+      const cp = locoPose(UAL_LOCO, phase.current, idleT.current, walkAmt, gaitSpeed.current, clipPose.a, clipPose.b);
+      // 스틱: 디딤 동안 발이 뒤로 가는 거리의 절반 = 디딤 비율 × 한 걸음
+      const amp = ps.duty * ((clipCycle(UAL_LOCO, gaitSpeed.current) * ps.strideScale) / 2) * walkAmt;
+      applyClipGait(rig, cp, UAL_LOCO.bones, {
+        slopeLean: (ps.lean - p0.lean) * (walkAmt + (1 - walkAmt) * 0.4),
+        strideScale: ps.strideScale,
+        kneeLift: (ps.kneeLift - p0.kneeLift) * walkAmt,
+        ankleH: J.foot_L.y,
+        groundAt,
+        poles: hasPoles ? poleTargets({ phase: phase.current, groundAt, legX: Math.abs(J.thigh_L.x) }, amp, rig.spec.poleLen) : undefined,
+      });
+    }
     racked(rig, kindHere === 1, 0.5 + 0.5 * Math.sin(phase.current * 0.5));
     const S = snaps.current;
     if (climbAmt.current > 0.01 && C.pose) {
@@ -782,6 +815,11 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
     // 비아페라타(쇠줄)에서는 스틱을 접어 배낭 옆에 꽂고 두 손을 씀
     if (onRope || climbAmt.current > 0.3) stowPoles(rig);
+    if (DEV_MODE) {
+      POSE_STATS.n++;
+      POSE_STATS.ms += performance.now() - tp0;
+      (globalThis as { __poseStats?: typeof POSE_STATS }).__poseStats = POSE_STATS;
+    }
     // 보조 물리: 스카프·배낭 (몸 가속도 + 바람, 모델 공간)
     {
       const inv = 1 / Math.max(dt, 1e-3);

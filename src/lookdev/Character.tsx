@@ -9,7 +9,9 @@ import { buildCharacterGeometry } from "../character/slots";
 import { makeInkHullMaterial, makeToonCharacterMaterial } from "../shaders/toonCharacter";
 import { DEV_MODE } from "../game/profile";
 import { poleTargets } from "../animation/slopeGait";
-import { applyPoles } from "../character/poseRig";
+import { applyClipGait, applyPoles } from "../character/poseRig";
+import { clipCycle, locoPose, makeClipPose } from "../animation/clipLocomotion";
+import { UAL_LOCO } from "../animation/ualLoco";
 
 /**
  * 트레커 캐릭터 (Sable 풍, CLAUDE.md 1~2번).
@@ -26,8 +28,8 @@ export interface CharacterHandle {
   root: THREE.Group;
   /** 뼈대 (보행·클라이밍 IK 가 직접 움직임) */
   rig: Rig;
-  /** phase: 걸음 주기(라디안), amount: 0=서 있음 ~ 1=걷기, rest: 0~1 지쳐서 주저앉음, climb: 0~1 오르기 자세, roped: 랜야드 걸기 */
-  pose: (phase: number, amount: number, rest?: number, climb?: number, roped?: boolean) => void;
+  /** phase: 걸음 주기(라디안), amount: 0=서 있음 ~ 1=걷기, rest: 0~1 지쳐서 주저앉음, climb: 0~1 오르기 자세, roped: 랜야드 걸기, time: 서기 동작 시간(초) */
+  pose: (phase: number, amount: number, rest?: number, climb?: number, roped?: boolean, time?: number) => void;
   /** 그린 삼각형 수 (성능 예산 확인용) */
   tris: number;
 }
@@ -104,6 +106,8 @@ const Character = forwardRef<CharacterHandle, Props>(function Character({ equipp
     return { body, ink };
   }, [build, rig]);
   useEffect(() => () => build.geometry.dispose(), [build]);
+  // 동작 클립 작업용 자세 (매 프레임 새로 만들지 않음)
+  const clipBuf = useMemo(() => ({ a: makeClipPose(UAL_LOCO.bones.length), b: makeClipPose(UAL_LOCO.bones.length) }), []);
   useEffect(() => {
     if (DEV_MODE) Object.assign(globalThis, { __charTris: build.tris, __charSlots: build.slotTris, __charBones: rig.skeleton.bones.length });
   }, [build, rig]);
@@ -116,14 +120,31 @@ const Character = forwardRef<CharacterHandle, Props>(function Character({ equipp
       },
       rig,
       tris: build.tris,
-      pose(phase: number, amount: number, rest = 0, climb = 0, roped = false) {
+      pose(phase: number, amount: number, rest = 0, climb = 0, roped = false, time = 0) {
+        if (rest < 0.5 && climb < 0.5) {
+          // 서기·걷기: 동작 클립(UAL) — 평지, 보통 걸음
+          const J = rig.spec.joint;
+          const flat = () => ({ y: 0, normal: { x: 0, y: 1, z: 0 } });
+          const cp = locoPose(UAL_LOCO, phase, time, amount, 1.2, clipBuf.a, clipBuf.b);
+          const amp = 0.62 * (clipCycle(UAL_LOCO, 1.2) / 2) * amount;
+          applyClipGait(rig, cp, UAL_LOCO.bones, {
+            slopeLean: 0,
+            strideScale: 1,
+            kneeLift: 0,
+            ankleH: J.foot_L.y,
+            groundAt: flat,
+            poles: hasPoles ? poleTargets({ phase, groundAt: flat, legX: Math.abs(J.thigh_L.x) }, amp, rig.spec.poleLen) : undefined,
+          });
+          racked(rig, roped, 0.5 + 0.5 * Math.sin(phase * 0.5));
+          return;
+        }
         simplePose(rig, phase, amount, rest, climb, roped);
         // 스틱을 들었으면 서 있을 때도 몸 옆에 짚고 손잡이를 팔꿈치 높이로
         if (hasPoles && rest < 0.5 && climb < 0.5)
           applyPoles(rig, poleTargets({ phase, legX: Math.abs(rig.spec.joint.thigh_L.x), groundAt: () => ({ y: 0, normal: { x: 0, y: 1, z: 0 } }) }, 0.6 * 0.72 * amount, rig.spec.poleLen));
       },
     }),
-    [rig, build, hasPoles]
+    [rig, build, hasPoles, clipBuf]
   );
 
   // 모델은 +z 방향을 바라봄

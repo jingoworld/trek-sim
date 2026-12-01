@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { ClimbPose } from "../animation/climbingIK";
 import type { GaitPose, PoleTarget } from "../animation/slopeGait";
+import type { ClipPose } from "../animation/clipLocomotion";
 import type { V3 } from "../animation/vec";
 import { BONE_NAMES, resetPose, type BoneName, type Rig } from "./rig";
 
@@ -110,6 +111,93 @@ export function applyGait(rig: Rig, g: GaitPose) {
     B[`forearm_${s}`].rotation.x = -(g.elbow + Math.max(0, -g.arm[i]) * 0.5);
   });
   if (g.poles) applyPoles(rig, g.poles);
+}
+
+// ---------------------------------------------------------------- 동작 클립 보행 (UAL)
+export interface ClipGaitOpts {
+  /** 경사 때문에 더하는 앞기울기 (rad, + = 앞). 클립 자체의 평지 기울기에 더함 */
+  slopeLean: number;
+  /** 경사 보폭 배율: 발 앞뒤 위치를 골반 기준으로 줄임 (위상도 같은 배율로 진행 → 미끄러지지 않음) */
+  strideScale: number;
+  /** 오르막에서 흔드는 발을 더 드는 높이 (m) */
+  kneeLift: number;
+  /** 쉬는 자세의 발목 높이 (발바닥 위, m) */
+  ankleH: number;
+  /** 모델 공간 (x, z) 의 지면 높이(모델 y)·법선 */
+  groundAt: (x: number, z: number) => { y: number; normal: V3 };
+  /** 스틱을 쥐면: 손잡이·스틱 끝 목표 (팔은 클립 대신 스틱 IK) */
+  poles?: [PoleTarget, PoleTarget];
+}
+const _qa = new THREE.Quaternion();
+const _qb = new THREE.Quaternion();
+const _X = new THREE.Vector3(1, 0, 0);
+const _UP = new THREE.Vector3(0, 1, 0);
+const _kp = new THREE.Vector3();
+const _n = new THREE.Vector3();
+const _tg = [new THREE.Vector3(), new THREE.Vector3()];
+const _fq = [new THREE.Quaternion(), new THREE.Quaternion()];
+const _gn: V3[] = [{ x: 0, y: 1, z: 0 }, { x: 0, y: 1, z: 0 }];
+const _st = [0, 0];
+const smooth01 = (a: number, b: number, x: number) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+/**
+ * 클립 자세(clipLocomotion.locoPose) 적용 + 우리 층:
+ * 1) 클립 회전·골반 이동 → 2) 클립의 발목 위치(평지 기준)를 읽어 경사 보폭·지형 높이·오르막 무릎 들기를 반영한 목표로
+ * → 3) 경사 앞기울기(골반·척추·가슴, 목·머리는 반대로) → 4) 닿을 만큼 골반 내림 → 5) 두 뼈 IK, 발은 클립 방향 그대로 + 디딘 발은 지면 기울기로
+ * → 6) 스틱을 쥐면 팔은 스틱 IK
+ */
+export function applyClipGait(rig: Rig, pose: ClipPose, bones: readonly string[], o: ClipGaitOpts) {
+  resetPose(rig);
+  const B = rig.bones;
+  for (let i = 0; i < bones.length; i++) B[bones[i] as BoneName].quaternion.fromArray(pose.rot, i * 4);
+  const R = rig.rest.hips;
+  B.hips.position.set(R.x + pose.hips[0], R.y + pose.hips[1], R.z + pose.hips[2]);
+  // 2) 클립 발목(평지 기준) → 목표 (기울기를 넣기 전에 읽어야 골반을 숙여도 발이 뒤로 끌려가지 않음)
+  const hz = B.hips.position.z;
+  SIDES.forEach((s, i) => {
+    const f = modelOf(rig, `foot_${s}`);
+    _fq[i].copy(f.quat);
+    const above = f.pos.y - o.ankleH; // 0 = 디딤 (클립의 평지)
+    const st = 1 - smooth01(0.015, 0.06, above);
+    _st[i] = st;
+    const t = _tg[i].copy(f.pos);
+    t.z = hz + (t.z - hz) * o.strideScale;
+    const g = o.groundAt(t.x, t.z);
+    t.y += g.y + o.kneeLift * (1 - st);
+    _gn[i] = g.normal;
+  });
+  // 3) 경사 앞기울기
+  if (o.slopeLean !== 0) {
+    B.hips.quaternion.premultiply(_qa.setFromAxisAngle(_X, o.slopeLean * 0.35));
+    B.spine.quaternion.premultiply(_qa.setFromAxisAngle(_X, o.slopeLean * 0.35));
+    B.chest.quaternion.premultiply(_qa.setFromAxisAngle(_X, o.slopeLean * 0.3));
+    B.neck.quaternion.premultiply(_qa.setFromAxisAngle(_X, -o.slopeLean * 0.45));
+    B.head.quaternion.premultiply(_qa.setFromAxisAngle(_X, -o.slopeLean * 0.35));
+  }
+  // 4) 다리가 닿도록 골반 내림 (내리막·움푹한 곳)
+  let drop = 0;
+  SIDES.forEach((s, i) => {
+    const th = modelOf(rig, `thigh_${s}`).pos;
+    const reach = (rig.rest[`shin_${s}`].length() + rig.rest[`foot_${s}`].length()) * 0.995;
+    const t = _tg[i];
+    const h2 = (t.x - th.x) ** 2 + (t.z - th.z) ** 2;
+    drop = Math.max(drop, th.y - t.y - Math.sqrt(Math.max(0, reach * reach - h2)));
+  });
+  if (drop > 0) B.hips.position.y -= Math.min(drop, 0.45);
+  // 5) 다리 IK + 발 방향
+  _kp.set(0, -0.15, 1).applyQuaternion(B.hips.quaternion);
+  SIDES.forEach((s, i) => {
+    const qL = twoBoneIK(rig, `thigh_${s}`, `shin_${s}`, `foot_${s}`, _tg[i], _kp);
+    _n.set(_gn[i].x, _gn[i].y, _gn[i].z);
+    _qb.setFromUnitVectors(_UP, _n);
+    _qa.identity().slerp(_qb, _st[i]).multiply(_fq[i]); // 디딘 만큼 지면 기울기
+    B[`foot_${s}`].quaternion.copy(qL.clone().invert().multiply(_qa));
+  });
+  // 6) 스틱
+  if (o.poles) applyPoles(rig, o.poles);
 }
 
 /**
