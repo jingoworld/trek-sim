@@ -265,7 +265,7 @@ export function injectAtmosphere(
         c = max(mix(vec3(l), c, 1.32), 0.0);
         float green = smoothstep(0.0, 0.06, c.g - max(c.r, c.b) * 0.92);
         c = mix(c, c * vec3(0.82, 1.12, 0.7), green * 0.55);
-        float brush = vnoise(vWPos * vec3(0.09, 0.2, 0.09)) * 0.55 + vnoise(vWPos * 0.6) * 0.45;
+        float brush = vnoise(vWPos * 0.1) * 0.55 + vnoise(vWPos * 0.6) * 0.45;
         gl_FragColor.rgb = c * mix(0.9, 1.07, brush);
       }
       #endif

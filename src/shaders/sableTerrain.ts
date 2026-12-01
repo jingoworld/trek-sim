@@ -121,6 +121,12 @@ float vnoise(vec3 x){
 float fbm(vec3 p){ float a=0.5, s=0.0; for(int i=0;i<FBM_OCT;i++){ s+=a*vnoise(p); p=p*2.03+17.1; a*=0.5; } return s; }
 // 앨리어싱 없는 칼 경계: 화면 픽셀 폭만큼만 부드럽게
 float aastep(float edge, float x){ float w = max(fwidth(x), 1e-4) * 0.75; return smoothstep(edge - w, edge + w, x); }
+// fract(x) 가 edge~1 사이인 띠 (반복). aastep(edge, fract(x)) 는 fract 가 1→0 으로 넘어가는 자리에서 fwidth 가 튀어
+// 띠마다 1 px 가는 가로선이 생기므로, 폭은 연속인 x 의 fwidth 로 잡는다 (v2.12)
+float aaband(float edge, float x){
+  float f = fract(x); float w = max(fwidth(x), 1e-4) * 0.75;
+  return smoothstep(edge - w, edge + w, f) * (1.0 - smoothstep(1.0 - 2.0 * w, 1.0, f));
+}
 `;
 
 /** 대기: 하늘 지평선 + 해 쪽 산란, 높이 지수 안개 */
@@ -285,13 +291,15 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 #ifdef SABLE_ANIME
   // Sable: 바위는 큰 덩어리 두 톤(400 m)만. 지층·균열은 색 띠 대신 가는 잉크 붓선(군데군데 끊김)
   vec3 rock = mix(uColRockA, uColRockB, aastep(0.55, n1 + (n2 - 0.5) * 0.25));
-  float wallish = aastep(36.0, slopeDeg);
+  // 지층은 실제 바위벽(약 46° 이상)에서만 — 너덜(30~40°)·풀 비탈·길옆 깎은 면에 가로 줄무늬가 생기지 않게 (v2.12)
+  float wallish = smoothstep(46.0, 54.0, slopeDeg);
 #ifdef CORRIDOR_MESH
   wallish = 0.0; // 코스 정밀 지면의 깎은 비탈에는 지층 붓선 없음 (길 옆에 빗금 띠가 생기지 않게)
 #endif
   // 바위 덩어리 윤곽: 경사가 바위 문턱을 지나는 곳 (경사가 화면에서 너무 빨리 바뀌는 먼 곳은 생략)
   terrainLines = max(terrainLines, inkEdge(slopeDeg, uSlopeStops.x, 1.1) * (1.0 - smoothstep(2.5, 6.0, fwidth(slopeDeg))) * 0.7);
-  float dash = aastep(0.47, vnoise(vec3(p.x * 0.03, h * 0.012, p.z * 0.03)));
+  // 붓선 끊김: 칼같은 끊김 대신 끝이 가늘어지며 사라지게 (찢어진 점선 느낌 없이)
+  float dash = smoothstep(0.4, 0.58, vnoise(vec3(p.x * 0.03, h * 0.012, p.z * 0.03)));
 #ifdef GRANITE
   float crk = vnoise(vec3(p.x * 0.05, p.y * 0.004, p.z * 0.05));
   terrainLines = max(terrainLines, inkEdge(crk, 0.74, 1.0) * wallish * dash * 0.85);
@@ -300,7 +308,7 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   // 큰 지층 (약 34 m): 선 사이가 화면 7 px 이상일 때만
   terrainLines = max(terrainLines, inkRepeat(sh, 1.3, vec2(0.06, 0.14)) * wallish * dash);
   // 가는 지층 (7 m): 더 가늘고 옅게, 가까이서만 (선 사이 20 px 이상)
-  float fineDash = aastep(0.55, vnoise(vec3(p.x * 0.07, h * 0.05, p.z * 0.07)));
+  float fineDash = smoothstep(0.5, 0.66, vnoise(vec3(p.x * 0.07, h * 0.05, p.z * 0.07)));
   terrainLines = max(terrainLines, inkRepeat(h / 7.0 + n2 * 0.6, 0.8, vec2(0.025, 0.05)) * wallish * fineDash * 0.45);
 #endif
 #else
@@ -322,12 +330,15 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 #endif
   float sh = h / uSlopeStops.z + n2 * 1.4 + n1 * 2.0;
   float bandFade = 1.0 - smoothstep(0.08, 0.35, fwidth(sh));
-  // 지층은 벽(약 36° 이상)에서만 — 너덜·풀 비탈에 줄무늬가 생기지 않게
-  float wallish = aastep(36.0, slopeDeg + (n3 - 0.5) * 6.0);
-  float band = aastep(0.74, fract(sh)) * bandFade * wallish;
+  // 지층은 실제 바위벽(약 46° 이상)에서만 — 너덜(30~40°)·풀 비탈·길옆 깎은 면에 가로 줄무늬가 생기지 않게 (v2.12)
+  float wallish = smoothstep(46.0, 54.0, slopeDeg + (n3 - 0.5) * 6.0);
+#ifdef CORRIDOR_MESH
+  wallish = 0.0;
+#endif
+  float band = aaband(0.74, sh) * bandFade * wallish;
   rock = mix(rock, uColBand, band);
   // 가는 지층 (7 m)
-  float fine = aastep(0.82, fract(h / 7.0 + n3 * 0.6)) * (1.0 - smoothstep(0.1, 0.4, fwidth(h / 7.0)));
+  float fine = aaband(0.82, h / 7.0 + n3 * 0.6) * (1.0 - smoothstep(0.1, 0.4, fwidth(h / 7.0)));
   rock = mix(rock, mix(rock, uColBand, 0.45), fine * wallish);
 #endif
   // 세로 물자국 (가파른 벽)
@@ -375,10 +386,13 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     sat = max(mix(vec3(dot(sat, vec3(0.3, 0.59, 0.11))), sat, 1.3), 0.0); // 톤매핑이 빼는 채도 보정
     sat *= mix(1.0, 0.8, smoothstep(0.15, 0.45, dot(sat, vec3(0.3, 0.59, 0.11)))); // 밝은 너덜이 눈처럼 뜨지 않게
     float sl = dot(sat, vec3(0.3, 0.59, 0.11));
-    // 층리는 벽(36° 이상)에만, 불규칙한 두께로
-    float bed = (smoothstep(0.84, 0.95, fract(h / 11.0 + n2 * 0.9 + n1 * 1.5)) * mix(0.3, 1.0, n3) + 0.6 * smoothstep(0.88, 0.97, fract(h / 35.0 + n1 * 1.3))) * smoothstep(32.0, 45.0, slopeDeg);
+    // 층리는 바위벽(46° 이상)에만, 불규칙한 두께로 (너덜·길옆 깎은 면 제외)
+    float bed = (smoothstep(0.84, 0.95, fract(h / 11.0 + n2 * 0.9 + n1 * 1.5)) * mix(0.3, 1.0, n3) + 0.6 * smoothstep(0.88, 0.97, fract(h / 35.0 + n1 * 1.3))) * smoothstep(46.0, 56.0, slopeDeg);
+#ifdef CORRIDOR_MESH
+    bed = 0.0;
+#endif
     vec3 rockR = rock * mix(0.75, 1.0, smoothstep(0.08, 0.3, sl)) * 0.6;
-    rockR *= mix(1.0, 0.7, bed * (1.0 - smoothstep(0.1, 0.6, fwidth(h / 11.0))));
+    rockR *= mix(1.0, 0.84, bed * (1.0 - smoothstep(0.1, 0.6, fwidth(h / 11.0))));
     rockR *= mix(0.72, 1.12, detailTri(p, n, 47.0).b) * mix(vec3(1.0), vec3(1.05, 0.98, 0.86), smoothstep(0.5, 0.8, n1));
     bool inSat = vuv.x > 0.0 && vuv.x < 1.0 && vuv.y > 0.0 && vuv.y < 1.0;
     col = inSat ? mix(sat * 0.92, rockR, rockAmt * 0.85) : col * 0.6;
