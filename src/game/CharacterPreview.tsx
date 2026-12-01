@@ -8,7 +8,6 @@ import Character, { type CharacterHandle } from "../lookdev/Character";
 import type { Appearance } from "./appearance";
 import type { Slot } from "./catalog";
 import { DEV_MODE } from "./profile";
-import { BODY_SHAPES } from "../character/rig";
 
 /** 드래그로 돌려 보는 캐릭터 (캐릭터 만들기·꾸미기 화면) */
 function Turntable({ equipped, look, spin, walk }: { equipped: Record<Slot, string>; look: Appearance; spin: { a: number; v: number }; walk: boolean }) {
@@ -21,11 +20,14 @@ function Turntable({ equipped, look, spin, walk }: { equipped: Record<Slot, stri
     if (pz && camera instanceof THREE.PerspectiveCamera) {
       camera.fov = 26 / pz;
       camera.updateProjectionMatrix();
-      camera.lookAt(0, (look.gender === "female" ? 1.58 : 1.66) * BODY_SHAPES[look.body ?? "normal"].height, 0);
+      camera.lookAt(0, (globalThis as { __pzY?: number }).__pzY ?? 1.66, 0);
     }
     // 드래그로 돌린 만큼 관성으로 조금 더 돌고 멈춤 (처음엔 앞 3/4 방향)
     spin.a += spin.v * dt;
     spin.v *= Math.max(0, 1 - dt * 3);
+    // 개발용(?dev): globalThis.__spinA = 돌린 각도 고정 (뒤·옆 모습 확인)
+    const sa = DEV_MODE ? (globalThis as { __spinA?: number }).__spinA : undefined;
+    if (sa !== undefined) spin.a = sa;
     if (!ch.current) return;
     ch.current.root.rotation.y = spin.a;
     ch.current.pose(t.current * (walk ? 6 : 1.2), walk ? 0.8 : 0.04);

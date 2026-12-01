@@ -99,7 +99,8 @@ export interface BodyShape {
   head: number;
 }
 export const BODY_SHAPES: Record<BodyType, BodyShape> = {
-  normal: { height: 1, shoulder: 1, chest: 1, chestD: 1, waist: 1, belly: 0, hip: 1, arm: 1, leg: 1, neck: 1, headW: 1, head: 1 },
+  // 기본(v2.6, 체형 고르기 없음): 늘씬한 트레커 — 어깨·가슴·허리를 줄이고 팔다리를 가늘게
+  normal: { height: 1, shoulder: 0.95, chest: 0.88, chestD: 0.86, waist: 0.86, belly: 0, hip: 0.9, arm: 0.8, leg: 0.82, neck: 0.9, headW: 0.98, head: 1 },
   athletic: { height: 1.02, shoulder: 1.2, chest: 1.24, chestD: 1.2, waist: 1.02, belly: 0, hip: 1.02, arm: 1.4, leg: 1.22, neck: 1.35, headW: 1.04, head: 1 },
   heavy: { height: 0.99, shoulder: 1.12, chest: 1.28, chestD: 1.35, waist: 1.42, belly: 1.6, hip: 1.32, arm: 1.45, leg: 1.42, neck: 1.45, headW: 1.13, head: 1.03 },
   slim: { height: 1.03, shoulder: 0.9, chest: 0.82, chestD: 0.8, waist: 0.8, belly: 0, hip: 0.86, arm: 0.72, leg: 0.76, neck: 0.85, headW: 0.94, head: 0.99 },

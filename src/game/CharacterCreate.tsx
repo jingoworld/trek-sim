@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { BODY_TYPES, defaultAppearance, HAIR_COLORS, HAIR_STYLES, nicknameError, SKINS, type Appearance, type Gender } from "./appearance";
+import { ALL_HAIR_STYLES, defaultAppearance, HAIR_COLORS, nicknameError, SKINS, type Appearance } from "./appearance";
 import { STARTER } from "./catalog";
 import CharacterPreview from "./CharacterPreview";
 import { createCharacter, koError, signOut, useAuth } from "./cloud";
@@ -17,7 +17,6 @@ export default function CharacterCreate() {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (p: Partial<Appearance>) => setA((o) => ({ ...o, ...p }));
-  const setGender = (g: Gender) => set({ gender: g, hair: HAIR_STYLES[g][0].id, beard: false });
 
   const go = async () => {
     const ne = nicknameError(a.nickname);
@@ -46,26 +45,6 @@ export default function CharacterCreate() {
           <CharacterPreview equipped={{ ...STARTER, hat: "hat_none:gray" }} look={a} className="char-preview big" />
           <div className="create-form">
             <fieldset>
-              <legend>성별</legend>
-              <div className="seg">
-                {(["male", "female"] as Gender[]).map((g) => (
-                  <button key={g} type="button" className={a.gender === g ? "on" : ""} onClick={() => setGender(g)}>
-                    {g === "male" ? "남성" : "여성"}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>체형</legend>
-              <div className="chips">
-                {BODY_TYPES[a.gender].map((t) => (
-                  <button key={t.id} type="button" className={(a.body ?? "normal") === t.id ? "on" : ""} onClick={() => set({ body: t.id })}>
-                    {t.label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
               <legend>피부</legend>
               <div className="swatches">
                 {SKINS.map((s) => (
@@ -76,16 +55,11 @@ export default function CharacterCreate() {
             <fieldset>
               <legend>머리 모양</legend>
               <div className="chips">
-                {HAIR_STYLES[a.gender].map((h) => (
+                {ALL_HAIR_STYLES.map((h) => (
                   <button key={h.id} type="button" className={a.hair === h.id ? "on" : ""} onClick={() => set({ hair: h.id })}>
                     {h.label}
                   </button>
                 ))}
-                {a.gender === "male" && (
-                  <button type="button" className={a.beard ? "on" : ""} onClick={() => set({ beard: !a.beard })}>
-                    수염
-                  </button>
-                )}
               </div>
             </fieldset>
             <fieldset>

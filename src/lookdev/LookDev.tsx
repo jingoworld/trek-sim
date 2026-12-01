@@ -131,10 +131,12 @@ export default function LookDev() {
           gl={{ antialias: q.antialias, powerPreference: "high-performance" }}
           camera={{ fov: 45, near: 2, far: 160000, position: [0, 3000, -3000] }}
         >
-          {/* 프레임이 떨어지면 렌더링 해상도를 단계적으로 낮추고, 여유가 생기면 올림 */}
+          {/* 프레임이 계속 떨어질 때만 렌더링 해상도를 한 단계(0.25) 낮춤. 올렸다 내렸다를 반복하면 화면 버퍼를
+              다시 잡을 때마다 깜빡이므로, 두 번 오르내리면(flipflops) 낮은 쪽으로 고정하고, 다시 올리지는 않음 */}
           <PerformanceMonitor
-            onDecline={() => setDpr((d) => Math.max(q.dprMin, +(d - 0.15).toFixed(2)))}
-            onIncline={() => setDpr((d) => Math.min(q.dprMax, window.devicePixelRatio, +(d + 0.1).toFixed(2)))}
+            flipflops={2}
+            onFallback={() => setDpr(q.dprMin)}
+            onDecline={() => setDpr((d) => Math.max(q.dprMin, +(d - 0.25).toFixed(2)))}
           />
           <Scene data={data} q={q} anime={style === "sable"} />
         </Canvas>

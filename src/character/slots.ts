@@ -26,6 +26,8 @@ export type SlotKey = (typeof SLOT_KEYS)[number];
 const DARK = "#2a2c30";
 
 export interface Worn {
+  /** 상품 id (배낭·신발 모양을 상품별로) */
+  id: string;
   kind: string;
   c: string;
   c2: string;
@@ -36,7 +38,7 @@ export interface Worn {
 export function wornFrom(equipped: Record<Slot, string>): Record<Slot, Worn> {
   const get = (s: Slot): Worn => {
     const { gear, swatch } = parseRef(equipped[s]);
-    return { kind: gear?.kind ?? "none", c: swatch?.c ?? "#888888", c2: swatch?.c2 ?? DARK, liters: gear?.liters ?? 15, tags: (gear?.tags ?? []) as string[] };
+    return { id: gear?.id ?? "", kind: gear?.kind ?? "none", c: swatch?.c ?? "#888888", c2: swatch?.c2 ?? DARK, liters: gear?.liters ?? 15, tags: (gear?.tags ?? []) as string[] };
   };
   return {
     shoes: get("shoes"), poles: get("poles"), pack: get("pack"), jacket: get("jacket"), safety: get("safety"),
@@ -338,41 +340,6 @@ function headShell(h: HeadFrame, inflate: number, mask?: (x: number, y: number, 
   return g;
 }
 
-/**
- * 얼굴 곡면에 붙는 둥근 사각형 조각 (고글 테·렌즈): 가로 각도 ±thetaMax, 높이 yC ± halfH (두상 단위).
- * 격자 점을 두상과 같은 sculpt 로 옮기고 inflate(m) 만큼 띄움 → 얼굴 곡면을 따라 매끈하게. 아래 가운데는 콧등 자리로 살짝 파임
- */
-function headPatch(h: HeadFrame, thetaMax: number, yC: number, halfH: number, inflate: number, nu = 16, nv = 6) {
-  const pos: number[] = [];
-  const idx: number[] = [];
-  for (let j = 0; j <= nv; j++)
-    for (let i = 0; i <= nu; i++) {
-      let u = (i / nu) * 2 - 1;
-      let v = (j / nv) * 2 - 1;
-      // 정사각 격자 → 둥근 사각형 (모서리를 깎음)
-      const m = Math.max(Math.abs(u), Math.abs(v));
-      const r = Math.pow(Math.abs(u) ** 5 + Math.abs(v) ** 5, 0.2) || 1;
-      u *= m / r;
-      v *= m / r;
-      const notch = v < 0 ? 0.35 * Math.exp(-((u / 0.22) ** 2)) * -v : 0; // 콧등
-      const y = yC + (v + notch) * halfH;
-      const th = u * thetaMax;
-      const cr = Math.sqrt(Math.max(0.01, 1 - y * y));
-      const [X, Y, Z] = sculpt(Math.sin(th) * cr, y, Math.cos(th) * cr);
-      pos.push(X * (h.a + inflate), Y * (h.b + inflate), Z * (h.d + inflate));
-    }
-  for (let j = 0; j < nv; j++)
-    for (let i = 0; i < nu; i++) {
-      const a0 = j * (nu + 1) + i;
-      idx.push(a0, a0 + 1, a0 + nu + 1, a0 + 1, a0 + nu + 2, a0 + nu + 1);
-    }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setIndex(idx);
-  g.computeVertexNormals();
-  return g;
-}
-
 /** 두상 타원을 따라 감는 띠 (끈·테): 높이 y(단위), 두께 hgt(m), 바깥으로 off(m) */
 function headBand(h: HeadFrame, y: number, hgt: number, off: number, open = true, thetaStart = 0, thetaLen = Math.PI * 2) {
   const s = Math.sqrt(Math.max(0.05, 1 - y * y));
@@ -424,7 +391,6 @@ function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
     if (st === "bun" && covering !== "helmet") b.put(new THREE.IcosahedronGeometry(0.042, 1), hair, "head", at(0, 0.72, -0.78));
     if (st === "braid") for (let i = 0; i < 5; i++) b.put(new THREE.IcosahedronGeometry(0.026 - i * 0.002, 1), hair, "head", at(0, -0.15 - i * 0.42, -1.05 - i * 0.05));
   }
-  if (look.gender === "male" && look.beard) b.put(headShell(h, 0.006, (x, y, z) => ss(-0.36, -0.48, y) * ss(-0.3, -0.05, z)), hair, "head", h.c);
 
   // 모자
   if (hatOn) {
@@ -440,22 +406,25 @@ function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
       b.put(headShell(h, 0.013, (x, y, z) => ss(capLine(z) - 0.05, capLine(z) - 0.01, y) * ss(0.4, 0.5, z) * (1 - ss(0.5, 0.6, Math.abs(x))) * (1 - ss(0.75, 0.82, y))), c2, "head", h.c);
       b.put(new THREE.BoxGeometry(h.a * 1.5, 0.008, h.d * 0.85), c, "head", at(0, capLine(1) - 0.02, 1.25), new THREE.Euler(0.12, 0, 0));
     } else {
-      // 사파리·부니: 두상 타원에 맞춘 크라운 + 챙 (닫힌 도형)
-      const top = kind === "safari" ? 0.86 : 0.8;
-      const hgt = (top - bandY) * h.b + 0.012;
-      const crown = new THREE.CylinderGeometry(kind === "safari" ? 0.86 : 0.8, 1, hgt, 22);
-      crown.scale(h.a + 0.014, 1, h.d + 0.014);
-      b.put(crown, c, "head", bandC.clone().add(V(0, hgt / 2 - 0.006, 0)), new THREE.Euler(-tilt, 0, 0));
-      if (kind === "safari") {
-        b.put(headBand(h, 0, 0.018, 0.017, false), shade(c, 0.72), "head", bandC.clone().add(V(0, 0.012, 0)), new THREE.Euler(-tilt, 0, 0));
-        const brim = new THREE.CylinderGeometry(1, 1, 0.008, 26);
-        brim.scale(h.a + 0.075, 1, h.d + 0.07);
-        b.put(brim, c, "head", bandC.clone().add(V(0, -0.002, 0.004)), new THREE.Euler(-tilt, 0, 0));
-      } else {
-        const brim = new THREE.CylinderGeometry(1, 1.55, 0.035, 26);
-        brim.scale(h.a + 0.016, 1, h.d + 0.016);
-        b.put(brim, c, "head", bandC.clone().add(V(0, -0.016, 0)), new THREE.Euler(-tilt, 0, 0));
-      }
+      // 사파리·부니: 두상 타원에 맞춘 크라운(아래는 곧고 위는 둥근 지붕) + 아래로 살짝 처진 챙
+      const safari = kind === "safari";
+      const wall = (safari ? 0.5 : 0.42) * h.b; // 크라운 옆면 높이
+      const rx = h.a + 0.015;
+      const rz = h.d + 0.015;
+      const rot = new THREE.Euler(-tilt, 0, 0);
+      const side = new THREE.CylinderGeometry(safari ? 0.93 : 0.9, 1, wall, 28, 1, true);
+      side.scale(rx, 1, rz);
+      b.put(side, c, "head", bandC.clone().add(V(0, wall / 2 - 0.004, 0)), rot);
+      const dome = new THREE.SphereGeometry(1, 28, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+      dome.scale(rx * (safari ? 0.93 : 0.9), (safari ? 0.24 : 0.3) * h.b, rz * (safari ? 0.93 : 0.9));
+      b.put(dome, c, "head", bandC.clone().add(V(0, wall - 0.004, 0)), rot);
+      if (safari) b.put(headBand(h, 0, 0.016, 0.018, false), shade(c, 0.72), "head", bandC.clone().add(V(0, 0.01, 0)), rot); // 띠
+      // 챙: 안쪽은 크라운에 붙고 바깥으로 갈수록 아래로 (얇은 원뿔대, 닫힌 도형)
+      const reach = safari ? 0.062 : 0.05;
+      const droop = safari ? 0.012 : 0.03;
+      const brim = new THREE.CylinderGeometry(1, (1 + reach / rx) * 1.0, droop + 0.006, 30);
+      brim.scale(rx, 1, rz);
+      b.put(brim, c, "head", bandC.clone().add(V(0, -droop / 2 - 0.002, 0)), rot);
     }
   }
   // 헬멧: 두상을 2.2 cm 부풀린 껍질(이마 위~뒤통수) + 테 + 통풍구
@@ -467,18 +436,12 @@ function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
     b.put(headBand(h, my + 0.04, 0.012, 0.024, false), shade(w.safety.c, 0.7), "head", at(0, my + 0.04, 0), new THREE.Euler(-tilt, 0, 0));
     for (const sx of [-1, 1]) b.put(new THREE.BoxGeometry(0.012, 0.006, h.d * 0.7), DARK, "head", at(sx * 0.3, 0.97, -0.05), new THREE.Euler(0, 0, sx * 0.3));
   }
-  // 고글: 얼굴 곡면을 따라 붙는 테(둥근 사각형) 위에 렌즈, 뒤로 감는 끈. 글레이셔는 옆까지 감쌈
-  const eyeY = 0.03;
-  if (w.glasses.kind !== "none") {
-    const th = w.glasses.kind === "glacier" ? 0.95 : 0.78;
-    b.put(headPatch(h, th + 0.08, eyeY, 0.19, 0.008), w.glasses.c, "head", h.c); // 테
-    b.put(headPatch(h, th, eyeY, 0.14, 0.012), w.glasses.c2, "head", h.c); // 렌즈
-    b.put(headBand(h, eyeY, 0.01, 0.004), w.glasses.c, "head", at(0, eyeY, 0)); // 끈
-  }
   // 헤드랜턴: 이마 높이 끈(헬멧이면 헬멧 위) + 램프 + 밝은 렌즈
   if (w.lamp.kind === "lamp") {
-    const ly = helmet ? 0.42 : hatOn ? capLine(1) - 0.06 : 0.36;
-    const off = helmet ? 0.026 : hatOn && w.hat.kind !== "trucker" ? 0.016 : 0.012;
+    // 모자를 쓰면 램프 끈은 모자 테(크라운 아래쪽) 위로 감음, 헬멧이면 헬멧 위
+    const hatBand = hatOn && (w.hat.kind === "safari" || w.hat.kind === "booney");
+    const ly = helmet ? 0.42 : hatOn ? (capLine(1) + capLine(-1)) / 2 + (hatBand ? 0.12 : 0.02) : 0.36;
+    const off = helmet ? 0.026 : hatBand ? 0.02 : hatOn ? 0.016 : 0.012;
     b.put(headBand(h, ly, 0.014, off), DARK, "head", at(0, ly, 0));
     const front = at(0, ly, 0).add(V(0, 0, h.d * Math.sqrt(1 - ly * ly) + off + 0.012));
     b.put(new THREE.BoxGeometry(0.034, 0.022, 0.018), w.lamp.c, "head", front);
@@ -501,8 +464,11 @@ function limbTube(
   const l2 = M.distanceTo(C);
   const tm = l1 / (l1 + l2);
   const at = (t: number) => (t <= tm ? A.clone().lerp(M, t / tm) : M.clone().lerp(C, (t - tm) / (1 - tm)));
-  const rings: Ring[] = prof.map(([t, r, col]) => ({ c: at(t), rx: r, rz: r * flat, col, b0: bones[0], b1: bones[1], w: ss(tm - 0.07, tm + 0.07, t) }));
+  const rings: Ring[] = prof.map(([t, r, col]) => ({ c: at(t), rx: r, rz: r * flat, col, b0: bones[0], b1: bones[1], w: ss(tm - 0.035, tm + 0.035, t) }));
   b.tube(rings, seg);
+  // 관절 구: 무릎·팔꿈치 자리를 아래 뼈에 붙은 공으로 채움 → 굽혀도 살이 꺾이거나 가늘어지지 않음 (공은 관절 중심이라 돌아도 제자리)
+  const near = prof.reduce((best, p) => (Math.abs(p[0] - tm) < Math.abs(best[0] - tm) ? p : best));
+  b.put(new THREE.SphereGeometry(near[1] * 1.02, seg, 5), near[2], bones[1], M.clone());
 }
 
 // ------------------------------------------------------------------ slot_torso
@@ -684,79 +650,169 @@ function slotLegs(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
 }
 
 // ------------------------------------------------------------------ slot_feet
+/**
+ * 신발 (종류별 실제 모양):
+ * - sneaker  기본 운동화: 낮은 갑피, 얇고 평평한 흰 밑창, 둥근 앞코, 신발끈
+ * - runner   HOKA Speedgoat: 아주 두꺼운 쿠션 미드솔(앞뒤가 들린 로커), 낮은 목
+ * - hiker    경등산화 Salomon X Ultra: 낮지만 조금 높은 목, 굵은 홈 밑창, 앞코 범퍼, 뒤꿈치 지지대
+ * - mid      중등산화 Merrell Moab Mid·LOWA Renegade: 발목까지 올라오는 두툼한 목(패드), 끈 고리, 두꺼운 밑창, 앞코 덧댐 (LOWA 는 누벅 가죽 결)
+ *            SCARPA Zodiac: 중등산화 + 어프로치 고무 테
+ * - approach La Sportiva TX4: 낮은 목, 앞코부터 옆까지 감싼 고무 테, 평평한 등반용 밑창, 앞코까지 이어진 끈
+ */
 function slotFeet(b: PartBuilder, w: Record<Slot, Worn>) {
   const S = b.rig.spec;
-  const { kind, c, c2 } = w.shoes;
+  const { kind, c, c2, id } = w.shoes;
   const L = S.footLen / 0.27;
-  const low = kind === "sneaker" || kind === "runner";
-  const sole = kind === "runner" ? 0.045 : kind === "approach" ? 0.032 : 0.026;
+  const spec = {
+    sneaker: { sole: 0.022, mid: 0.014, up: 0.05, collar: 0.0, lug: false, rand: false, toeCap: false },
+    runner: { sole: 0.046, mid: 0.036, up: 0.05, collar: 0.0, lug: true, rand: false, toeCap: false },
+    hiker: { sole: 0.03, mid: 0.012, up: 0.058, collar: 0.03, lug: true, rand: false, toeCap: true },
+    mid: { sole: 0.034, mid: 0.014, up: 0.062, collar: 0.1, lug: true, rand: id === "scarpa_zodiac", toeCap: true },
+    approach: { sole: 0.026, mid: 0.008, up: 0.052, collar: 0.012, lug: false, rand: true, toeCap: false },
+  }[kind as "sneaker"] ?? { sole: 0.026, mid: 0.01, up: 0.055, collar: 0, lug: false, rand: false, toeCap: false };
+  const outsole = kind === "sneaker" ? c2 : DARK;
+  const midsole = kind === "runner" || kind === "sneaker" ? c2 : shade(c2, 1.1);
   for (const sd of ["L", "R"] as const) {
-    const a = S.joint[`foot_${sd}`];
-    const x = a.x;
+    const x = S.joint[`foot_${sd}`].x;
     const fb: BoneName = `foot_${sd}`;
     const tb: BoneName = `toe_${sd}`;
-    // 신발 몸통: 뒤꿈치 → 발목 → 발등 → 둥근 앞코 (z 방향 튜브, 반지름 = 좌우·위아래)
-    //            z       높이   좌우   위아래
-    const prof: [number, number, number, number][] = [
-      [-0.055, 0.05, 0.04, 0.04],
-      [-0.035, 0.055, 0.046, 0.05],
-      [0.02, 0.06, 0.05, low ? 0.05 : 0.058],
-      [0.09, 0.05, 0.052, 0.042],
-      [0.15, 0.04, 0.049, 0.032],
-      [0.196, 0.033, 0.036, 0.024],
+    const ring = (z: number, y: number, rx: number, ry: number, col: string): Ring => ({ c: V(x, y, z * L), rx, rz: ry, col, b0: fb, b1: tb, w: ss(0.09 * L, 0.15 * L, z * L) });
+    const base = spec.sole;
+    // 갑피: 뒤꿈치 → 발목 → 발등 → 앞코 (위아래 반지름이 높이)
+    const u = spec.up;
+    const rings: Ring[] = [
+      ring(-0.06, base + u * 0.48, 0.038, u * 0.42, c),
+      ring(-0.035, base + u * 0.55, 0.045, u * 0.55, c),
+      ring(0.02, base + u * 0.58, 0.049, u * 0.58, c),
+      ring(0.09, base + u * 0.45, 0.051, u * 0.42, c),
     ];
-    const rings: Ring[] = [];
-    prof.forEach(([z, y, rx, ry], i) => {
-      const zz = z * L;
-      const toeCap = kind === "hiker" && i >= 4;
-      if (kind === "hiker" && i === 4) rings.push({ c: V(x, y + sole, zz), rx, rz: ry, col: c, b0: fb, b1: tb, w: ss(0.09, 0.15, zz) });
-      rings.push({ c: V(x, y + sole, zz), rx, rz: ry, col: toeCap ? c2 : c, b0: fb, b1: tb, w: ss(0.09 * L, 0.15 * L, zz) });
-    });
+    if (spec.toeCap || spec.rand) rings.push(ring(0.12, base + u * 0.36, 0.05, u * 0.34, c), ring(0.12, base + u * 0.36, 0.0505, u * 0.345, c2));
+    rings.push(ring(0.155, base + u * 0.3, 0.047, u * 0.27, spec.toeCap || spec.rand ? c2 : c), ring(0.2, base + u * 0.22, 0.034, u * 0.18, spec.toeCap || spec.rand ? c2 : c));
     b.tube(rings, 8);
-    // 밑창 (러닝화 두껍게, 어프로치화는 고무 테가 높게 올라옴)
-    const sg = new THREE.BoxGeometry(0.102, sole, 0.27 * L);
-    b.put(sg, low ? c2 : DARK, fb, V(x, sole / 2, 0.07 * L));
-    if (kind === "approach") b.put(new THREE.BoxGeometry(0.106, 0.03, 0.24 * L), c2, fb, V(x, sole + 0.012, 0.07 * L));
-    // 미드컷·하이킹화: 발목을 감싸는 목
-    if (kind === "mid" || kind === "hiker")
+    // 밑창: 미드솔(밝은) + 아웃솔(짙은), 러닝화는 앞뒤가 들린 로커
+    const len = 0.275 * L;
+    const midG = new THREE.CylinderGeometry(1, 1, spec.mid, 10);
+    midG.scale(0.052, 1, len / 2);
+    b.put(midG, midsole, fb, V(x, spec.sole - spec.mid / 2, 0.07 * L), kind === "runner" ? new THREE.Euler(-0.04, 0, 0) : null);
+    const outG = new THREE.CylinderGeometry(1, 1, spec.sole - spec.mid, 10);
+    outG.scale(0.054, 1, len / 2 + 0.004);
+    b.put(outG, outsole, fb, V(x, (spec.sole - spec.mid) / 2, 0.07 * L));
+    if (spec.lug) for (const z of [-0.04, 0.02, 0.08, 0.14]) b.put(new THREE.BoxGeometry(0.1, 0.008, 0.016), DARK, z > 0.1 ? tb : fb, V(x, 0.002, z * L)); // 홈 무늬
+    if (spec.rand) {
+      const randG = new THREE.CylinderGeometry(1, 1, 0.024, 12, 1, true);
+      randG.scale(0.054, 1, len / 2 + 0.006);
+      b.put(randG, c2, fb, V(x, spec.sole + 0.01, 0.07 * L)); // 고무 테
+    }
+    // 신발끈: 발등 곡면을 따라 짧은 가로줄 몇 개 (어프로치화는 앞코 가까이까지)
+    const laceZ = kind === "approach" ? [0.0, 0.04, 0.08, 0.12] : [0.0, 0.035, 0.07];
+    for (const z of laceZ) {
+      const t = (z + 0.035) / 0.13; // 발목(-0.035) → 발등(0.09) 사이 위치
+      const yTop = base + u * (0.58 + 0.58) - (u * (1.16 - 0.87)) * Math.min(1, t);
+      b.put(new THREE.BoxGeometry(0.034, 0.005, 0.008), kind === "mid" ? shade(c2, 1.4) : "#e8e4da", z > 0.1 ? tb : fb, V(x, yTop - 0.004, z * L));
+    }
+    // 목: 경등산화 조금, 중등산화는 발목 위까지 두툼하게(패드 테)
+    if (spec.collar > 0) {
+      const top = base + u + spec.collar;
       b.tube(
         [
-          { c: V(x, sole + 0.05, -0.01), rx: 0.05, rz: 0.054, col: c, b0: fb },
-          { c: V(x, sole + (kind === "mid" ? 0.14 : 0.11), -0.012), rx: 0.046, rz: 0.05, col: kind === "mid" ? c : shade(c, 0.85), b0: fb },
+          { c: V(x, base + u * 0.7, -0.012), rx: 0.05, rz: 0.054, col: c, b0: fb },
+          { c: V(x, top, -0.016), rx: 0.044, rz: 0.048, col: c, b0: fb },
+          { c: V(x, top + 0.012, -0.018), rx: 0.047, rz: 0.051, col: shade(c, 0.75), b0: fb },
         ],
         8,
         false,
         true
       );
+    }
+    if (kind === "hiker") b.put(new THREE.BoxGeometry(0.09, 0.03, 0.03), c2, fb, V(x, base + 0.02, -0.06 * L)); // 뒤꿈치 지지대
   }
 }
 
 // ------------------------------------------------------------------ slot_pack
+/**
+ * 배낭 (상품별 실제 모양):
+ * - pack15 기본 데이팩: 작고 둥근 사각, 앞 지퍼 주머니, 손잡이 고리
+ * - deuter Speed Lite 25: 좁고 길며 위가 둥글게 좁아짐, 앞면 X자 번지 줄, 옆 그물 주머니
+ * - Osprey Talon 22: 둥근 패널 로딩, 앞면 큰 신축 '쇼빗' 주머니, 옆 신축 주머니, 날개형 허리 벨트
+ * - Gregory Zulu 30: 등판이 몸에서 떨어진 그물(프리플로트) + 프레임, 위 덮개, 앞 신축 주머니
+ * - Osprey Stratos 34: 크게 휜 프레임의 트램펄린 그물 등판(몸과 사이가 뜸), 떠 있는 위 덮개, 앞 신축 주머니, 바닥 레인커버 주머니
+ */
 function slotPack(b: PartBuilder, w: Record<Slot, Worn>) {
   const S = b.rig.spec;
   const J = S.joint;
-  const k = 0.8 + w.pack.liters / 100; // 15 L → 0.95, 34 L → 1.14
-  const { c, c2 } = w.pack;
-  const back = J.pack.clone().add(V(0, -0.02, -(0.1 * S.shape.chestD + 0.075 * k)));
-  // 둥근 배낭: 아래가 넓고 위 덮개(보조색)
-  //            y       좌우   앞뒤
-  const prof: [number, number, number, string][] = [
-    [-0.21, 0.12, 0.072, c],
-    [-0.15, 0.138, 0.085, c],
-    [0.06, 0.135, 0.084, c],
-    [0.16, 0.122, 0.078, c],
-    [0.16, 0.126, 0.082, c2],
-    [0.23, 0.108, 0.068, c2],
-  ];
-  b.tube(prof.map(([y, rx, rz, col]) => ({ c: back.clone().add(V(0, y * k, 0)), rx: rx * k, rz: rz * k, col, b0: "pack" })), 10);
-  // 앞주머니
-  b.put(new THREE.SphereGeometry(1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), c2, "pack", back.clone().add(V(0, -0.07 * k, -0.075 * k)), new THREE.Euler(-Math.PI / 2, 0, 0), V(0.085 * k, 0.03, 0.1 * k));
+  const { c, c2, id, liters } = w.pack;
+  const k = 0.82 + liters / 110;
+  const mesh = shade(c, 0.62);
+  const suspended = id === "gregory_zulu30" || id === "osprey_stratos34";
+  const gap = suspended ? (id === "osprey_stratos34" ? 0.045 : 0.03) : 0;
+  const backZ = J.pack.z - (0.1 * S.shape.chestD + 0.068 * k) - gap;
+  const back = V(0, J.pack.y - 0.02, backZ);
+  const P = (x: number, y: number, z: number) => back.clone().add(V(x * k, y * k, z * k));
+  // 몸통 단면 [y, 좌우, 앞뒤] — 상품별
+  type Prof = [number, number, number][];
+  const prof: Prof =
+    id === "deuter_speedlite"
+      ? [[-0.22, 0.1, 0.058], [-0.16, 0.118, 0.072], [0.04, 0.115, 0.07], [0.15, 0.098, 0.06], [0.23, 0.07, 0.044], [0.265, 0.035, 0.024]]
+      : id === "osprey_talon22"
+        ? [[-0.2, 0.112, 0.06], [-0.15, 0.13, 0.078], [0.07, 0.126, 0.076], [0.16, 0.112, 0.068], [0.21, 0.082, 0.05], [0.235, 0.04, 0.026]]
+        : id === "gregory_zulu30" || id === "osprey_stratos34"
+          ? [[-0.23, 0.118, 0.066], [-0.17, 0.136, 0.084], [0.08, 0.132, 0.082], [0.17, 0.118, 0.072]]
+          : [[-0.19, 0.11, 0.058], [-0.14, 0.126, 0.072], [0.08, 0.124, 0.07], [0.15, 0.106, 0.06], [0.185, 0.07, 0.04]];
+  // Stratos: 몸통이 위로 갈수록 뒤로 휨 (트램펄린 등판 프레임)
+  const arch = (y: number) => (id === "osprey_stratos34" ? -0.03 * Math.cos((y / 0.23) * Math.PI * 0.5) : 0);
+  b.tube(prof.map(([y, rx, rz]) => ({ c: P(0, y, arch(y)), rx: rx * k, rz: rz * k, col: c, b0: "pack" as BoneName })), 10);
+  const top = prof[prof.length - 1][0];
+  const rzAt = (y: number) => prof.reduce((best, p) => (Math.abs(p[0] - y) < Math.abs(best[0] - y) ? p : best))[2];
+  const front = (y: number) => -rzAt(y) * k; // 앞면(몸에서 먼 쪽) z
+  if (id === "gregory_zulu30" || id === "osprey_stratos34") {
+    // 위 덮개 (떠 있는 뚜껑, 보조색 띠)
+    const lid = new THREE.SphereGeometry(1, 12, 6);
+    lid.scale(0.125 * k, 0.05 * k, 0.085 * k);
+    b.put(lid, shade(c, 0.85), "pack", P(0, top + 0.03, -0.005 + arch(top)));
+    b.put(new THREE.TorusGeometry(1, 0.08, 3, 14), c2, "pack", P(0, top + 0.02, arch(top)), new THREE.Euler(Math.PI / 2, 0, 0), V(0.126 * k, 0.086 * k, 0.12)); // 덮개 테
+  }
+  if (id === "deuter_speedlite") {
+    // 앞면 X자 번지 줄 + 옆 그물 주머니
+    for (const sgn of [-1, 1]) {
+      const cord = new THREE.BoxGeometry(0.006, 0.3 * k, 0.006);
+      b.put(cord, c2, "pack", P(0, 0.0, front(0) / k - 0.004), new THREE.Euler(0, 0, sgn * 0.55));
+    }
+  } else if (id === "pack15") {
+    const pocket = new THREE.SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+    pocket.scale(0.085 * k, 0.025, 0.09 * k);
+    b.put(pocket, c2, "pack", P(0, -0.07, front(-0.07) / k + 0.004), new THREE.Euler(-Math.PI / 2, 0, 0));
+    b.put(new THREE.TorusGeometry(0.02, 0.005, 3, 8, Math.PI), c2, "pack", P(0, top + 0.005, -0.01)); // 손잡이 고리
+  } else {
+    // 앞면 신축 '쇼빗' 주머니 (몸통보다 짙은 그물색, 아래 2/3)
+    const sh = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    sh.scale(0.11 * k, 0.03, 0.15 * k);
+    b.put(sh, mesh, "pack", P(0, -0.06, front(-0.06) / k + 0.006 + arch(-0.06)), new THREE.Euler(-Math.PI / 2, 0, 0));
+  }
+  // 옆 그물 주머니 (데이팩 제외)
+  if (id !== "pack15")
+    for (const sx of [-1, 1]) {
+      const sp = new THREE.SphereGeometry(1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+      sp.scale(0.06 * k, 0.025, 0.08 * k);
+      b.put(sp, mesh, "pack", P(sx * (prof[1][1] - 0.005), -0.13, -0.01), new THREE.Euler(0, 0, -sx * Math.PI / 2));
+    }
+  // 몸에서 떨어진 그물 등판 + 양옆 프레임 (Zulu·Stratos)
+  if (suspended) {
+    const panel = new THREE.BoxGeometry(0.22 * k, 0.4 * k, 0.008);
+    b.put(panel, shade(c2, 0.9), "pack", V(0, back.y + 0.0, J.pack.z - 0.1 * S.shape.chestD - 0.005));
+    for (const sx of [-1, 1]) b.seg("pack", V(sx * 0.11 * k, back.y - 0.2 * k, J.pack.z - 0.1 * S.shape.chestD - 0.01), V(sx * 0.11 * k, back.y + 0.2 * k, J.pack.z - 0.1 * S.shape.chestD - 0.01 - gap * 0.5), 0.006, DARK, 4);
+  }
+  if (id === "osprey_stratos34") b.put(new THREE.BoxGeometry(0.12 * k, 0.03 * k, 0.05 * k), c2, "pack", P(0, prof[0][0] - 0.01, front(prof[0][0]) / k * 0.5)); // 레인커버 주머니
   // 어깨끈: 어깨 위로 넘어와 가슴 앞으로
   for (const sx of [-1, 1]) {
-    const top = J.chest.clone().add(V(sx * 0.082 * S.shape.chest, 0.15, 0));
-    b.put(new THREE.TorusGeometry(0.118 * S.shape.chestD, 0.012, 3, 8, Math.PI), shade(c, 0.7), "chest", top.clone().add(V(0, -0.1, 0)), new THREE.Euler(0, Math.PI / 2, 0), V(1, 1.3, 1));
+    const tp = J.chest.clone().add(V(sx * 0.082 * S.shape.chest, 0.15, 0));
+    b.put(new THREE.TorusGeometry(0.118 * S.shape.chestD, 0.012, 3, 8, Math.PI), shade(c, 0.7), "chest", tp.clone().add(V(0, -0.1, 0)), new THREE.Euler(0, Math.PI / 2, 0), V(1, 1.3, 1));
   }
-  if (w.pack.liters >= 30) b.put(new THREE.TorusGeometry(1, 0.12, 3, 12, Math.PI * 1.3), shade(c, 0.7), "hips", J.hips.clone().add(V(0, 0.09, 0)), new THREE.Euler(Math.PI / 2, 0, Math.PI * 0.85), V(0.17 * S.shape.hip, 0.125 * S.shape.hip * (1 + 0.3 * S.shape.belly), 0.2));
+  // 허리 벨트: 22 L 이상 (Talon 은 날개형 패드, 큰 배낭은 두꺼운 패드)
+  if (liters >= 22) {
+    b.put(new THREE.TorusGeometry(1, 0.1, 3, 14, Math.PI * 1.3), shade(c, 0.7), "hips", J.hips.clone().add(V(0, 0.09, 0)), new THREE.Euler(Math.PI / 2, 0, Math.PI * 0.85), V(0.16 * S.shape.hip, 0.12 * S.shape.hip, 0.2));
+    if (liters >= 22 && id !== "deuter_speedlite")
+      for (const sx of [-1, 1]) b.put(new THREE.BoxGeometry(0.012, 0.05, 0.08), id === "osprey_talon22" ? c2 : shade(c, 0.6), "hips", J.hips.clone().add(V(sx * 0.15 * S.shape.hip, 0.09, -0.02)));
+  }
 }
 
 export interface CharacterBuild {

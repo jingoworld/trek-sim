@@ -35,7 +35,7 @@ export const sable = {
   /** 비스듬한 절벽 가장자리 선 두께 (|N·V| 문턱) */
   uInkRim: { value: 0.09 },
   /** 잉크가 옅어지는 거리 (시작, 끝 m) */
-  uInkFade: { value: new THREE.Vector2(2500, 9000) },
+  uInkFade: { value: new THREE.Vector2(1500, 4500) },
   /** 경사 색 정지점: x 완만 끝(°), y 바위 끝(°), z 지층 띠 간격(m), w 정상 고도(m, 위로는 분필색/눈) */
   uSlopeStops: { value: new THREE.Vector4(25, 65, 34, 2850) },
   /** 안개 색조 (하늘 지평선색과 섞음) */
@@ -306,5 +306,6 @@ export function setSableStyle(anime: boolean) {
   sable.uInkCrease.value = anime ? 0.026 : 0.045;
   sable.uInkRim.value = anime ? 0.12 : 0.09;
   sable.uFogFlatten.value = anime ? 0.92 : 0.65;
-  sable.uInkFade.value.set(anime ? 3500 : 2500, anime ? 11000 : 9000);
+  // 셰이더 잉크는 화면 미분(fwidth)으로 꺾임을 찾으므로 먼 곳에서는 카메라가 움직일 때 지글거림 → 가까운 곳에만
+  sable.uInkFade.value.set(anime ? 1800 : 1500, anime ? 5000 : 4500);
 }

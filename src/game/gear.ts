@@ -9,7 +9,8 @@ export type Slot = "shoes" | "poles" | "pack" | "jacket" | "safety" | "lamp" | "
 export type Tag = "boots" | "approach" | "helmet" | "harness" | "vf_set" | "lamp";
 
 export const GEAR_SLOTS: Slot[] = ["shoes", "poles", "pack", "jacket", "safety", "lamp"];
-export const WEAR_SLOTS: Slot[] = ["hat", "top", "pants", "glasses"];
+/** 의류 칸 (선글라스 칸은 v2.6 에서 뺌 — 저장 데이터 호환을 위해 Slot 에는 남겨 둠) */
+export const WEAR_SLOTS: Slot[] = ["hat", "top", "pants"];
 export const ALL_SLOTS: Slot[] = [...GEAR_SLOTS, ...WEAR_SLOTS];
 
 export const SLOT_LABEL: Record<Slot, string> = {

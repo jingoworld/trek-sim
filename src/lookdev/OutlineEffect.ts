@@ -41,8 +41,8 @@ export class OutlineEffect extends Effect {
         ["uThreshold", new THREE.Uniform(threshold)],
         ["uInk", new THREE.Uniform(0.85)],
         ["uInkColor", new THREE.Uniform(new THREE.Color(INK_HEX))],
-        ["uFadeStart", new THREE.Uniform(9000)],
-        ["uFadeEnd", new THREE.Uniform(30000)],
+        ["uFadeStart", new THREE.Uniform(6000)],
+        ["uFadeEnd", new THREE.Uniform(16000)],
       ]),
     });
   }

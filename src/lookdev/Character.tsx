@@ -81,10 +81,11 @@ export function racked(rig: Rig, roped: boolean, swap: number) {
 const Character = forwardRef<CharacterHandle, Props>(function Character({ equipped, look }, ref) {
   const root = useRef<THREE.Group>(null);
   const a = look ?? defaultAppearance();
-  const gender = a.gender;
-  const body = a.body ?? "normal";
+  // 성별·체형 고르기 없음(v2.6): 모두 같은 늘씬한 기본 체형 (저장된 gender·body 값은 무시)
+  const gender = "male" as const;
+  const body = "normal" as const;
   const rig = useMemo(() => buildRig(bodySpec(gender, body)), [gender, body]);
-  const lookKey = `${a.gender}|${body}|${a.skin}|${a.hair}|${a.hairColor}|${a.beard}`;
+  const lookKey = `${a.skin}|${a.hair}|${a.hairColor}`;
   const eqKey = JSON.stringify(equipped);
   const hasPoles = !!equipped.poles && !equipped.poles.startsWith("poles_none");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 외형·장비 문자열 키로만 다시 만듦

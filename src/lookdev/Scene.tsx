@@ -355,7 +355,8 @@ function Atmosphere({
     outline.ink = outlines ? p.ink : 0;
 
     // 해는 월드 시계로 계속 움직이므로 약 0.3° 이상 움직였을 때만 그림자를 다시 그림
-    if (warmup.current > 0 || lastSun.current.distanceToSquared(atmo.uSunDir.value) > 3e-5) {
+    // 그림자 경계가 한 번에 크게 튀지 않도록 해가 약 0.1° 움직일 때마다 조금씩 다시 그림
+    if (warmup.current > 0 || lastSun.current.distanceToSquared(atmo.uSunDir.value) > 3e-6) {
       gl.shadowMap.needsUpdate = true;
       lastSun.current.copy(atmo.uSunDir.value);
       if (warmup.current > 0) warmup.current--;
@@ -526,7 +527,7 @@ function DevHook() {
 
 export default function Scene({ data, q, anime = false }: { data: TerrainData; q: QualitySpec; anime?: boolean }) {
   // 애니 스타일: 능선·윤곽 잉크를 굵고 많이 (깊이 차가 작은 윤곽까지)
-  const outline = useMemo(() => new OutlineEffect(anime ? 1.7 : 1.2, anime ? 0.018 : 0.035), [anime]);
+  const outline = useMemo(() => new OutlineEffect(anime ? 1.6 : 1.2, anime ? 0.026 : 0.035), [anime]);
   // 애니 스타일은 중급에서도 풀 리본(14 m), 하급은 없음
   const grass = q.grass > 0 ? q.grass : anime && q.decimate <= 2 ? 14 : 0;
   return (

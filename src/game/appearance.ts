@@ -67,6 +67,9 @@ export const HAIR_STYLES: Record<Gender, { id: string; label: string }[]> = {
   ],
 };
 
+/** 머리 모양 전체 (성별 고르기 없이 한 목록, v2.6) */
+export const ALL_HAIR_STYLES = [...HAIR_STYLES.male, ...HAIR_STYLES.female];
+
 export const defaultAppearance = (gender: Gender = "male", nickname = ""): Appearance => ({
   nickname,
   gender,
