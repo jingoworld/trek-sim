@@ -248,7 +248,17 @@ export function buildGeometry(h: Float32Array, g: Grid, yOffset = 0): THREE.Buff
  * 지형 조각(청크) 하나를 step 칸 간격으로 만든다. 가장자리에 아래로 내린 '치마'를 둘러
  * 서로 다른 해상도의 이웃 조각 사이 틈이 보이지 않게 한다.
  */
-export function buildChunk(h: Float32Array, g: Grid, c0: number, r0: number, c1: number, r1: number, step: number): THREE.BufferGeometry {
+export function buildChunk(
+  h: Float32Array,
+  g: Grid,
+  c0: number,
+  r0: number,
+  c1: number,
+  r1: number,
+  step: number,
+  /** 법선만 이 (흐린) 높이로 계산 — Sable 애니: 빛·그림자가 큰 면으로 나뉘게. 없으면 원래 높이 ±1칸 */
+  hn?: Float32Array
+): THREE.BufferGeometry {
   const { width: w, height: ht, cell } = g;
   const cols: number[] = [];
   for (let c = c0; c < c1; c += step) cols.push(c);
@@ -261,6 +271,10 @@ export function buildChunk(h: Float32Array, g: Grid, c0: number, r0: number, c1:
   const pos = new Float32Array(nc * nr * 3);
   const nor = new Float32Array(nc * nr * 3);
   const at = (c: number, r: number) => h[Math.min(ht - 1, Math.max(0, r)) * w + Math.min(w - 1, Math.max(0, c))];
+  const hN = hn ?? h;
+  const atN = (c: number, r: number) => hN[Math.min(ht - 1, Math.max(0, r)) * w + Math.min(w - 1, Math.max(0, c))];
+  // 흐린 높이는 매끄러우므로 거친 단계(step)에서는 간격을 넓혀 잰다 (멀리서 법선이 지글거리지 않게)
+  const dN = hn ? Math.max(1, step >> 1) : 1;
   const SKIRT = 30 + step * cell * 0.5;
   for (let j = 0; j < nr; j++) {
     const jj = Math.min(rows.length - 1, Math.max(0, j - 1));
@@ -273,8 +287,8 @@ export function buildChunk(h: Float32Array, g: Grid, c0: number, r0: number, c1:
       pos[k] = g.x0 + c * cell;
       pos[k + 1] = at(c, r) - (ring ? SKIRT : 0);
       pos[k + 2] = g.z0 + r * cell;
-      const dx = (at(c + 1, r) - at(c - 1, r)) / (2 * cell);
-      const dz = (at(c, r + 1) - at(c, r - 1)) / (2 * cell);
+      const dx = (atN(c + dN, r) - atN(c - dN, r)) / (2 * dN * cell);
+      const dz = (atN(c, r + dN) - atN(c, r - dN)) / (2 * dN * cell);
       const l = Math.hypot(dx, 1, dz);
       nor[k] = -dx / l;
       nor[k + 1] = 1 / l;
@@ -307,3 +321,86 @@ export function vegTex(d: TerrainData): { tex: THREE.Texture; rect: THREE.Vector
   return { tex: d.veg.tex, rect: new THREE.Vector4(g.x0, g.z0, d.veg.width, d.veg.height), ice: d.ice ?? undefined };
 }
 
+
+// ---------------------------------------------------------------- Sable 애니: 큰 면 법선
+/**
+ * 상자 흐림 두 번(≈ 가우스 σ): 높이를 흐려 '큰 면' 법선을 만든다 (Sable·셀 애니메이션 배경처럼 빛/그림자가 큰 덩어리로).
+ * 위치(실루엣·능선)는 원래 높이 그대로이고 법선만 이 값으로 계산한다.
+ */
+export function blurHeights(h: Float32Array, g: Grid, r: number): Float32Array {
+  const out = new Float32Array(h);
+  if (r < 1) return out;
+  const { width: w, height: ht } = g;
+  const tmp = new Float32Array(h.length);
+  const n = 2 * r + 1;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let y = 0; y < ht; y++) {
+      const o = y * w;
+      let s = 0;
+      for (let k = -r; k <= r; k++) s += out[o + Math.min(w - 1, Math.max(0, k))];
+      for (let x = 0; x < w; x++) {
+        tmp[o + x] = s / n;
+        s += out[o + Math.min(w - 1, x + r + 1)] - out[o + Math.max(0, x - r)];
+      }
+    }
+    for (let x = 0; x < w; x++) {
+      let s = 0;
+      for (let k = -r; k <= r; k++) s += tmp[Math.min(ht - 1, Math.max(0, k)) * w + x];
+      for (let y = 0; y < ht; y++) {
+        out[y * w + x] = s / n;
+        s += tmp[Math.min(ht - 1, y + r + 1) * w + x] - tmp[Math.max(0, y - r) * w + x];
+      }
+    }
+  }
+  return out;
+}
+
+/** 흐림 반경(칸): 두 번 상자 흐림의 σ 가 sigma(m) 가 되도록 */
+const blurRadius = (cell: number, sigma: number) => Math.max(0, Math.round((Math.sqrt(1 + 6 * (sigma / cell) ** 2) - 1) / 2));
+
+/** 애니 법선용 흐린 높이 (근경·정밀). 지역 데이터마다 한 번 */
+export interface SmoothTerrain {
+  near: Float32Array;
+  hero: Float32Array | null;
+}
+const SMOOTH = new WeakMap<TerrainData, SmoothTerrain>();
+/** 큰 면 법선의 크기 (m): 이보다 작은 굴곡은 빛·그림자를 나누지 않고 잉크 선·실루엣으로만 보임 */
+export const SMOOTH_SIGMA = 22;
+
+export function smoothTerrain(d: TerrainData): SmoothTerrain {
+  const hit = SMOOTH.get(d);
+  if (hit) return hit;
+  const near = blurHeights(d.near.h, d.near.grid, blurRadius(d.near.grid.cell, SMOOTH_SIGMA));
+  let hero: Float32Array | null = null;
+  if (d.hero) {
+    const g = d.hero.grid;
+    hero = blurHeights(d.hero.h, g, blurRadius(g.cell, SMOOTH_SIGMA));
+    // 가장자리: 정밀 지형 밖은 흐림에 들어가지 않으므로(가장자리 반복) 근경 흐린 높이 쪽으로 이어 붙임 → 경계에서 명암이 끊기지 않게
+    const m = Math.max(4, blurRadius(g.cell, SMOOTH_SIGMA) * 3);
+    for (let r = 0; r < g.height; r++)
+      for (let c = 0; c < g.width; c++) {
+        const e = Math.min(c, r, g.width - 1 - c, g.height - 1 - r);
+        if (e >= m) continue;
+        const t = e / m;
+        const x = g.x0 + c * g.cell;
+        const z = g.z0 + r * g.cell;
+        const i = r * g.width + c;
+        const nb = heightAt(near, d.near.grid, x, z);
+        hero[i] = nb + (hero[i] - nb) * t * t * (3 - 2 * t);
+      }
+  }
+  const s = { near, hero };
+  SMOOTH.set(d, s);
+  return s;
+}
+
+/** 흐린 높이로 잰 큰 면 법선 (코스 정밀 지면이 둘레 지형과 같은 명암이 되게) */
+export function smoothNormalAt(d: TerrainData, s: SmoothTerrain, x: number, z: number, out = new THREE.Vector3()): THREE.Vector3 {
+  const useHero = !!(d.hero && s.hero && inHero(d, x, z));
+  const g = useHero ? d.hero!.grid : d.near.grid;
+  const h = useHero ? s.hero! : s.near;
+  const e = g.cell;
+  const dx = (heightAt(h, g, x + e, z) - heightAt(h, g, x - e, z)) / (2 * e);
+  const dz = (heightAt(h, g, x, z + e) - heightAt(h, g, x, z - e)) / (2 * e);
+  return out.set(-dx, 1, -dz).normalize();
+}

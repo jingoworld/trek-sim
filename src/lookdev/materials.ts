@@ -128,8 +128,10 @@ export function injectAtmosphere(
     frag = frag.replace(
       "#include <normal_fragment_maps>",
       `#include <normal_fragment_maps>
+      #ifndef SABLE_ANIME
       {
         // 절벽 결: 세로 홈·턱으로 빛 경계가 붓질처럼 끊기게 (2단 셰이딩이라 법선을 살짝만 흔듦)
+        // (Sable 애니는 끔: 빛·그림자를 큰 면으로만 나누고 결은 잉크 붓선으로)
         vec3 wn = normalize(vWNor);
         float st = smoothstep(0.45, 0.7, 1.0 - wn.y);
         if (st > 0.0) {
@@ -139,7 +141,8 @@ export function injectAtmosphere(
           wn = normalize(wn + tg * fl * 0.35 * st + vec3(0.0, 1.0, 0.0) * ledge * 0.5 * st);
           normal = normalize((viewMatrix * vec4(wn, 0.0)).xyz);
         }
-      }`
+      }
+      #endif`
     );
     frag = frag.replace(
       "vec4 diffuseColor = vec4( diffuse, opacity );",
@@ -294,7 +297,10 @@ export function makeTrailMaterial() {
         float ragged = vnoise(vWPos * 0.9) * 0.55 + vnoise(vWPos * 3.1) * 0.25;
         if (across < ragged * 0.55) discard;`,
       // 가장자리: 밟혀 다져진 흙 → 중앙: 밝은 흙길, 군데군데 자갈 (평평한 두 톤)
-      albedo: `mix(
+      // Sable 애니: 자갈 네모·얼룩 없이 깨끗한 두 톤 흙길
+      albedo: isAnimeStyle()
+        ? `mix(srgb(0.58, 0.49, 0.35), srgb(0.84, 0.73, 0.55), aastep(0.4, across))`
+        : `mix(
           mix(srgb(0.55, 0.47, 0.34), srgb(0.80, 0.70, 0.53), aastep(0.4, across))
             * mix(0.92, 1.0, aastep(0.5, vnoise(vWPos * 0.6))),
           srgb(0.66, 0.62, 0.56),
@@ -337,6 +343,15 @@ uniform float uCloudCover; uniform float uTime; uniform float uNight; uniform ve
 ${SABLE_NOISE}
 ${SABLE_ATMO}
 float fbm2(vec2 p){ return fbm(vec3(p, 0.0)); }
+#ifdef SABLE_ANIME
+// Sable 구름: 겹을 3개까지만 (가장자리에 부스러기 섬 없이 큰 덩어리). 진폭은 원래 겹 수와 같게 맞춤
+float fbmCloud(vec2 p){
+  vec3 q = vec3(p, 0.0); float a = 0.5, s = 0.0;
+  for (int i = 0; i < 3; i++) { if (i >= FBM_OCT) break; s += a * vnoise(q); q = q * 2.03 + 17.1; a *= 0.5; }
+  float n = float(FBM_OCT < 3 ? FBM_OCT : 3);
+  return s * (1.0 - pow(0.5, float(FBM_OCT))) / (1.0 - pow(0.5, n));
+}
+#endif
 void main(){
   vec3 rd = normalize(vDir);
   float y = rd.y;
@@ -349,10 +364,19 @@ void main(){
 
   // 셀 셰이딩 구름
   float cov_out = 0.0;
+  float cloudInk = 0.0;
   if (y > 0.0) {
     vec2 uv = rd.xz / (y + 0.15) * 1.3 + vec2(uTime * 0.006, uTime * 0.002);
+#ifdef SABLE_ANIME
+    float c = fbmCloud(uv * 1.6);
+#else
     float c = fbm2(uv * 1.6);
+#endif
+#ifdef SABLE_ANIME
+    float cov = aastep(uCloudCover + 0.01, c); // 칼같은 구름 경계
+#else
     float cov = smoothstep(uCloudCover, uCloudCover + 0.03, c);
+#endif
     float c2 = fbm2(uv * 1.6 + normalize(uSunDir.xz + 1e-4) * 0.09);
     float lit = smoothstep(-0.015, 0.015, c - c2 + 0.01);
     vec3 cc = mix(uCloudShade, uCloudLit, lit);
@@ -362,10 +386,12 @@ void main(){
 #ifdef SABLE_ANIME
     // Sable 식 구름: 음영 없는 평면 색 + 가장자리 잉크 테 (멀리 지평선 쪽은 옅게)
     cc = mix(uCloudLit, skyHaze(rd), (1.0 - smoothstep(0.02, 0.35, y)) * 0.5);
-    float cedge = smoothstep(uCloudCover - 0.004, uCloudCover + 0.006, c) * (1.0 - smoothstep(uCloudCover + 0.012, uCloudCover + 0.024, c));
-    cc = mix(cc, uInkColor, cedge * 0.6 * smoothstep(0.05, 0.3, y));
+    // 가장자리 잉크: 화면 약 1.5 px 굵기 (지평선 쪽은 옅게)
+    float cedge = 1.0 - smoothstep(0.7, 1.6, abs(c - uCloudCover - 0.01) / max(fwidth(c), 1e-5));
+    cloudInk = cedge * 0.75 * smoothstep(0.05, 0.3, y);
 #endif
     col = mix(col, cc, cov);
+    col = mix(col, uInkColor, cloudInk);
     cov_out = cov;
   }
   // 별 (밤)

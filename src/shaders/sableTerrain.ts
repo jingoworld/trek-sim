@@ -47,7 +47,7 @@ export const sable = {
   /** Sable 애니: 평면 조명 — 해를 받은 면 색, 그림자 색면(차가운 색), 채도 배율 (시간대가 매 프레임 넣음) */
   uAnimeLit: { value: new THREE.Color(1, 1, 1) },
   uAnimeShadow: { value: new THREE.Color(0.5, 0.5, 0.6) },
-  uAnimeSat: { value: 1.25 },
+  uAnimeSat: { value: 1.12 },
 };
 
 
@@ -152,7 +152,11 @@ float sableLit = 1.0; // 마지막(= 해·달 방향광) 빛을 받은 정도 �
 vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
   float d = dot( normal, lightDirection );
   float lit = smoothstep( uShadowThreshold - uShadowSoft, uShadowThreshold + uShadowSoft, d );
+#ifdef SABLE_ANIME
+  lit *= smoothstep( 0.46, 0.54, sableCast ); // 그림자 맵 경계도 칼같이 (흐린 그러데이션 없이)
+#else
   lit *= smoothstep( 0.35, 0.65, sableCast );
+#endif
   sableLit = lit;
   return mix( uShadowTint, vec3( 1.0 ), lit );
 }
@@ -185,6 +189,18 @@ uniform vec3 uColScree; uniform vec3 uColRockA; uniform vec3 uColRockB; uniform 
 uniform vec3 uColPeak; uniform vec3 uColWall; uniform vec3 uColSnow; uniform vec3 uColDirt;
 uniform vec4 uSlopeStops;
 float terrainSlopeDeg = 0.0; // 잉크 계산에서 다시 씀
+float terrainLines = 0.0; // Sable 애니: 색 덩어리 윤곽·지층 붓선 잉크 (0~1)
+// 값 x 가 e 를 지나는 자리에 화면 약 w px 굵기의 선. 먼 곳에서 경계가 화면에 촘촘해지면 저절로 옅어짐
+float inkEdge(float x, float e, float w){
+  float fw = max(fwidth(x), 1e-5);
+  return 1.0 - smoothstep(0.5 * w, 0.5 * w + 0.9, abs(x - e) / fw);
+}
+// x 가 정수를 지날 때마다 선 (지층). 선 사이가 화면에서 1/fade.y px 보다 좁아지면 지움 (촘촘한 줄무늬·지글거림 방지)
+float inkRepeat(float x, float w, vec2 fade){
+  float fw = max(fwidth(x), 1e-5);
+  float d = abs(fract(x + 0.5) - 0.5);
+  return (1.0 - smoothstep(0.5 * w, 0.5 * w + 0.9, d / fw)) * (1.0 - smoothstep(fade.x, fade.y, fw));
+}
 vec3 terrainAlbedo(vec3 p, vec3 n){
   float slopeDeg = degrees(acos(clamp(n.y, 0.0, 1.0)));
   terrainSlopeDeg = slopeDeg;
@@ -200,22 +216,43 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 
   // --- 완만 (0~25°): 초지 두 톤. 높을수록 마른 풀(오커)이 늘어남. 노이즈 띠로 나뉜 평평한 색 덩어리
   float dryBias = (h - SCRUB_LINE) / 500.0;
+#ifdef SABLE_ANIME
+  // Sable: 초지는 수백 m 짜리 큰 덩어리 두 톤만 (잔 얼룩 없음)
+  vec3 col = mix(uColMeadow, uColMeadowDry, aastep(0.55, n1 + dryBias * 0.3 + (n2 - 0.5) * 0.2));
+#else
   vec3 col = mix(uColMeadow, uColMeadowDry, aastep(0.55, n2 + dryBias * 0.35 + (n1 - 0.5) * 0.4));
-#ifndef SABLE_ANIME
   col *= mix(0.93, 1.0, aastep(0.5, vnoise(p * 0.035))); // 붓자국 같은 큰 얼룩 한 톤
 #endif
 #ifdef TERRAIN_VEG
   // 실제 숲·덤불 분포(OSM 10 m 래스터): 경계는 노이즈로 들쭉날쭉, 안쪽은 두 톤 덩어리
   vec2 vuv = ((p.xz - uVegRect.xy) / 10.0 + 0.5) / uVegRect.zw;
+#ifdef SABLE_ANIME
+  vec4 veg = texture2D(uVeg, vuv, 1.0); // 한 단계 흐린 밉: 작은 부스러기 덩어리 없이
+#else
   vec4 veg = texture2D(uVeg, vuv);
+#endif
   float edge = (n3 - 0.5) * 0.35 + (vnoise(p * 0.05) - 0.5) * 0.25;
-  float scrubAmt = aastep(0.5, veg.g + edge) * (1.0 - aastep(SCRUB_LINE + 75.0, h + (n2 - 0.5) * 120.0));
+  float vS = veg.g + edge;
+  float vF = veg.r + edge;
+  float scrubIn = 1.0 - aastep(SCRUB_LINE + 75.0, h + (n2 - 0.5) * 120.0);
+  float forestIn = 1.0 - aastep(TREE_LINE + 75.0, h + (n2 - 0.5) * 120.0);
+  float scrubAmt = aastep(0.5, vS) * scrubIn;
+  float forestAmt = aastep(0.5, vF) * forestIn;
+#ifdef SABLE_ANIME
+  // 숲·덤불: 한 색 덩어리 + 윤곽선 (Moebius 식 식생 덩어리)
+  col = mix(col, uColScrub, scrubAmt);
+  col = mix(col, uColForest, forestAmt);
+  terrainLines = max(terrainLines, max(inkEdge(vS, 0.5, 1.0) * 0.45 * scrubIn, inkEdge(vF, 0.5, 1.3) * 0.9 * forestIn));
+#else
   col = mix(col, uColScrub * mix(0.9, 1.06, aastep(0.5, n3)), scrubAmt);
-  float forestAmt = aastep(0.5, veg.r + edge) * (1.0 - aastep(TREE_LINE + 75.0, h + (n2 - 0.5) * 120.0));
   col = mix(col, uColForest * mix(0.86, 1.0, aastep(0.52, n2)), forestAmt);
+#endif
 #else
   float treeLine = (TREE_LINE - 130.0) + n1 * 160.0;
   col = mix(uColForest, col, aastep(treeLine, h));
+#ifdef SABLE_ANIME
+  terrainLines = max(terrainLines, inkEdge(h, treeLine, 1.2) * 0.8);
+#endif
 #endif
   // --- 너덜 (20~30° 사이, 높은 곳에서 넓어짐)
   float screeAmt = aastep(uSlopeStops.x - 6.0, slopeDeg + (h - SCREE_H) / 40.0 + (n2 - 0.5) * 10.0);
@@ -223,6 +260,28 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 
   // --- 바위 (25~65°): 두 톤 + 지층
   float rockAmt = aastep(uSlopeStops.x, slopeDeg + (n3 - 0.5) * 5.0);
+#ifdef SABLE_ANIME
+  // Sable: 바위는 큰 덩어리 두 톤(400 m)만. 지층·균열은 색 띠 대신 가는 잉크 붓선(군데군데 끊김)
+  vec3 rock = mix(uColRockA, uColRockB, aastep(0.55, n1 + (n2 - 0.5) * 0.25));
+  float wallish = aastep(36.0, slopeDeg);
+#ifdef CORRIDOR_MESH
+  wallish = 0.0; // 코스 정밀 지면의 깎은 비탈에는 지층 붓선 없음 (길 옆에 빗금 띠가 생기지 않게)
+#endif
+  // 바위 덩어리 윤곽: 경사가 바위 문턱을 지나는 곳 (경사가 화면에서 너무 빨리 바뀌는 먼 곳은 생략)
+  terrainLines = max(terrainLines, inkEdge(slopeDeg, uSlopeStops.x, 1.1) * (1.0 - smoothstep(2.5, 6.0, fwidth(slopeDeg))) * 0.7);
+  float dash = aastep(0.47, vnoise(vec3(p.x * 0.03, h * 0.012, p.z * 0.03)));
+#ifdef GRANITE
+  float crk = vnoise(vec3(p.x * 0.05, p.y * 0.004, p.z * 0.05));
+  terrainLines = max(terrainLines, inkEdge(crk, 0.74, 1.0) * wallish * dash * 0.85);
+#else
+  float sh = h / uSlopeStops.z + n2 * 1.4 + n1 * 2.0;
+  // 큰 지층 (약 34 m): 선 사이가 화면 7 px 이상일 때만
+  terrainLines = max(terrainLines, inkRepeat(sh, 1.3, vec2(0.06, 0.14)) * wallish * dash);
+  // 가는 지층 (7 m): 더 가늘고 옅게, 가까이서만 (선 사이 20 px 이상)
+  float fineDash = aastep(0.55, vnoise(vec3(p.x * 0.07, h * 0.05, p.z * 0.07)));
+  terrainLines = max(terrainLines, inkRepeat(h / 7.0 + n2 * 0.6, 0.8, vec2(0.025, 0.05)) * wallish * fineDash * 0.45);
+#endif
+#else
 #ifdef GRANITE
   // 화강암: 층리 없음. 큰 얼룩 두 톤 + 세로 균열 줄
   vec3 rock = mix(uColRockA, uColRockB, aastep(0.52, n1 + (n2 - 0.5) * 0.3));
@@ -242,24 +301,36 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   rock = mix(rock, mix(rock, uColBand, 0.45), fine * wallish);
 #endif
   // 세로 물자국 (가파른 벽)
-#ifdef SABLE_ANIME
-  float streak = 0.0;
-#else
   float streak = aastep(0.7, vnoise(vec3(p.x * 0.045, p.y * 0.003, p.z * 0.045))) * aastep(45.0, slopeDeg);
-#endif
   rock = mix(rock, rock * 0.72, streak);
+#endif
   col = mix(col, rock, rockAmt);
 
   // --- 아주 가파름 (>65°) 또는 정상 고도: 분필 흰색 / 짙은 벽
   float extreme = aastep(uSlopeStops.y, slopeDeg + (n2 - 0.5) * 8.0);
   float peak = aastep(uSlopeStops.w, h + (n1 - 0.5) * 120.0) * rockAmt;
+#ifdef SABLE_ANIME
+  // Sable: 아주 가파른 벽도 같은 바위 덩어리 (얼룩처럼 끊기지 않게), 정상 고도만 분필색
+  col = mix(col, uColPeak, peak);
+#else
   col = mix(col, mix(uColWall, uColPeak, aastep(0.5, n2)), extreme);
   col = mix(col, uColPeak, peak * (1.0 - extreme * 0.5));
+#endif
 
 #ifdef TERRAIN_ICE
   // 눈·빙하: 래스터 + 노이즈 경계, 아주 가파른 벽은 바위가 드러남
-  float iceAmt = aastep(0.5, texture2D(uIce, vuv).r + (n3 - 0.5) * 0.3);
+#ifdef SABLE_ANIME
+  float iceV = texture2D(uIce, vuv, 1.5).r; // 흐린 밉: 눈밭이 큰 덩어리로
+#else
+  float iceV = texture2D(uIce, vuv).r + (n3 - 0.5) * 0.3;
+#endif
+  float iceAmt = aastep(0.5, iceV);
+#ifdef SABLE_ANIME
+  vec3 snowC = uColSnow; // 한 색 눈밭 + 윤곽선
+  terrainLines = max(terrainLines, inkEdge(iceV, 0.5, 1.2) * 0.85 * (1.0 - extreme * 0.75));
+#else
   vec3 snowC = mix(uColSnow, uColSnow * vec3(0.8, 0.9, 1.0), aastep(0.62, n2)); // 푸른 빙하 얼룩
+#endif
   col = mix(col, snowC, iceAmt * (1.0 - extreme * 0.75));
 #endif
 
@@ -296,7 +367,14 @@ float sableInk(vec3 p, vec3 n, float slopeDeg){
   float rim = 1.0 - smoothstep(uInkRim * 0.5, uInkRim, abs(dot(n, V)));
   float steep = smoothstep(22.0, 32.0, slopeDeg);
   float fade = 1.0 - smoothstep(uInkFade.x, uInkFade.y, dist);
-  return max(crease, rim * 0.85) * steep * fade * uInkStrength;
+#ifdef SABLE_ANIME
+  // Sable 애니: 선은 칼같은 것만 — 실루엣(깊이 외곽선 후처리) + 색 덩어리 윤곽·지층 붓선.
+  // (곡률·스침각 잉크는 큰 면 법선에서 넓고 흐린 회색 얼룩이 되므로 쓰지 않음)
+  float ink = terrainLines;
+#else
+  float ink = max(crease, rim * 0.85) * steep;
+#endif
+  return ink * fade * uInkStrength;
 }
 `;
 

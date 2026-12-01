@@ -5,11 +5,11 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { makeFlatMaterial, makeTerrainMaterial, makeTrailMaterial } from "./materials";
+import { isAnimeStyle, makeFlatMaterial, makeTerrainMaterial, makeTrailMaterial } from "./materials";
 import { useLookDev } from "./store";
 import Ferrata from "./Ferrata";
 import { getGround, STEP, type Ground } from "./ground";
-import { vegTex, type TerrainData } from "./terrainData";
+import { smoothNormalAt, smoothTerrain, vegTex, type TerrainData } from "./terrainData";
 import { buildRouteModel, locate, walkState, type RouteModel } from "./walk";
 
 /** 코스 위 거리 d 의 위치·진행 방향 */
@@ -36,14 +36,28 @@ const RIB = [-2.4, -1.6, 0, 1.6, 2.4];
 const RIB_ACROSS = [0, 0.6, 1, 0.6, 0];
 
 /** stride: 단면을 몇 개마다 쓸지 (2 = 4 m 간격). 노면은 σ 6 m 로 다듬어져 있어 4~6 m 간격이면 충분 */
-function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 0, stride = 2, surface = false) {
-  const parts = ground.sections.map((s) => stripSection(ground, s.start, s.end, cols, color, lift, stride, surface));
+function stripGeometry(ground: Ground, cols: number[], color?: number[], lift = 0, stride = 2, surface = false, smoothN?: SmoothN) {
+  const parts = ground.sections.map((s) => stripSection(ground, s.start, s.end, cols, color, lift, stride, surface, smoothN));
   const g = mergeGeometries(parts);
   return g;
 }
 
-function stripSection(ground: Ground, start: number, end: number, cols: number[], color: number[] | undefined, lift: number, stride: number, surface: boolean) {
+/** 둘레 지형의 큰 면 법선 (Sable 애니) */
+type SmoothN = (x: number, z: number, out: THREE.Vector3) => THREE.Vector3;
+
+function stripSection(
+  ground: Ground,
+  start: number,
+  end: number,
+  cols: number[],
+  color: number[] | undefined,
+  lift: number,
+  stride: number,
+  surface: boolean,
+  smoothN?: SmoothN
+) {
   const pos: number[] = [];
+  const bedW: number[] = [];
   const col: number[] = [];
   const idx: number[] = [];
   const nc = cols.length;
@@ -66,6 +80,7 @@ function stripSection(ground: Ground, start: number, end: number, cols: number[]
       const t = ground.terrain(x, z);
       const w = ground.weight(i, o, surface);
       pos.push(x, t + (ground.bed[i] - t) * w + lift, z);
+      bedW.push(w);
       if (color) col.push(color[c], ((i - start) * STEP) / 100, 0);
     });
     if (r > 0) {
@@ -85,17 +100,34 @@ function stripSection(ground: Ground, start: number, end: number, cols: number[]
     g.setIndex(idx);
     g.computeVertexNormals();
   }
+  if (smoothN) {
+    // Sable 애니: 바깥(원래 지형과 같은 높이)은 둘레 지형과 같은 큰 면 법선, 노면 쪽으로 갈수록 이 메시의 법선
+    const nA = g.getAttribute("normal") as THREE.BufferAttribute;
+    const pA = g.getAttribute("position") as THREE.BufferAttribute;
+    const sn = new THREE.Vector3();
+    const gn = new THREE.Vector3();
+    for (let v = 0; v < nA.count; v++) {
+      smoothN(pA.getX(v), pA.getZ(v), sn);
+      gn.fromBufferAttribute(nA, v);
+      const w = bedW[v] ?? 0;
+      sn.lerp(gn, w).normalize();
+      nA.setXYZ(v, sn.x, sn.y, sn.z);
+    }
+    nA.needsUpdate = true;
+  }
   return g;
 }
 
 function TrailBed({ data, ground, stride }: { data: TerrainData; ground: Ground; stride: number }) {
   const [corrGeo, corrMat, ribGeo, ribMat] = useMemo(() => {
+    const anime = isAnimeStyle();
+    const sm = anime ? smoothTerrain(data) : null;
     const g = data.near.grid;
     const tr = data.features.trailsRaster;
     const rect = new THREE.Vector4(g.x0, g.z0, g.x0 + (g.width - 1) * g.cell, g.z0 + (g.height - 1) * g.cell);
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     return [
-      stripGeometry(ground, CORR, undefined, 0, stride, true),
+      stripGeometry(ground, CORR, undefined, 0, stride, true, anime ? (x, z, out) => smoothNormalAt(data, sm!, x, z, out) : undefined),
       makeTerrainMaterial(false, rect, { tex: data.trails, rect: trailRect, veg: vegTex(data) }, true),
       stripGeometry(ground, RIB, RIB_ACROSS, 0.03, stride),
       makeTrailMaterial(),

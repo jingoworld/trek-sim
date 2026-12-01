@@ -11,6 +11,7 @@ uniform float uInk;
 uniform vec3 uInkColor;
 uniform float uFadeStart;
 uniform float uFadeEnd;
+uniform float uPlanar;
 
 float vz(vec2 uv){ return -getViewZ(readDepth(uv)); }
 
@@ -26,13 +27,22 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
   zmin = min(zmin, vz(uv - o * 0.7));
   float rel = (z0 - zmin) / max(zmin, 1.0);
   float e = smoothstep(uThreshold, uThreshold * 2.5, rel);
+  if (uPlanar > 0.5) {
+    // 평면 검사: 평면은 화면에서 깊이의 역수(1/z)가 직선으로 변하므로 2차 차분이 0.
+    // 비스듬히 보이는 넓은 평면(호수·초지)의 깊이 차를 윤곽으로 오인해 먹물 띠가 생기지 않게, 꺾이거나 끊긴 곳에만 선
+    float w0 = 1.0 / max(z0, 1e-3);
+    float lap = abs(1.0 / max(vz(uv + vec2(o.x, 0.0)), 1e-3) + 1.0 / max(vz(uv - vec2(o.x, 0.0)), 1e-3) - 2.0 * w0);
+    lap = max(lap, abs(1.0 / max(vz(uv + vec2(0.0, o.y)), 1e-3) + 1.0 / max(vz(uv - vec2(0.0, o.y)), 1e-3) - 2.0 * w0));
+    e *= smoothstep(0.06, 0.15, lap / w0);
+  }
   e *= 1.0 - smoothstep(uFadeStart, uFadeEnd, zmin);
   outputColor = vec4(mix(inputColor.rgb, uInkColor, e * uInk), inputColor.a);
 }
 `;
 
 export class OutlineEffect extends Effect {
-  constructor(thickness = 1.2, threshold = 0.035) {
+  /** planar: 비스듬한 평면 오인 방지(2차 차분 검사, Sable 애니) */
+  constructor(thickness = 1.2, threshold = 0.035, planar = false) {
     super("OutlineEffect", fragment, {
       attributes: EffectAttribute.DEPTH,
       blendFunction: BlendFunction.NORMAL,
@@ -43,6 +53,7 @@ export class OutlineEffect extends Effect {
         ["uInkColor", new THREE.Uniform(new THREE.Color(INK_HEX))],
         ["uFadeStart", new THREE.Uniform(6000)],
         ["uFadeEnd", new THREE.Uniform(16000)],
+        ["uPlanar", new THREE.Uniform(planar ? 1 : 0)],
       ]),
     });
   }

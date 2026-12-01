@@ -25,7 +25,7 @@ import type { QualitySpec } from "./quality";
 import { getRegion } from "./region";
 import { moonAt, newBlended, paletteAt, sunAt, worldHour } from "./worldClock";
 import { useLookDev } from "./store";
-import { buildChunk, buildGeometry, heightAt, terrainHeight, vegTex, type TerrainData } from "./terrainData";
+import { buildChunk, buildGeometry, heightAt, smoothTerrain, terrainHeight, vegTex, type TerrainData } from "./terrainData";
 
 // ---------- 지형 ----------
 // 근경 지형: 조각(청크)으로 나눠 화면 밖은 그리지 않고, 멀수록 거칠게 (LOD)
@@ -35,9 +35,11 @@ const HERO_CHUNK = 320; // 800 m (드로콜 예산)
 const HERO_STEPS = [1, 2, 5, 10, 20];
 const HERO_DIST = [0, 800, 1800];
 
-function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
+function Terrain({ data, lod, anime }: { data: TerrainData; lod: number[]; anime: boolean }) {
   const { near, far, trails, features, hero } = data;
   const [chunks, farGeo, farMat] = useMemo(() => {
+    // Sable 애니: 법선을 σ 22 m 로 흐린 높이에서 → 빛·그림자가 큰 면으로 (잔 굴곡은 실루엣·잉크로만)
+    const sm = anime ? smoothTerrain(data) : null;
     const tr = features.trailsRaster;
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     const g = near.grid;
@@ -80,7 +82,7 @@ function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
           const cy = hero.h[Math.round((r0 + r1) / 2) * hg.width + Math.round((c0 + c1) / 2)];
           L.position.set(cx, cy, cz);
           HERO_STEPS.forEach((step, k) => {
-            const geo = buildChunk(hero.h, hg, c0, r0, c1, r1, step);
+            const geo = buildChunk(hero.h, hg, c0, r0, c1, r1, step, sm?.hero ?? undefined);
             geo.translate(-cx, -cy, -cz);
             const m = new THREE.Mesh(geo, heroMat);
             m.customDepthMaterial = heroDepth;
@@ -103,7 +105,7 @@ function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
         const cy = near.h[Math.round((r0 + r1) / 2) * g.width + Math.round((c0 + c1) / 2)];
         L.position.set(cx, cy, cz);
         [1, 2, 4].forEach((step, k) => {
-          const geo = buildChunk(near.h, g, c0, r0, c1, r1, step);
+          const geo = buildChunk(near.h, g, c0, r0, c1, r1, step, sm?.near);
           geo.translate(-cx, -cy, -cz);
           const m = new THREE.Mesh(geo, mat);
           m.customDepthMaterial = depth;
@@ -114,7 +116,7 @@ function Terrain({ data, lod }: { data: TerrainData; lod: number[] }) {
         lods.push(L);
       }
     return [lods, buildGeometry(far.h, far.grid, -4), makeTerrainMaterial(true, rect)] as const;
-  }, [data, near, far, hero, trails, features, lod]);
+  }, [data, near, far, hero, trails, features, lod, anime]);
   useEffect(() => () => chunks.forEach((L) => L.levels.forEach((l) => (l.object as THREE.Mesh).geometry.dispose())), [chunks]);
   return (
     <>
@@ -508,8 +510,13 @@ function Labels({ data }: { data: TerrainData }) {
 }
 
 // ---------- 후처리 ----------
-function Effects({ outline }: { outline: OutlineEffect }) {
-  return (
+function Effects({ outline, light = false }: { outline: OutlineEffect; light?: boolean }) {
+  // light: 하급 화질에서 Sable 애니를 고른 경우 — 외곽선 한 패스만 (MSAA 2, 비네트 없음)
+  return light ? (
+    <EffectComposer multisampling={2}>
+      <primitive object={outline} />
+    </EffectComposer>
+  ) : (
     <EffectComposer multisampling={4}>
       <primitive object={outline} />
       <Vignette offset={0.35} darkness={0.35} />
@@ -526,8 +533,8 @@ function DevHook() {
 }
 
 export default function Scene({ data, q, anime = false }: { data: TerrainData; q: QualitySpec; anime?: boolean }) {
-  // 애니 스타일: 능선·윤곽 잉크를 굵고 많이 (깊이 차가 작은 윤곽까지)
-  const outline = useMemo(() => new OutlineEffect(anime ? 1.6 : 1.2, anime ? 0.026 : 0.035), [anime]);
+  // 애니 스타일: 능선·윤곽 잉크를 굵고 많이 (깊이 차가 작은 윤곽까지). Sable 처럼 실루엣 선이 그림의 뼈대
+  const outline = useMemo(() => new OutlineEffect(anime ? 2.1 : 1.2, anime ? 0.02 : 0.035, anime), [anime]);
   // 애니 스타일은 중급에서도 풀 리본(14 m), 하급은 없음
   const grass = q.grass > 0 ? q.grass : anime && q.decimate <= 2 ? 14 : 0;
   return (
@@ -535,7 +542,7 @@ export default function Scene({ data, q, anime = false }: { data: TerrainData; q
       <DevHook />
       <Sky octaves={q.fbmOctaves} />
       <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} anime={anime} />
-      <Terrain data={data} lod={q.lod} />
+      <Terrain data={data} lod={q.lod} anime={anime} />
       <Boulders data={data} count={q.boulders} />
       {q.trees && data.veg && <Forest data={data} spec={q.trees} />}
       {grass > 0 && <Grass data={data} radius={grass} />}
@@ -549,7 +556,8 @@ export default function Scene({ data, q, anime = false }: { data: TerrainData; q
       <Caves data={data} />
       <PhotoMarkers data={data} />
       <PhotoCamera data={data} />
-      {q.postFx && <Effects outline={outline} />}
+      {/* 애니는 하급 화질에서도 외곽선(그림의 뼈대)을 그림 */}
+      {(q.postFx || anime) && <Effects outline={outline} light={!q.postFx} />}
     </>
   );
 }
