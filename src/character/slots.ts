@@ -458,13 +458,19 @@ function limbTube(
   bones: [BoneName, BoneName],
   prof: [number, number, string][],
   flat = 0.93,
-  seg = 7
+  seg = 7,
+  root?: BoneName
 ) {
   const l1 = A.distanceTo(M);
   const l2 = M.distanceTo(C);
   const tm = l1 / (l1 + l2);
   const at = (t: number) => (t <= tm ? A.clone().lerp(M, t / tm) : M.clone().lerp(C, (t - tm) / (1 - tm)));
-  const rings: Ring[] = prof.map(([t, r, col]) => ({ c: at(t), rx: r, rz: r * flat, col, b0: bones[0], b1: bones[1], w: ss(tm - 0.035, tm + 0.035, t) }));
+  // root(골반)를 주면 위팔·허벅지 윗부분을 몸통 뼈와 섞음 → 다리를 크게 휘둘러도 허벅지 윗끝이 엉덩이·옷자락 밖으로 튀어나오지 않음
+  const rings: Ring[] = prof.map(([t, r, col]) =>
+    root && t < tm * 0.5
+      ? { c: at(t), rx: r, rz: r * flat, col, b0: root, b1: bones[0], w: ss(-0.04, 0.3, t) }
+      : { c: at(t), rx: r, rz: r * flat, col, b0: bones[0], b1: bones[1], w: ss(tm - 0.035, tm + 0.035, t) }
+  );
   b.tube(rings, seg);
   // 관절 구: 무릎·팔꿈치 자리를 아래 뼈에 붙은 공으로 채움 → 굽혀도 살이 꺾이거나 가늘어지지 않음 (공은 관절 중심이라 돌아도 제자리)
   const near = prof.reduce((best, p) => (Math.abs(p[0] - tm) < Math.abs(best[0] - tm) ? p : best));
@@ -540,7 +546,30 @@ function slotTorso(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
     const pz = g.attributes.position;
     for (let i = 0; i < pz.count; i++) if (pz.getY(i) < 0 && pz.getZ(i) < 0) pz.setY(i, pz.getY(i) - 0.035 * (-pz.getZ(i) / r0));
     g.computeVertexNormals();
-    b.put(g, shade(shirt, 0.94), "hips", V(0, hem - (jacketOn ? 0.035 : 0.015), 0.004 + zh.dz), null, V(1, 1, 0.74 * zh.sz / zh.sx));
+    // 옷자락이 다리를 따라 움직이게: 왼쪽 천은 왼 허벅지, 오른쪽은 오른 허벅지에 (아래로 갈수록 많이) 묶음
+    // → 다리를 앞뒤로 내디뎌도 허벅지가 천을 뚫지 않고 천이 밀려 나감
+    const hgt = jacketOn ? 0.09 : 0.05;
+    const R = b.rig.index;
+    const si: number[] = [], sw: number[] = [], cl: number[] = [];
+    const sc = new THREE.Color(shade(shirt, 0.94));
+    for (let i = 0; i < pz.count; i++) {
+      const xs = pz.getX(i) / r0;
+      const down = THREE.MathUtils.clamp(0.5 - pz.getY(i) / hgt, 0, 1.4); // 0 = 위 테(몸에 붙음) → 1 = 아래 끝
+      // 뒤쪽 천은 뒤로 뻗는 다리에 더 많이 끌려감 (엉덩이 아래)
+      // 겉옷만 (티셔츠 옷자락은 고관절보다 위라 다리를 따라가면 오히려 반대로 움직임)
+      const k2 = !jacketOn ? 0 : Math.min(0.9, 0.75 * down * (pz.getZ(i) < 0 ? 1 + 0.7 * Math.min(1, -pz.getZ(i) / r0) : 1));
+      const wl = k2 * ss(0.35, -0.35, xs);
+      const wr = k2 * ss(-0.35, 0.35, xs);
+      si.push(R.hips, R.thigh_L, R.thigh_R, 0);
+      sw.push(1 - wl - wr, wl, wr, 0);
+      cl.push(sc.r, sc.g, sc.b);
+    }
+    _m.compose(V(0, hem - (jacketOn ? 0.035 : 0.015), 0.004 + zh.dz), _q.identity(), V(1, 1, (jacketOn ? 0.8 : 0.76) * zh.sz / zh.sx));
+    g.applyMatrix4(_m);
+    g.setAttribute("color", new THREE.Float32BufferAttribute(cl, 3));
+    g.setAttribute("skinIndex", new THREE.Float32BufferAttribute(si, 4));
+    g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+    b.addSkinned(g);
   }
   if (!jacketOn) b.put(new THREE.TorusGeometry(1, 0.1, 3, 14), shade(pants, 0.7), "hips", V(0, J.hips.y + 0.012, 0.004), new THREE.Euler(Math.PI / 2, 0, 0), V(0.148 * B.hip, 0.106 * B.hip, 0.12));
 
@@ -630,7 +659,7 @@ function slotLegs(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
     if (shorts) prof.push([0.4, 0.07 * tr, shade(pants, 0.86)], [0.4, 0.06 * tr, skin], [0.48, 0.054 * tr, skin], [0.53, 0.052 * tr, skin], [0.62, 0.059 * tr, skin], [0.72, 0.056 * tr, skin], [0.87, 0.042 * tr, skin], [1.0, 0.036 * tr, skin]);
     // 긴 바지: 등산 바지처럼 아래가 곧게 떨어지고 밑단(반지름 약 6 cm)이 신발·중등산화 목(4.4~5 cm)을 바깥에서 덮음
     else prof.push([0.48, 0.058 * tr + loose, pants], [0.53, 0.056 * tr + loose, pants], [0.62, 0.061 * tr + loose, pants], [0.74, Math.max(0.058 * tr + loose, 0.056), pants], [0.88, 0.058, pants], [0.97, 0.062, pants], [0.97, 0.062, shade(pants, 0.8)], [1.0, 0.063, shade(pants, 0.8)]);
-    limbTube(b, A.clone().add(V(sd === "L" ? 0.02 : -0.02, 0, 0)), M, C, [`thigh_${sd}`, `shin_${sd}`], prof, 0.94, 8);
+    limbTube(b, A.clone().add(V(sd === "L" ? 0.02 : -0.02, 0, 0)), M, C, [`thigh_${sd}`, `shin_${sd}`], prof, 0.94, 8, "hips");
     if (harness) b.put(new THREE.TorusGeometry(S.thighR * 1.12, 0.012, 3, 10), w.safety.c2, `thigh_${sd}`, A.clone().lerp(M, 0.16), new THREE.Euler(Math.PI / 2 + 0.25, 0, 0));
   }
   if (harness) {

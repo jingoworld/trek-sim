@@ -8,6 +8,9 @@ import Character, { type CharacterHandle } from "../lookdev/Character";
 import type { Appearance } from "./appearance";
 import type { Slot } from "./catalog";
 import { DEV_MODE } from "./profile";
+import { resetPose } from "../character/rig";
+import { applyGait } from "../character/poseRig";
+import { gaitPose } from "../animation/slopeGait";
 
 /** 드래그로 돌려 보는 캐릭터 (캐릭터 만들기·꾸미기 화면) */
 function Turntable({ equipped, look, spin, walk }: { equipped: Record<Slot, string>; look: Appearance; spin: { a: number; v: number }; walk: boolean }) {
@@ -30,6 +33,30 @@ function Turntable({ equipped, look, spin, walk }: { equipped: Record<Slot, stri
     if (sa !== undefined) spin.a = sa;
     if (!ch.current) return;
     ch.current.root.rotation.y = spin.a;
+    // 개발용(?dev): globalThis.__gait = { phase, slope, speed } → 실제 게임 보행(slopeGait) 자세로 고정 (옷 뚫림 확인)
+    const gt = DEV_MODE ? (globalThis as { __gait?: { phase: number; slope?: number; speed?: number } }).__gait : undefined;
+    if (gt) {
+      const rig = ch.current.rig;
+      const J = rig.spec.joint;
+      resetPose(rig);
+      applyGait(
+        rig,
+        gaitPose({
+          phase: gt.phase,
+          amount: 1,
+          slope: gt.slope ?? 0,
+          hipRestY: J.thigh_L.y,
+          legX: Math.abs(J.thigh_L.x),
+          legLen: J.thigh_L.y - J.foot_L.y,
+          ankleH: J.foot_L.y,
+          groundAt: () => ({ y: 0, normal: { x: 0, y: 1, z: 0 } }),
+          poles: false,
+          poleLen: rig.spec.poleLen,
+          speed: gt.speed ?? 1.2,
+        })
+      );
+      return;
+    }
     ch.current.pose(t.current * (walk ? 6 : 1.2), walk ? 0.8 : 0.04);
   });
   return <Character ref={ch} equipped={equipped} look={look} />;
