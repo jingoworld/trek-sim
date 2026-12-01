@@ -33,8 +33,15 @@ function Turntable({ equipped, look, spin, walk }: { equipped: Record<Slot, stri
     if (sa !== undefined) spin.a = sa;
     if (!ch.current) return;
     ch.current.root.rotation.y = spin.a;
-    // 개발용(?dev): globalThis.__gait = { phase, slope, speed } → 실제 게임 보행(slopeGait) 자세로 고정 (옷 뚫림 확인)
-    const gt = DEV_MODE ? (globalThis as { __gait?: { phase: number; slope?: number; speed?: number } }).__gait : undefined;
+    // 개발용(?dev): globalThis.__poseHook(rig) → 바깥에서 만든 자세를 그대로 넣음 (동작 비교용)
+    const hook = DEV_MODE ? (globalThis as { __poseHook?: (rig: unknown) => void }).__poseHook : undefined;
+    if (hook) {
+      resetPose(ch.current.rig);
+      hook(ch.current.rig);
+      return;
+    }
+    // 개발용(?dev): globalThis.__gait = { phase, slope, speed, amount } → 실제 게임 보행(slopeGait) 자세로 고정 (옷 뚫림·동작 확인)
+    const gt = DEV_MODE ? (globalThis as { __gait?: { phase: number; slope?: number; speed?: number; amount?: number } }).__gait : undefined;
     if (gt) {
       const rig = ch.current.rig;
       const J = rig.spec.joint;
@@ -43,7 +50,7 @@ function Turntable({ equipped, look, spin, walk }: { equipped: Record<Slot, stri
         rig,
         gaitPose({
           phase: gt.phase,
-          amount: 1,
+          amount: gt.amount ?? 1,
           slope: gt.slope ?? 0,
           hipRestY: J.thigh_L.y,
           legX: Math.abs(J.thigh_L.x),
