@@ -315,6 +315,25 @@ export function buildChunk(
 }
 
 /** 셰이더용 식생 텍스처 정보 (원점은 근경 격자 원점, 10 m/px) */
+/** 위성 알베도(sat.jpg, 10 m/px, sRGB, 식생 래스터와 같은 격자) — 실사 스타일에서만. 출처: Contains modified Copernicus Sentinel data */
+export async function loadSatellite(): Promise<THREE.Texture | null> {
+  try {
+    const res = await fetch(`${terrainBase()}sat.jpg`);
+    if (!res.ok) return null;
+    const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: "none" });
+    const tex = new THREE.Texture(bmp);
+    tex.flipY = false;
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = 8;
+    tex.needsUpdate = true;
+    return tex;
+  } catch {
+    return null;
+  }
+}
+
 export function vegTex(d: TerrainData): { tex: THREE.Texture; rect: THREE.Vector4; ice?: THREE.Texture } | undefined {
   if (!d.veg) return undefined;
   const g = d.near.grid;

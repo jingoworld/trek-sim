@@ -18,9 +18,10 @@ import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
 import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
-import { loadTerrain, type TerrainData } from "./terrainData";
-import { atmo, setAnimeStyle, setShaderOctaves } from "./materials";
-import { initialStyle, saveStyle, STYLE_LABEL, STYLE_ORDER, type RenderStyle } from "./style";
+import { loadSatellite, loadTerrain, type TerrainData } from "./terrainData";
+import { atmo, setRenderStyle, setShaderOctaves } from "./materials";
+import { initRealism } from "./realism";
+import { initialStyle, saveStyle, STYLE_LABEL, STYLE_ORDER, STYLE_SPEC, type RenderStyle } from "./style";
 import { toonChar } from "../shaders/toonCharacter";
 import { setSablePalette } from "../shaders/sableTerrain";
 import { initialQuality, QUALITY, QUALITY_ORDER, saveQuality, type Quality } from "./quality";
@@ -73,7 +74,10 @@ export default function LookDev() {
     setStyle(ns);
   };
   const styleSelect = (
-    <label className="qsel" title="스타일: Sable 애니(평면 색·차가운 그림자 색면·윤곽 잉크·짙은 대기 원근) / 경량(휴대폰 기본)">
+    <label
+      className="qsel"
+      title="스타일: Sable 애니(평면 색·윤곽 잉크) / 경량(휴대폰 기본) / 실사(위성 사진 색·사실적 구름) / 수채화 / 수묵화 / 여행 포스터 / 지브리풍"
+    >
       스타일
       <select value={style} onChange={(e) => changeStyle(e.target.value as RenderStyle)}>
         {STYLE_ORDER.map((k) => (
@@ -103,12 +107,20 @@ export default function LookDev() {
     let alive = true;
     const spec = QUALITY[quality];
     setShaderOctaves(spec.fbmOctaves);
-    // 스타일: 재질을 만들기 전에 (애니 = Sable 식 평면 색·잉크 선·대기 원근)
-    setAnimeStyle(style === "sable");
-    toonChar.uInkWidth.value = style === "sable" ? 0.003 : 0.0026;
+    // 스타일: 재질을 만들기 전에 (GLSL #define·잉크 색·안개 등)
+    setRenderStyle(style);
+    const ss = STYLE_SPEC[style];
+    toonChar.uInkWidth.value = ss.charInk;
+    toonChar.uHullOn.value = ss.charInk > 0 ? 1 : 0;
+    toonChar.uInkColorC.value.set(ss.ink);
     atmo.uFogBase.value = getRegion().shader.fogBase;
     setSablePalette(getRegion().shader.palette, getRegion().shader.peakH);
-    loadTerrain(spec.decimate, spec.heroTerrain).then((d) => alive && setData(d));
+    // 실사: 위성 색·디테일·구름 텍스처를 재질보다 먼저 준비
+    Promise.all([loadTerrain(spec.decimate, spec.heroTerrain), ss.satellite ? loadSatellite() : Promise.resolve(null)]).then(([d, sat]) => {
+      if (!alive) return;
+      if (ss.satellite) initRealism(sat);
+      setData(d);
+    });
     return () => {
       alive = false;
     };
@@ -126,7 +138,8 @@ export default function LookDev() {
         <Canvas
           key={`${quality}-${style}`}
           shadows="percentage"
-          flat
+          // 실사는 ACES 톤매핑 (후처리 화질에서는 후처리가, 하급은 렌더러가)
+          flat={!(style === "real" && !q.postFx)}
           dpr={dpr}
           gl={{ antialias: q.antialias, powerPreference: "high-performance" }}
           camera={{ fov: 45, near: 2, far: 160000, position: [0, 3000, -3000] }}
@@ -138,7 +151,7 @@ export default function LookDev() {
             onFallback={() => setDpr(q.dprMin)}
             onDecline={() => setDpr((d) => Math.max(q.dprMin, +(d - 0.25).toFixed(2)))}
           />
-          <Scene data={data} q={q} anime={style === "sable"} />
+          <Scene data={data} q={q} style={style} />
         </Canvas>
       ) : (
         <div className="loading">지형 데이터 불러오는 중…</div>
@@ -244,7 +257,7 @@ export default function LookDev() {
           )}
 
           <footer className="hud-credit">
-            지형: {region.terrainCredit} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 캐릭터 동작: Quaternius UAL (CC0) · 드래그로 회전, 휠로 확대
+            지형: {region.terrainCredit}{STYLE_SPEC[style].satellite ? " · 위성: Contains modified Copernicus Sentinel data 2023/2024" : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 캐릭터 동작: Quaternius UAL (CC0) · 드래그로 회전, 휠로 확대
           </footer>
         </>
       )}

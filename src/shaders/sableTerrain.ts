@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import type { RenderStyle } from "../lookdev/style";
+import { STYLE_SPEC } from "../lookdev/style";
 
 /**
  * Sable / Ligne claire 풍 지형·풍경 셰이더 (CLAUDE.md 3·7번).
@@ -151,6 +153,22 @@ float sableCast = 1.0;
 float sableLit = 1.0; // 마지막(= 해·달 방향광) 빛을 받은 정도 → 그림자 띠 해칭에 씀
 vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
   float d = dot( normal, lightDirection );
+#if defined(STYLE_REAL)
+  // 실사: 램버트 + 부드러운 그림자 맵 + 구름 그림자 (셀 경계 없음)
+  float litR = max(d, 0.0) * sableCast * cloudSh;
+  sableLit = litR;
+  return vec3(litR);
+#elif defined(STYLE_GHIBLI)
+  // 지브리: 부드럽지만 또렷한 명암 경계 + 흘러가는 구름 그림자
+  float lit = smoothstep( uShadowThreshold - 0.1, uShadowThreshold + 0.28, d ) * smoothstep( 0.3, 0.7, sableCast ) * cloudSh;
+  sableLit = lit;
+  return mix( uShadowTint, vec3( 1.0 ), lit );
+#elif defined(STYLE_WATERCOLOR)
+  // 수채화: 넓게 번진 명암 (물감이 마르며 번진 경계)
+  float lit = smoothstep( uShadowThreshold - 0.22, uShadowThreshold + 0.45, d ) * smoothstep( 0.2, 0.8, sableCast );
+  sableLit = lit;
+  return mix( uShadowTint, vec3( 1.0 ), lit );
+#else
   float lit = smoothstep( uShadowThreshold - uShadowSoft, uShadowThreshold + uShadowSoft, d );
 #ifdef SABLE_ANIME
   lit *= smoothstep( 0.46, 0.54, sableCast ); // 그림자 맵 경계도 칼같이 (흐린 그러데이션 없이)
@@ -159,6 +177,7 @@ vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
 #endif
   sableLit = lit;
   return mix( uShadowTint, vec3( 1.0 ), lit );
+#endif
 }
 `;
 
@@ -183,6 +202,9 @@ uniform sampler2D uVeg; uniform vec4 uVegRect; // xy = 원점, zw = 텍스처 �
 #endif
 #ifdef TERRAIN_ICE
 uniform sampler2D uIce; // 눈·빙하 (Sentinel-2 눈 분류 + OSM 빙하)
+#endif
+#if defined(STYLE_REAL) && defined(TERRAIN_VEG)
+uniform sampler2D uSat; // 위성 알베도 (Sentinel-2, 식생 래스터와 같은 격자)
 #endif
 uniform vec3 uColMeadow; uniform vec3 uColMeadowDry; uniform vec3 uColForest; uniform vec3 uColScrub;
 uniform vec3 uColScree; uniform vec3 uColRockA; uniform vec3 uColRockB; uniform vec3 uColBand;
@@ -284,12 +306,20 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 #else
 #ifdef GRANITE
   // 화강암: 층리 없음. 큰 얼룩 두 톤 + 세로 균열 줄
+#if defined(STYLE_SOFT) || defined(STYLE_REAL)
+  vec3 rock = mix(uColRockA, uColRockB, smoothstep(0.36, 0.7, n1 + (n2 - 0.5) * 0.15));
+#else
   vec3 rock = mix(uColRockA, uColRockB, aastep(0.52, n1 + (n2 - 0.5) * 0.3));
+#endif
   float crack = aastep(0.78, vnoise(vec3(p.x * 0.09, p.y * 0.008, p.z * 0.09)));
   rock = mix(rock, uColBand, crack * 0.8);
 #else
   // 돌로마이트: 불규칙한 수평 지층 띠 (멀어지면 앨리어싱 방지로 흐려짐)
+#if defined(STYLE_SOFT) || defined(STYLE_REAL)
+  vec3 rock = mix(uColRockA, uColRockB, smoothstep(0.38, 0.72, n1 + (n2 - 0.5) * 0.15)); // 물감·실사: 얼룩 경계 없이 번짐
+#else
   vec3 rock = mix(uColRockA, uColRockB, aastep(0.55, n1 + (n2 - 0.5) * 0.25));
+#endif
   float sh = h / uSlopeStops.z + n2 * 1.4 + n1 * 2.0;
   float bandFade = 1.0 - smoothstep(0.08, 0.35, fwidth(sh));
   // 지층은 벽(약 36° 이상)에서만 — 너덜·풀 비탈에 줄무늬가 생기지 않게
@@ -312,6 +342,9 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 #ifdef SABLE_ANIME
   // Sable: 아주 가파른 벽도 같은 바위 덩어리 (얼룩처럼 끊기지 않게), 정상 고도만 분필색
   col = mix(col, uColPeak, peak);
+#elif defined(STYLE_SOFT)
+  col = mix(col, mix(uColWall, uColPeak, smoothstep(0.3, 0.7, n2)), extreme); // 번진 경계
+  col = mix(col, uColPeak, peak * (1.0 - extreme * 0.5));
 #else
   col = mix(col, mix(uColWall, uColPeak, aastep(0.5, n2)), extreme);
   col = mix(col, uColPeak, peak * (1.0 - extreme * 0.5));
@@ -334,6 +367,37 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   col = mix(col, snowC, iceAmt * (1.0 - extreme * 0.75));
 #endif
 
+#ifdef STYLE_REAL
+  // 실사: 위성 색(Sentinel-2, DEM 으로 촬영 당시 그늘을 지운 알베도). 절벽은 위성에 거의 안 찍히므로 바위색·층리를 섞음
+#ifdef TERRAIN_VEG
+  {
+    vec3 sat = texture2D(uSat, vuv).rgb;
+    sat = max(mix(vec3(dot(sat, vec3(0.3, 0.59, 0.11))), sat, 1.3), 0.0); // 톤매핑이 빼는 채도 보정
+    sat *= mix(1.0, 0.8, smoothstep(0.15, 0.45, dot(sat, vec3(0.3, 0.59, 0.11)))); // 밝은 너덜이 눈처럼 뜨지 않게
+    float sl = dot(sat, vec3(0.3, 0.59, 0.11));
+    // 층리는 벽(36° 이상)에만, 불규칙한 두께로
+    float bed = (smoothstep(0.84, 0.95, fract(h / 11.0 + n2 * 0.9 + n1 * 1.5)) * mix(0.3, 1.0, n3) + 0.6 * smoothstep(0.88, 0.97, fract(h / 35.0 + n1 * 1.3))) * smoothstep(32.0, 45.0, slopeDeg);
+    vec3 rockR = rock * mix(0.75, 1.0, smoothstep(0.08, 0.3, sl)) * 0.6;
+    rockR *= mix(1.0, 0.7, bed * (1.0 - smoothstep(0.1, 0.6, fwidth(h / 11.0))));
+    rockR *= mix(0.72, 1.12, detailTri(p, n, 47.0).b) * mix(vec3(1.0), vec3(1.05, 0.98, 0.86), smoothstep(0.5, 0.8, n1));
+    bool inSat = vuv.x > 0.0 && vuv.x < 1.0 && vuv.y > 0.0 && vuv.y < 1.0;
+    col = inSat ? mix(sat * 0.92, rockR, rockAmt * 0.85) : col * 0.6;
+  }
+#else
+  col *= 0.6; // 원경 지형 (위성 범위 밖): 위성 색 평균 밝기에 맞춤
+#endif
+  {
+    // 가까이서 보이는 표면 변화: 얼룩·자갈·풀포기 (디테일 텍스처, 3 m · 21 m · 140 m 주기)
+    vec4 d1 = detailTri(p, n, 3.1);
+    vec4 d2 = detailTri(p, n, 21.0);
+    float cav = mix(0.62, 1.12, smoothstep(0.15, 0.75, d1.b));
+    col *= mix(1.0, cav, mix(0.6, 1.0, rockAmt)) * mix(0.74, 1.18, d2.a) * mix(0.72, 1.15, detailTri(p, n, 140.0).b);
+    col *= mix(1.0, mix(0.6, 1.05, smoothstep(0.2, 0.7, d1.b) * smoothstep(0.1, 0.6, d2.b)), screeAmt * (1.0 - rockAmt));
+    float grassy = (1.0 - rockAmt) * (1.0 - screeAmt) * smoothstep(0.03, 0.08, col.g - col.b);
+    col = mix(col, col * vec3(1.18, 1.05, 0.7), grassy * smoothstep(0.55, 0.8, d1.a) * 0.6);
+  }
+#endif
+
 #ifdef TERRAIN_TRAILS
   // 등산로 (trails.png R): 흙길 색. 멀리서는 밉맵으로 옅어짐
   vec2 tuv = (p.xz - uTrailRect.xy) / uTrailRect.zw;
@@ -344,7 +408,14 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     if (trs.b > 0.5) discard;
   #endif
     float path = smoothstep(0.2, 0.55, trs.r);
+#ifdef STYLE_REAL
+    vec3 dirt = mix(vec3(0.106, 0.082, 0.052), vec3(0.218, 0.19, 0.141), smoothstep(0.3, 0.75, detailTri(p, n, 0.9).b)); // 다져진 흙·자갈 (선형 색)
+#else
     vec3 dirt = mix(uColDirt, uColDirt * 1.1, aastep(0.5, n3));
+#endif
+#ifdef STYLE_REAL
+    path *= 0.45; // 실사: 위성 사진에 길이 이미 보이므로 옅게
+#endif
     col = mix(col, dirt, path * (1.0 - rockAmt * 0.6));
   }
 #endif
@@ -359,6 +430,9 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 export const SABLE_INK = /* glsl */ `
 uniform vec3 uInkColor; uniform float uInkStrength; uniform float uInkCrease; uniform float uInkRim; uniform vec2 uInkFade;
 float sableInk(vec3 p, vec3 n, float slopeDeg){
+#if defined(STYLE_REAL) || defined(STYLE_GHIBLI)
+  return 0.0; // 실사·지브리 배경화: 지형에 선 없음
+#endif
   vec3 V = cameraPosition - p;
   float dist = length(V);
   V /= dist;
@@ -379,11 +453,15 @@ float sableInk(vec3 p, vec3 n, float slopeDeg){
 `;
 
 /** 스타일별 공용 uniform (재질을 만들기 전에) */
-export function setSableStyle(anime: boolean) {
+export function setSableStyle(style: RenderStyle) {
+  const spec = STYLE_SPEC[style];
+  const anime = spec.defines.includes("SABLE_ANIME");
+  sable.uInkColor.value.set(spec.ink);
+  sable.uAnimeSat.value = style === "poster" ? 1.25 : 1.12;
   // 애니: 경사 꺾임 잉크를 더 많이(사구·바위 꺾임선까지), 먼 곳 명암을 더 평탄하게(대기 원근)
   sable.uInkCrease.value = anime ? 0.026 : 0.045;
   sable.uInkRim.value = anime ? 0.12 : 0.09;
-  sable.uFogFlatten.value = anime ? 0.92 : 0.65;
+  sable.uFogFlatten.value = anime ? 0.92 : style === "real" ? 0 : style === "watercolor" ? 0.8 : style === "ghibli" ? 0.45 : 0.65;
   // 셰이더 잉크는 화면 미분(fwidth)으로 꺾임을 찾으므로 먼 곳에서는 카메라가 움직일 때 지글거림 → 가까운 곳에만
   sable.uInkFade.value.set(anime ? 1800 : 1500, anime ? 5000 : 4500);
 }

@@ -1,26 +1,105 @@
 import { isTouchDevice } from "./touchInput";
 
 /**
- * 렌더링 스타일 (화질과 별개).
- * - lite: 경량 — 2단 셀 셰이딩 + 잉크 (휴대폰 기본)
- * - sable: Sable 애니메이션 (PC 기본) — 경량과 한눈에 다르게:
- *   · 큰 면 명암: 지형 법선을 σ 22 m 로 흐린 높이에서 재서 빛/그림자가 큰 덩어리로 (잔 굴곡은 실루엣·선으로만)
- *   · 평면 두 색 조명(차가운 그림자 색면), 그림자 경계도 칼같이
- *   · 잔무늬 없는 큰 색 덩어리 + 덩어리 윤곽선(바위·숲·덤불·눈밭), 지층·균열은 색 띠 대신 끊어지는 잉크 붓선
- *   · 굵은 실루엣 외곽선(2.1 px, 평면 오인 방지) — 하급 화질에서도 그림
- *   · 칼같은 평면 구름 + 잉크 테, 자갈 없는 두 톤 흙길, 짙은 대기 원근
- * (실사 스타일은 나중에 풍경 감상용으로 따로)
+ * 렌더링 스타일 (화질과 별개). 7가지 — 한눈에 구별되도록 조명 모형·색·선·하늘·후처리를 스타일마다 다르게 한다.
+ * - sable: Sable 애니 (PC 기본) — 큰 면 명암(σ 22 m 흐린 법선), 평면 두 색 조명, 색 덩어리 윤곽선·지층 붓선, 칼같은 잉크 테 구름
+ * - lite: 경량 (휴대폰 기본) — 2단 셀 셰이딩 + 잉크
+ * - real: 실사 (풍경 감상용) — Sentinel-2 위성 색, 부드러운 램버트 조명·구름 그림자, 표면 디테일, 볼류메트릭 구름, ACES.
+ *   CLAUDE.md 의 Sable 규칙(PBR·법선맵 금지) 예외
+ * - watercolor: 수채화 — 옅은 물감 번짐, 가장자리 짙어짐, 종이 결, 갈색 연필 밑선, 부드러운 구름
+ * - sumuk: 수묵화(한국화) — 한지 위 먹의 농담, 짙은 안개 여백, 능선 붓선, 붉은 해
+ * - poster: 빈티지 여행 포스터(석판화) — 몇 가지 평면 색(명도 단계 + 남색 그림자·크림색 밝은 면), 하늘 띠, 굵은 실루엣, 인쇄 종이
+ * - ghibli: 지브리풍 배경화 — 선 없는 부드러운 그러데이션, 짙푸른 하늘과 풍성한 뭉게구름, 선명한 초록, 붓 얼룩, 구름 그림자
  */
-export type RenderStyle = "lite" | "sable";
-export const STYLE_ORDER: RenderStyle[] = ["sable", "lite"];
-export const STYLE_LABEL: Record<RenderStyle, string> = { sable: "Sable 애니", lite: "경량" };
+export type RenderStyle = "sable" | "lite" | "real" | "watercolor" | "sumuk" | "poster" | "ghibli";
+export const STYLE_ORDER: RenderStyle[] = ["sable", "lite", "real", "watercolor", "sumuk", "poster", "ghibli"];
+export const STYLE_LABEL: Record<RenderStyle, string> = {
+  sable: "Sable 애니",
+  lite: "경량",
+  real: "실사",
+  watercolor: "수채화",
+  sumuk: "수묵화",
+  poster: "여행 포스터",
+  ghibli: "지브리풍",
+};
+
+/** 화면 후처리 종류 (StyleEffect.ts) */
+export type StylePost = "watercolor" | "sumuk" | "poster" | null;
+
+export interface StyleSpec {
+  /** GLSL #define (재질·하늘 셰이더). SABLE_ANIME = 평면 색 덩어리 + 평면 두 색 조명 계열 */
+  defines: string[];
+  /** 지형 법선을 흐린 높이에서 (큰 면 명암) */
+  smoothNormals: boolean;
+  /** 깊이 외곽선 (null = 없음). 하급에서도 그림 */
+  outline: { thickness: number; threshold: number; planar: boolean; color: string; strength: number } | null;
+  /** 지형 셰이더 잉크 색 */
+  ink: string;
+  /** 대기 안개 배율 */
+  fogMul: number;
+  /** 캐릭터 잉크 외곽선 두께 (카메라 1 m 당, 0 = 없음) */
+  charInk: number;
+  post: StylePost;
+  /** 위성 사진 알베도 사용 */
+  satellite: boolean;
+}
+
+const INK = "#1E1B18";
+
+export const STYLE_SPEC: Record<RenderStyle, StyleSpec> = {
+  sable: {
+    defines: ["SABLE_ANIME"],
+    smoothNormals: true,
+    outline: { thickness: 2.1, threshold: 0.02, planar: true, color: INK, strength: 1 },
+    ink: INK,
+    fogMul: 1.2,
+    charInk: 0.003,
+    post: null,
+    satellite: false,
+  },
+  lite: { defines: [], smoothNormals: false, outline: null, ink: INK, fogMul: 1, charInk: 0.0026, post: null, satellite: false },
+  real: { defines: ["STYLE_REAL"], smoothNormals: false, outline: null, ink: INK, fogMul: 0.8, charInk: 0, post: null, satellite: true },
+  watercolor: {
+    defines: ["STYLE_SOFT", "STYLE_WATERCOLOR"],
+    smoothNormals: true,
+    // 연필 밑그림 같은 옅은 갈색 실루엣
+    outline: { thickness: 1.4, threshold: 0.03, planar: true, color: "#6B5848", strength: 0.45 },
+    ink: "#6B5848",
+    fogMul: 1.15,
+    charInk: 0.0018,
+    post: "watercolor",
+    satellite: false,
+  },
+  sumuk: {
+    defines: ["SABLE_ANIME", "STYLE_SUMUK"],
+    smoothNormals: true,
+    // 능선 붓선: 굵게
+    outline: { thickness: 2.8, threshold: 0.02, planar: true, color: "#141210", strength: 1 },
+    ink: "#141210",
+    fogMul: 1.9,
+    charInk: 0.0034,
+    post: "sumuk",
+    satellite: false,
+  },
+  poster: {
+    defines: ["SABLE_ANIME", "STYLE_POSTER"],
+    smoothNormals: true,
+    outline: { thickness: 2.6, threshold: 0.02, planar: true, color: "#1B2633", strength: 1 },
+    ink: "#1B2633",
+    fogMul: 1.1,
+    charInk: 0.0032,
+    post: "poster",
+    satellite: false,
+  },
+  ghibli: { defines: ["STYLE_SOFT", "STYLE_GHIBLI"], smoothNormals: false, outline: null, ink: "#3A2E26", fogMul: 0.6, charInk: 0.0016, post: null, satellite: false },
+};
 
 const KEY = "trek-sim-style";
 
 export function initialStyle(): RenderStyle {
   try {
     const v = localStorage.getItem(KEY);
-    if (v === "lite" || v === "sable") return v;
+    if (v && (STYLE_ORDER as string[]).includes(v)) return v as RenderStyle;
   } catch {
     /* 저장소가 막혀 있으면 기기 기준 */
   }

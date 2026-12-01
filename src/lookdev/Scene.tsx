@@ -3,14 +3,18 @@
 
 import { OrbitControls } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
-import { EffectComposer, Vignette } from "@react-three/postprocessing";
+import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
+import { ToneMappingMode } from "postprocessing";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
 import { DEV_MODE } from "../game/profile";
 import { walkState } from "./walk";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { atmo, isAnimeStyle, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
+import { atmo, isRealStyle, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyFragmentReal, skyVertex, styleDefines } from "./materials";
+import { real } from "./realism";
+import { StyleEffect, styleFx } from "./StyleEffect";
+import { STYLE_SPEC, type RenderStyle } from "./style";
 import { sable } from "../shaders/sableTerrain";
 import TrailProps from "./TrailProps";
 import Huts from "./Huts";
@@ -35,11 +39,11 @@ const HERO_CHUNK = 320; // 800 m (드로콜 예산)
 const HERO_STEPS = [1, 2, 5, 10, 20];
 const HERO_DIST = [0, 800, 1800];
 
-function Terrain({ data, lod, anime }: { data: TerrainData; lod: number[]; anime: boolean }) {
+function Terrain({ data, lod, smooth }: { data: TerrainData; lod: number[]; smooth: boolean }) {
   const { near, far, trails, features, hero } = data;
   const [chunks, farGeo, farMat] = useMemo(() => {
-    // Sable 애니: 법선을 σ 22 m 로 흐린 높이에서 → 빛·그림자가 큰 면으로 (잔 굴곡은 실루엣·잉크로만)
-    const sm = anime ? smoothTerrain(data) : null;
+    // Sable 애니·수채화·수묵화·포스터: 법선을 σ 22 m 로 흐린 높이에서 → 빛·그림자가 큰 면으로 (잔 굴곡은 실루엣·잉크로만)
+    const sm = smooth ? smoothTerrain(data) : null;
     const tr = features.trailsRaster;
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     const g = near.grid;
@@ -116,7 +120,7 @@ function Terrain({ data, lod, anime }: { data: TerrainData; lod: number[]; anime
         lods.push(L);
       }
     return [lods, buildGeometry(far.h, far.grid, -4), makeTerrainMaterial(true, rect)] as const;
-  }, [data, near, far, hero, trails, features, lod, anime]);
+  }, [data, near, far, hero, trails, features, lod, smooth]);
   useEffect(() => () => chunks.forEach((L) => L.levels.forEach((l) => (l.object as THREE.Mesh).geometry.dispose())), [chunks]);
   return (
     <>
@@ -132,9 +136,30 @@ function Terrain({ data, lod, anime }: { data: TerrainData; lod: number[]; anime
 function Boulders({ data, count }: { data: TerrainData; count: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const [geo, mat] = useMemo(() => {
-    // 각진 바위 (면마다 법선 → 2단 셰이딩에서 면이 또렷하게 나뉨)
-    const g = new THREE.IcosahedronGeometry(1, 0);
-    g.computeVertexNormals();
+    let g: THREE.BufferGeometry;
+    if (isRealStyle()) {
+      // 실사: 잘게 나눈 구를 노이즈로 울퉁불퉁하게, 절리면으로 깎고 아래는 평평하게 (땅에 박힌 바위). 80 삼각형
+      const ico = new THREE.IcosahedronGeometry(1, 1);
+      ico.deleteAttribute("normal");
+      ico.deleteAttribute("uv");
+      g = mergeVertices(ico);
+      const p = g.attributes.position;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < p.count; i++) {
+        v.fromBufferAttribute(p, i);
+        const n = Math.sin(v.x * 2.1 + v.y * 1.3) * 0.13 + Math.sin(v.y * 3.7 - v.z * 2.9) * 0.08 + Math.sin(v.z * 6.3 + v.x * 5.1) * 0.04;
+        const cut = Math.max(0, v.x * 0.7 + v.y * 0.7 - 0.62) * 0.8 + Math.max(0, -v.z * 0.9 + v.y * 0.3 - 0.7) * 0.7;
+        v.multiplyScalar(1 + n - cut);
+        if (v.y < -0.35) v.y = -0.35 + (v.y + 0.35) * 0.3;
+        p.setXYZ(i, v.x, v.y, v.z);
+      }
+      g = g.toNonIndexed();
+      g.computeVertexNormals();
+    } else {
+      // 각진 바위 (면마다 법선 → 2단 셰이딩에서 면이 또렷하게 나뉨)
+      g = new THREE.IcosahedronGeometry(1, 0);
+      g.computeVertexNormals();
+    }
     return [g, makeRockMaterial()] as const;
   }, []);
   useEffect(() => {
@@ -209,7 +234,8 @@ function Lakes({ data }: { data: TerrainData }) {
   }, [data]);
   const mat = useMemo(() => {
     // 평평한 청록 물빛 + 물가 쪽 밝은 띠 없이 한 덩어리 (Sable 풍 단색 수면)
-    const m = makeFlatMaterial(0.42, 0.62, 0.66, "lake");
+    // (실사: 깊은 청록 물빛 + 하늘 반사(프레넬)·잔물결)
+    const m = makeFlatMaterial(0.42, 0.62, 0.66, "lake", false, { water: true, realAlbedo: "srgb(0.06, 0.16, 0.17)" });
     m.polygonOffset = true;
     m.polygonOffsetFactor = -1;
     return m;
@@ -219,18 +245,19 @@ function Lakes({ data }: { data: TerrainData }) {
 }
 
 // ---------- 하늘 ----------
-function Sky({ octaves }: { octaves: number }) {
+function Sky({ octaves, cloudSteps }: { octaves: number; cloudSteps: number }) {
   const ref = useRef<THREE.Mesh>(null);
   const mat = useMemo(
     () =>
       new THREE.ShaderMaterial({
         vertexShader: skyVertex,
-        fragmentShader: `#define FBM_OCT ${octaves}\n` + (isAnimeStyle() ? "#define SABLE_ANIME\n" : "") + skyFragment,
-        uniforms: { ...atmo, ...sable },
+        fragmentShader:
+          `#define FBM_OCT ${octaves}\n#define CLOUD_STEPS ${cloudSteps}\n` + styleDefines() + (isRealStyle() ? skyFragmentReal : skyFragment),
+        uniforms: isRealStyle() ? { ...atmo, ...sable, ...real } : { ...atmo, ...sable },
         side: THREE.BackSide,
         depthWrite: false,
       }),
-    [octaves]
+    [octaves, cloudSteps]
   );
   useFrame(({ camera }) => ref.current?.position.copy(camera.position));
   return (
@@ -244,6 +271,11 @@ function Sky({ octaves }: { octaves: number }) {
 const animeLit = new THREE.Color();
 const animeSh = new THREE.Color();
 const animeTmp = new THREE.Color();
+const fogTmp = new THREE.Color();
+const lumC = (c: THREE.Color) => c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
+// 실사 빛 세기 배율 (램버트 + ACES 톤매핑 기준 노출)
+const REAL_SUN = 2.0;
+const REAL_SKY = 1.25;
 // 그림자 범위(±4.6 km)의 중심: 지도가 넓어져 플레이어(또는 카메라가 보는 곳) 근처로 1 km 단위로 따라감
 const SHADOW_CENTER = new THREE.Vector3(0, 2500, -700);
 const shadowWant = new THREE.Vector3();
@@ -258,13 +290,16 @@ function Atmosphere({
   outline,
   shadowMap,
   fogMul = 1,
-  anime = false,
+  style,
 }: {
-  outline: OutlineEffect;
+  outline: OutlineEffect | null;
   shadowMap: number;
   fogMul?: number;
-  anime?: boolean;
+  style: RenderStyle;
 }) {
+  const spec = STYLE_SPEC[style];
+  const anime = spec.defines.includes("SABLE_ANIME");
+  const realistic = style === "real";
   const gl = useThree((s) => s.gl);
   const controls = useThree((s) => s.controls);
   const outlines = useLookDev((s) => s.outlines);
@@ -318,18 +353,22 @@ function Atmosphere({
     atmo.uCloudCover.value += (p.cloudCover - atmo.uCloudCover.value) * k;
     // Sable 시간대: 그림자 색조·안개 색조·잉크 세기
     lerpC(sable.uShadowTint.value, pc.shadowTint);
-    lerpC(sable.uFogTint.value, pc.fogTint);
+    // 지브리: 맑은 공기 — 누런 안개 색조를 하늘빛 쪽으로
+    lerpC(sable.uFogTint.value, style === "ghibli" ? fogTmp.copy(pc.fogTint).lerp(pc.zenith, 0.5) : pc.fogTint);
     sable.uInkStrength.value += ((outlines ? p.ink : 0) - sable.uInkStrength.value) * k;
     if (anime) {
       // Sable 애니 평면 조명 색: 해를 받은 면 = 햇빛 색(세기 반영) + 하늘빛 조금, 그림자 = 하늘색과 그림자 색조를 섞은 차가운 중간톤
       animeLit.copy(pc.sunColor).multiplyScalar(p.sunIntensity * 0.34).add(animeTmp.copy(pc.hemiSky).multiplyScalar(p.hemiIntensity * 0.08));
       animeSh.copy(pc.hemiSky).lerp(pc.shadowTint, 0.4);
-      const lum = (c: THREE.Color) => c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
-      animeSh.multiplyScalar((lum(animeLit) * 0.42) / Math.max(lum(animeSh), 1e-3));
+      animeSh.multiplyScalar((lumC(animeLit) * 0.42) / Math.max(lumC(animeSh), 1e-3));
       lerpC(sable.uAnimeLit.value, animeLit);
       lerpC(sable.uAnimeShadow.value, animeSh);
     }
-    atmo.uFogDensity.value += (p.fogDensity * fogMul * (anime ? 1.2 : 1) - atmo.uFogDensity.value) * k;
+    // 볼류메트릭 구름 덮임 정도 (팔레트의 셀 구름 문턱값 → 덮임 비율)
+    if (realistic) real.uCloudCov.value = THREE.MathUtils.clamp((0.98 - atmo.uCloudCover.value) * 1.5, 0.15, 0.7);
+    // 수묵화 기준 밝기: 지평선 색의 지각 밝기 → 하늘·안개는 한지(여백)
+    if (style === "sumuk") styleFx.uRef.value = Math.pow(Math.max(lumC(atmo.uHorizon.value), 1e-4), 1 / 2.2) * 0.97;
+    atmo.uFogDensity.value += (p.fogDensity * fogMul * spec.fogMul - atmo.uFogDensity.value) * k;
     atmo.uNight.value += (p.night - atmo.uNight.value) * k;
     atmo.uTime.value += dt;
 
@@ -347,14 +386,14 @@ function Atmosphere({
     if (sun.current) {
       sun.current.position.copy(SHADOW_CENTER).addScaledVector(atmo.uSunDir.value, 20000);
       lerpC(sun.current.color, pc.sunColor);
-      sun.current.intensity += (p.sunIntensity - sun.current.intensity) * k;
+      sun.current.intensity += (p.sunIntensity * (realistic ? REAL_SUN : 1) - sun.current.intensity) * k;
     }
     if (hemi.current) {
       lerpC(hemi.current.color, pc.hemiSky);
       lerpC(hemi.current.groundColor, pc.hemiGround);
-      hemi.current.intensity += (p.hemiIntensity - hemi.current.intensity) * k;
+      hemi.current.intensity += (p.hemiIntensity * (realistic ? REAL_SKY : 1) - hemi.current.intensity) * k;
     }
-    outline.ink = outlines ? p.ink : 0;
+    if (outline) outline.ink = outlines ? p.ink : 0;
 
     // 해는 월드 시계로 계속 움직이므로 약 0.3° 이상 움직였을 때만 그림자를 다시 그림
     // 그림자 경계가 한 번에 크게 튀지 않도록 해가 약 0.1° 움직일 때마다 조금씩 다시 그림
@@ -376,7 +415,7 @@ function Atmosphere({
         shadow-mapSize={[shadowMap, shadowMap]}
         shadow-bias={-0.0004}
         shadow-normalBias={1.5}
-        shadow-radius={1}
+        shadow-radius={realistic ? 2.5 : 1}
         shadow-camera-left={-4600}
         shadow-camera-right={4600}
         shadow-camera-top={4600}
@@ -510,16 +549,28 @@ function Labels({ data }: { data: TerrainData }) {
 }
 
 // ---------- 후처리 ----------
-function Effects({ outline, light = false }: { outline: OutlineEffect; light?: boolean }) {
-  // light: 하급 화질에서 Sable 애니를 고른 경우 — 외곽선 한 패스만 (MSAA 2, 비네트 없음)
-  return light ? (
-    <EffectComposer multisampling={2}>
-      <primitive object={outline} />
+function Effects({ outline, style, light = false }: { outline: OutlineEffect | null; style: RenderStyle; light?: boolean }) {
+  // light: 하급 화질 — 스타일의 뼈대(외곽선·종이 후처리)만 (MSAA 2, 비네트 없음)
+  const post = STYLE_SPEC[style].post;
+  const fx = useMemo(() => (post ? new StyleEffect(post) : null), [post]);
+  return (
+    <EffectComposer multisampling={light ? 2 : 4}>
+      {outline ? <primitive object={outline} /> : <></>}
+      {fx ? <primitive object={fx} /> : <></>}
+      {light ? <></> : <Vignette offset={0.35} darkness={post === "sumuk" ? 0.15 : 0.35} />}
     </EffectComposer>
-  ) : (
-    <EffectComposer multisampling={4}>
-      <primitive object={outline} />
-      <Vignette offset={0.35} darkness={0.35} />
+  );
+}
+
+/** 실사 후처리: 앰비언트 오클루전(상급 이상) → 블룸(해·반사광 번짐) → ACES 톤매핑 → SMAA */
+function RealEffects({ ao }: { ao: boolean }) {
+  return (
+    <EffectComposer multisampling={0} frameBufferType={THREE.HalfFloatType}>
+      {ao ? <N8AO aoRadius={3.5} distanceFalloff={1.5} intensity={2.2} quality="medium" halfRes depthAwareUpsampling /> : <></>}
+      <Bloom intensity={0.35} luminanceThreshold={1.0} luminanceSmoothing={0.3} mipmapBlur />
+      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      <Vignette offset={0.3} darkness={0.28} />
+      <SMAA />
     </EffectComposer>
   );
 }
@@ -532,17 +583,27 @@ function DevHook() {
   return null;
 }
 
-export default function Scene({ data, q, anime = false }: { data: TerrainData; q: QualitySpec; anime?: boolean }) {
-  // 애니 스타일: 능선·윤곽 잉크를 굵고 많이 (깊이 차가 작은 윤곽까지). Sable 처럼 실루엣 선이 그림의 뼈대
-  const outline = useMemo(() => new OutlineEffect(anime ? 2.1 : 1.2, anime ? 0.02 : 0.035, anime), [anime]);
+export default function Scene({ data, q, style }: { data: TerrainData; q: QualitySpec; style: RenderStyle }) {
+  const spec = STYLE_SPEC[style];
+  const anime = style === "sable";
+  // 스타일 외곽선: Sable·수묵·포스터는 굵은 실루엣, 수채화는 옅은 갈색 연필선, 경량은 얇게, 실사·지브리는 없음
+  const ol = spec.outline;
+  const outline = useMemo(
+    () => (ol ? new OutlineEffect(ol.thickness, ol.threshold, ol.planar, ol.color, ol.strength) : style === "lite" ? new OutlineEffect(1.2, 0.035, false) : null),
+    [ol, style]
+  );
   // 애니 스타일은 중급에서도 풀 리본(14 m), 하급은 없음
   const grass = q.grass > 0 ? q.grass : anime && q.decimate <= 2 ? 14 : 0;
+  // 실사 볼류메트릭 구름 걸음 수 (화질별)
+  const cloudSteps = q.decimate === 1 ? (q.dprMin > 1 ? 32 : 24) : q.decimate === 2 ? 16 : 10;
+  // 스타일 후처리(외곽선·종이)는 하급에서도, 경량은 상급 이상만(기존과 같음), 실사는 후처리 화질에서만 (하급은 렌더러 ACES)
+  const styled = !!spec.outline || !!spec.post;
   return (
     <>
       <DevHook />
-      <Sky octaves={q.fbmOctaves} />
-      <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} anime={anime} />
-      <Terrain data={data} lod={q.lod} anime={anime} />
+      <Sky octaves={q.fbmOctaves} cloudSteps={cloudSteps} />
+      <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} style={style} />
+      <Terrain data={data} lod={q.lod} smooth={spec.smoothNormals} />
       <Boulders data={data} count={q.boulders} />
       {q.trees && data.veg && <Forest data={data} spec={q.trees} />}
       {grass > 0 && <Grass data={data} radius={grass} />}
@@ -556,8 +617,12 @@ export default function Scene({ data, q, anime = false }: { data: TerrainData; q
       <Caves data={data} />
       <PhotoMarkers data={data} />
       <PhotoCamera data={data} />
-      {/* 애니는 하급 화질에서도 외곽선(그림의 뼈대)을 그림 */}
-      {(q.postFx || anime) && <Effects outline={outline} light={!q.postFx} />}
+      {style === "real" ? (
+        // 앰비언트 오클루전은 장면을 한 번 더 그리므로(그리기 호출 약 2배) 최상급에서만
+        q.postFx && <RealEffects ao={q.dprMin > 1} />
+      ) : (
+        (q.postFx || styled) && <Effects outline={outline} style={style} light={!q.postFx} />
+      )}
     </>
   );
 }

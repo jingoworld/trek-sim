@@ -1,0 +1,111 @@
+import { BlendFunction, Effect, EffectAttribute } from "postprocessing";
+import * as THREE from "three";
+import type { StylePost } from "./style";
+
+/**
+ * 스타일 화면 후처리 (한 번의 전체 화면 패스, 하급 화질에서도 그림).
+ * 종이 결은 화면 좌표에 고정(실제 종이처럼) — 시간에 따라 움직이지 않아 깜빡임이 없다.
+ * - watercolor: 물감 번짐(종이 결 따라 1~2 px 흔들림) · 가장자리 짙어짐(물감이 마르며 테) · 옅은 물감(종이 쪽으로) · 입자 고임
+ * - sumuk: 밝기 → 먹의 농담 (지평선 밝기 = 한지색 기준, 시간대가 바뀌어도 하늘·안개는 여백) · 먹 번짐 · 한지 결 · 붉은 해만 색
+ * - poster: 명도 단계 + 채도 · 남색 그림자 / 크림색 밝은 면 (석판 잉크) · 인쇄 종이 결 · 잉크 빠진 점
+ */
+const fragment = /* glsl */ `
+uniform float uRef;
+float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn2(vec2 p){
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+// 종이 결: 굵은 섬유 + 잔 입자 (화면 px 기준, 기기 픽셀 배율에 덜 민감하게 0.5 배)
+float paperGrain(vec2 px){
+  px *= 0.5;
+  return vn2(px * 0.3) * 0.5 + vn2(px * 1.3) * 0.2 + vn2(px * vec2(0.06, 0.35)) * 0.3;
+}
+float lum3(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
+vec3 toS(vec3 c){ return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
+vec3 toL(vec3 c){ return pow(max(c, 0.0), vec3(2.2)); }
+
+void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor){
+  vec2 px = uv * resolution;
+  float grain = paperGrain(px);
+#if defined(POST_WATERCOLOR)
+  // 물감 번짐: 종이 결 방향으로 이웃 색을 섞음
+  vec2 w = vec2(vn2(px * 0.045), vn2(px * 0.045 + 17.3)) - 0.5;
+  vec3 bled = texture2D(inputBuffer, uv + w * texelSize * 4.0).rgb;
+  vec3 c = mix(inputColor.rgb, bled, 0.55);
+  // 가장자리 짙어짐: 주변 평균과 밝기 차가 큰 곳(색 경계)에 물감이 고임
+  vec2 o = texelSize * 3.0;
+  vec3 m = (texture2D(inputBuffer, uv + vec2(o.x, 0.0)).rgb + texture2D(inputBuffer, uv - vec2(o.x, 0.0)).rgb
+          + texture2D(inputBuffer, uv + vec2(0.0, o.y)).rgb + texture2D(inputBuffer, uv - vec2(0.0, o.y)).rgb) * 0.25;
+  float edge = clamp(abs(lum3(toS(c)) - lum3(toS(m))) * 4.5 + length(toS(c) - toS(m)) * 2.0, 0.0, 1.0);
+  vec3 cs = toS(c);
+  cs = mix(cs, cs * cs * 0.92, edge * 0.7); // 테는 짙고 채도 높게
+  // 옅은 물감: 종이 쪽으로 밝게, 채도는 살짝 올림 (물감 색이 맑게)
+  cs = max(mix(vec3(lum3(cs)), cs, 1.15), 0.0);
+  cs = 1.0 - (1.0 - cs) * 0.84;
+  // 입자 고임: 물감이 짙은 곳일수록 종이 골에 알갱이
+  float pig = 1.0 - lum3(cs);
+  cs *= mix(1.0, 0.92 + 0.13 * grain, clamp(pig * 1.6, 0.0, 1.0));
+  vec3 paper = vec3(0.985, 0.965, 0.92) * (0.975 + 0.03 * grain);
+  cs *= paper;
+  outputColor = vec4(toL(cs), inputColor.a);
+#elif defined(POST_SUMUK)
+  // 먹의 농담: 지평선(하늘·안개) 밝기를 한지 기준으로
+  vec3 cs = toS(inputColor.rgb);
+  float ref = max(uRef, 0.04);
+  float ink = 1.0 - clamp(lum3(cs) / ref, 0.0, 1.0);
+  ink = smoothstep(0.04, 0.92, ink);
+  // 먹 번짐: 종이 결로 흔든 이웃 네 곳의 먹을 조금 끌어옴 (경계가 붓으로 번진 듯)
+  vec2 w = (vec2(vn2(px * 0.05), vn2(px * 0.05 + 9.1)) - 0.5) * 3.0 + 1.5;
+  float nb = 0.0;
+  for (int k = 0; k < 4; k++) {
+    float a = float(k) * 1.5708 + 0.6;
+    vec2 d = vec2(cos(a), sin(a)) * w * texelSize;
+    nb = max(nb, 1.0 - clamp(lum3(toS(texture2D(inputBuffer, uv + d).rgb)) / ref, 0.0, 1.0));
+  }
+  ink = max(ink, smoothstep(0.04, 0.92, nb) * 0.55);
+  // 마른 붓: 중간 농도에서 종이 결이 비침
+  ink *= mix(0.82, 1.06, grain);
+  ink = clamp(pow(ink, 0.78), 0.0, 1.0);
+  vec3 paper = vec3(0.93, 0.905, 0.835) * (0.975 + 0.035 * grain);
+  vec3 sumi = vec3(0.075, 0.07, 0.068);
+  vec3 o = mix(paper, sumi, ink);
+  // 붉은 해 (하늘 셰이더가 그린 진한 빨강만 색을 남김)
+  vec3 lc = inputColor.rgb;
+  float red = smoothstep(0.25, 0.4, lc.r) * (1.0 - smoothstep(0.03, 0.07, max(lc.g, lc.b)));
+  o = mix(o, vec3(0.74, 0.16, 0.1) * (0.94 + 0.08 * grain), red);
+  outputColor = vec4(toL(o), inputColor.a);
+#elif defined(POST_POSTER)
+  vec3 cs = toS(inputColor.rgb);
+  float l = lum3(cs);
+  // 명도 5단계 (석판 몇 장으로 찍은 평면 색)
+  float q = clamp((floor(l * 5.0) + 0.55) / 5.0, 0.08, 0.97);
+  vec3 col = q + (cs - l) * 1.7;
+  // 석판 잉크: 어두운 판은 남색, 밝은 판은 크림색
+  col = mix(col, vec3(0.13, 0.2, 0.31), (1.0 - smoothstep(0.25, 0.6, q)) * 0.6);
+  col = mix(col, vec3(0.98, 0.92, 0.77), smoothstep(0.72, 0.97, q) * 0.45);
+  // 색도 몇 단계로
+  col = floor(clamp(col, 0.0, 1.0) * 7.0 + 0.5) / 7.0;
+  // 인쇄 종이 결 + 잉크가 덜 묻은 점
+  col *= 0.95 + 0.06 * grain;
+  col = mix(col, vec3(0.96, 0.92, 0.82), smoothstep(0.9, 0.97, vn2(px * 0.9)) * 0.35);
+  outputColor = vec4(toL(col), inputColor.a);
+#else
+  outputColor = inputColor;
+#endif
+}
+`;
+
+/** 수묵화 기준 밝기 (지평선 색 지각 밝기, Scene 의 Atmosphere 가 매 프레임 넣음) */
+export const styleFx = { uRef: new THREE.Uniform(0.8) };
+
+export class StyleEffect extends Effect {
+  constructor(mode: Exclude<StylePost, null>) {
+    super("StyleEffect", fragment, {
+      attributes: mode === "poster" ? EffectAttribute.NONE : EffectAttribute.CONVOLUTION,
+      blendFunction: BlendFunction.NORMAL,
+      defines: new Map([[`POST_${mode.toUpperCase()}`, "1"]]),
+      uniforms: new Map<string, THREE.Uniform>([["uRef", styleFx.uRef]]),
+    });
+  }
+}

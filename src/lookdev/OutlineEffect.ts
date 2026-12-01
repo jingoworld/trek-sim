@@ -41,8 +41,9 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 `;
 
 export class OutlineEffect extends Effect {
-  /** planar: 비스듬한 평면 오인 방지(2차 차분 검사, Sable 애니) */
-  constructor(thickness = 1.2, threshold = 0.035, planar = false) {
+  private strength: number;
+  /** planar: 비스듬한 평면 오인 방지(2차 차분 검사). color·strength: 스타일별 선 색·세기 */
+  constructor(thickness = 1.2, threshold = 0.035, planar = false, color = INK_HEX, strength = 1) {
     super("OutlineEffect", fragment, {
       attributes: EffectAttribute.DEPTH,
       blendFunction: BlendFunction.NORMAL,
@@ -50,15 +51,16 @@ export class OutlineEffect extends Effect {
         ["uThickness", new THREE.Uniform(thickness)],
         ["uThreshold", new THREE.Uniform(threshold)],
         ["uInk", new THREE.Uniform(0.85)],
-        ["uInkColor", new THREE.Uniform(new THREE.Color(INK_HEX))],
+        ["uInkColor", new THREE.Uniform(new THREE.Color(color))],
         ["uFadeStart", new THREE.Uniform(6000)],
         ["uFadeEnd", new THREE.Uniform(16000)],
         ["uPlanar", new THREE.Uniform(planar ? 1 : 0)],
       ]),
     });
+    this.strength = strength;
   }
   /** 잉크 세기 0~1 (시간대 프리셋) */
   set ink(v: number) {
-    (this.uniforms.get("uInk") as THREE.Uniform).value = v;
+    (this.uniforms.get("uInk") as THREE.Uniform).value = v * this.strength;
   }
 }

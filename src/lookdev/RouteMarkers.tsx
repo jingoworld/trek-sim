@@ -5,7 +5,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { isAnimeStyle, makeFlatMaterial, makeTerrainMaterial, makeTrailMaterial } from "./materials";
+import { makeFlatMaterial, makeTerrainMaterial, makeTrailMaterial, styleSpec } from "./materials";
 import { useLookDev } from "./store";
 import Ferrata from "./Ferrata";
 import { getGround, STEP, type Ground } from "./ground";
@@ -120,7 +120,7 @@ function stripSection(
 
 function TrailBed({ data, ground, stride }: { data: TerrainData; ground: Ground; stride: number }) {
   const [corrGeo, corrMat, ribGeo, ribMat] = useMemo(() => {
-    const anime = isAnimeStyle();
+    const anime = styleSpec().smoothNormals; // 큰 면 명암 스타일: 코스 정밀 지면도 흐린 법선
     const sm = anime ? smoothTerrain(data) : null;
     const g = data.near.grid;
     const tr = data.features.trailsRaster;

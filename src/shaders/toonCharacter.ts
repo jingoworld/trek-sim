@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { injectAtmosphere, isAnimeStyle } from "../lookdev/materials";
+import { getRenderStyle, injectAtmosphere } from "../lookdev/materials";
 import { INK_HEX, sable } from "./sableTerrain";
 
 /**
@@ -17,6 +17,8 @@ export const toonChar = {
   uInkMin: { value: 0.0035 },
   uInkMax: { value: 0.022 },
   uInkColorC: { value: new THREE.Color(INK_HEX) },
+  /** 외곽선 켜기 (실사 = 0: 사진 같은 풍경에 만화 선이 뜨지 않게) */
+  uHullOn: { value: 1 },
 };
 
 /** 본체 재질: 정점 색 + 2단 셀 셰이딩 + 안개 */
@@ -24,7 +26,7 @@ export function makeToonCharacterMaterial() {
   // 정점 색(팔레트)만 — 얼굴은 그리지 않고 두상 형태로 (v2.4)
   const m = new THREE.MeshToonMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: "vec3(1.0)", noSeeThrough: true });
-  m.customProgramCacheKey = () => "toon-character" + (isAnimeStyle() ? "-anime" : "");
+  m.customProgramCacheKey = () => "toon-character-" + getRenderStyle();
   return m;
 }
 
@@ -48,7 +50,10 @@ export function makeInkHullMaterial() {
           }
           #include <project_vertex>`
         );
-    s.fragmentShader = "uniform float uInkStrength;\n" + s.fragmentShader.replace("#include <opaque_fragment>", "if (uInkStrength < 0.05) discard;\n#include <opaque_fragment>");
+    // 선 색은 스타일별 (수채화 갈색 연필, 포스터 남색 등)
+    s.fragmentShader =
+      "uniform float uInkStrength; uniform float uHullOn; uniform vec3 uInkColorC;\n" +
+      s.fragmentShader.replace("#include <opaque_fragment>", "if (uInkStrength * uHullOn < 0.05) discard;\ndiffuseColor.rgb = uInkColorC;\noutgoingLight = uInkColorC;\n#include <opaque_fragment>");
   };
   m.customProgramCacheKey = () => "ink-hull";
   return m;
