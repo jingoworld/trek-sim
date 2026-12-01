@@ -27,7 +27,7 @@ export function setShaderOctaves(n: number) {
 /** 지역별 지형 고도대·암석 (region.ts) */
 const regionDefine = () => {
   const r = getRegion().shader;
-  return `#define TREE_LINE ${r.treeLine.toFixed(1)}\n#define SCRUB_LINE ${r.scrubLine.toFixed(1)}\n#define SCREE_H ${r.screeH.toFixed(1)}\n` + (r.granite ? "#define GRANITE\n" : "");
+  return `#define TREE_LINE ${r.treeLine.toFixed(1)}\n#define SCRUB_LINE ${r.scrubLine.toFixed(1)}\n#define SCREE_H ${r.screeH.toFixed(1)}\n` + (r.granite ? "#define GRANITE\n" : "") + (r.forestOnSteep ? "#define FOREST_STEEP\n" : "");
 };
 /** 렌더링 스타일 (style.ts). 재질을 만들기 전에 정한다 */
 let STYLE: RenderStyle = "lite";

@@ -26,7 +26,6 @@ import { terrainHeight, type TerrainData } from "./terrainData";
  */
 
 const TILE = 200; // m
-const VEG_RES = 10; // m/px
 const SPRUCE = 0;
 const LARCH = 1;
 const MUGO = 2;
@@ -211,8 +210,8 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
     const px = veg.px;
     /** 식생 래스터 쌍선형 보간 (채널 0 = 숲, 1 = 덤불, 2 = NDVI) 0~1 */
     const vegAt = (x: number, z: number, ch: number) => {
-      const fx = (x - g.x0) / VEG_RES;
-      const fz = (z - g.z0) / VEG_RES;
+      const fx = (x - g.x0) / veg.res;
+      const fz = (z - g.z0) / veg.res;
       const c = Math.floor(fx);
       const r = Math.floor(fz);
       if (c < 0 || r < 0 || c >= W - 1 || r >= H - 1) return 0;
@@ -278,7 +277,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
       const out: number[] = [];
       const { kind, treeLine } = getRegion().forest;
       const lenga = kind === "lenga";
-      const step = (sparse ? 10.5 : 7) / Math.sqrt(spec.density);
+      const step = (sparse ? 10.5 : 7) / Math.sqrt(spec.density * (getRegion().forest.density ?? 1)); // 숲이 넓은 지역은 지역 배율로 성기게 (삼각형 예산)
       const n = Math.floor(TILE / step);
       for (let i = 0; i < n; i++)
         for (let j = 0; j < n; j++) {

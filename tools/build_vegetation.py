@@ -20,13 +20,13 @@ import numpy as np
 from PIL import Image, ImageDraw
 from shapely.geometry import shape
 
-from regions import LAT0, LON0, M_LAT, M_LON, REGION, TERRAIN
+from regions import LAT0, LON0, M_LAT, M_LON, REGION, TERRAIN, raster_res
 
-RES = 10.0  # m/px
 SS = 2
 
 meta = json.load(open(os.path.join(TERRAIN, "meta.json")))
 G = meta["near"]
+RES = raster_res(G, 10.0)  # m/px (기본 10, 큰 지도는 한 변 4096 px 이하)
 W = int((G["width"] - 1) * G["cell"] / RES) + 1
 H = int((G["height"] - 1) * G["cell"] / RES) + 1
 
@@ -81,7 +81,9 @@ def main():
         ice = draw(land, lambda p: p.get("subtype") == "glacier")
         Image.fromarray(ice, "L").save(os.path.join(TERRAIN, "ice.png"), optimize=True)
         print(f"ice.png glacier {np.mean(ice > 128) * 100:.1f}%")
-    print(f"veg.png {W}x{H} forest {np.mean(forest > 128) * 100:.1f}% scrub {np.mean(scrub > 128) * 100:.1f}%")
+    meta["veg"] = dict(res=RES)  # 화면이 식생·위성 래스터 해상도를 읽음
+    json.dump(meta, open(os.path.join(TERRAIN, "meta.json"), "w"), indent=1)
+    print(f"veg.png {W}x{H} @ {RES} m forest {np.mean(forest > 128) * 100:.1f}% scrub {np.mean(scrub > 128) * 100:.1f}%")
 
 
 if __name__ == "__main__":

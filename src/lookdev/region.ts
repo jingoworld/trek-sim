@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland";
 
 export interface ViewSpec {
   label: string;
@@ -48,8 +48,15 @@ export interface RegionConfig {
     palette: SablePaletteSpec;
     /** 이 고도 위 바위는 분필색(돌로마이트)·밝은 화강암 (m) */
     peakH: number;
+    /** 숲이 가파른 비탈(약 60°까지)도 덮음 — 피오르드랜드·히말라야 중간 산지처럼 절벽에 붙은 숲 */
+    forestOnSteep?: boolean;
   };
-  forest: { kind: "alpine" | "lenga"; treeLine: number };
+  /** alpine = 가문비·낙엽송·잣나무 침엽수림, lenga = 남방너도밤나무(Nothofagus) 활엽수림(파타고니아 렝가 · 뉴질랜드 너도밤나무) */
+  forest: { kind: "alpine" | "lenga"; treeLine: number; density?: number };
+  /** 바람 세기(m/s, 서풍): 옷·배낭 흔들림. 기본 3 */
+  wind?: number;
+  /** 길 표지 색 (기둥 띠 두 색). 기본 빨강·흰색(알프스) */
+  trailMark?: [string, string];
   /** 지명 라벨(지도 위) 한국어 */
   labelsKo: Record<string, string>;
   /** 체크포인트 짧은 이름 (고도 단면·HUD) */
@@ -189,6 +196,8 @@ const FITZROY: RegionConfig = {
     },
   },
   forest: { kind: "lenga", treeLine: 1020 },
+  wind: 9, // 파타고니아 편서풍
+  trailMark: ["#e8c23a", "#e8c23a"],
   labelsKo: {
     "El Chaltén": "엘 찰텐 400m",
     "Centro de Visitantes": "국립공원 안내소",
@@ -239,7 +248,124 @@ const FITZROY: RegionConfig = {
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY };
+
+const FIORDLAND: RegionConfig = {
+  id: "fiordland",
+  title: "뉴질랜드 · 피오르드랜드",
+  subtitle: "밀포드 트랙(매키넌 패스) · 루트번 트랙(해리스 새들) · 키 서밋",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA) · 25 m 큰 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2024-02-20)",
+  // 매키넌 패스 44.8°S, 1월(남반구 한여름) 해 적위 약 -21°: 해가 북쪽 하늘, 낮이 약 15시간 반
+  lat: -44.8,
+  sunDecl: -21,
+  moonDecl: 12,
+  seasonNote: "1월 피오르드랜드 기준 해·달 (해가 북쪽으로 돎)",
+  defaultCourse: "milford3",
+  defaultView: "mckinnon",
+  timeJumps: [
+    { id: "morning", label: "아침", hour: 7 },
+    { id: "noon", label: "한낮", hour: 12.5 },
+    { id: "evening", label: "저녁 노을", hour: 19.3 },
+    { id: "night", label: "밤", hour: 23 },
+  ],
+  views: (L, eye) => {
+    const mk = L["McKinnon Pass"];
+    const bal = L["Mount Balloon"];
+    const hs = L["Harris Saddle"];
+    const lm = L["Lake Mackenzie Hut"];
+    const ks = L["Key Summit"];
+    const ch = L["Mount Christina"];
+    const cl = L["Clinton Hut"];
+    const sp = L["Sandfly Point"];
+    const mp = L["Mitre Peak"];
+    return {
+      mckinnon: { label: "매키넌 패스 (클린턴 계곡)", pos: eye(mk.x + 60, mk.z + 20, 6), target: new THREE.Vector3(bal.x + 2500, bal.y - 900, bal.z + 3500) },
+      clinton: { label: "클린턴 계곡", pos: eye(cl.x - 600, cl.z - 1500, 90), target: new THREE.Vector3(mk.x, mk.y + 200, mk.z) },
+      harris: { label: "해리스 새들 (홀리퍼드 계곡)", pos: eye(hs.x + 30, hs.z + 40, 6), target: new THREE.Vector3(ch.x, ch.y - 600, ch.z) },
+      mackenzie: { label: "매켄지 호수", pos: eye(lm.x + 150, lm.z - 350, 25), target: new THREE.Vector3(lm.x - 200, lm.y + 300, lm.z + 1200) },
+      keysummit: { label: "키 서밋", pos: eye(ks.x, ks.z, 5), target: new THREE.Vector3(ch.x, ch.y - 500, ch.z) },
+      milford: { label: "샌드플라이 포인트 (밀포드 사운드)", pos: eye(sp.x + 200, sp.z + 300, 40), target: new THREE.Vector3(mp.x, mp.y - 500, mp.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(mk.x + 9000, 3800, mk.z + 9000), target: new THREE.Vector3(mk.x + 6000, 900, mk.z - 2000) },
+    };
+  },
+  // 수목한계: 남섬 남부 약 1,000~1,100 m (서쪽 습한 곳은 은너도밤나무, 동쪽은 산너도밤나무가 한계)
+  shader: {
+    treeLine: 1050, scrubLine: 1200, screeH: 1300, granite: true, ice: true, fogBase: 200, peakH: 1750, forestOnSteep: true,
+    // 피오르드랜드: 짙은 너도밤나무 숲, 황금빛 터석(tussock) 초지, 비에 젖은 짙은 회색 편마암·화강암, 고지대 설원
+    palette: {
+      meadow: "#9a9a58", meadowDry: "#c4a862", forest: "#2f4f33", scrub: "#5e6d3e", scree: "#9d9a93", dirt: "#a88f6c",
+      rockA: "#8f8c88", rockB: "#74716e", band: "#55524f", peak: "#cfccc5", wall: "#4d4c52", snow: "#f2f5f8",
+    },
+  },
+  forest: { kind: "lenga", treeLine: 1050, density: 0.45 }, // 지도의 절반이 숲 → 나무 간격을 넓혀 삼각형 예산 안으로
+  wind: 5,
+  // DOC 길 표지: 주황색 삼각형
+  trailMark: ["#e8742a", "#e8742a"],
+  labelsKo: {
+    "Glade Wharf": "글레이드 워프",
+    "Glade House": "글레이드 하우스 (가이드 롯지)",
+    "Clinton Hut": "클린턴 산장",
+    "Hirere Falls": "히레레 폭포",
+    "Pompolona Lodge": "폼폴로나 롯지 (가이드)",
+    "Mintaro Hut": "민타로 산장",
+    "McKinnon Pass": "매키넌 패스 1,154m",
+    "Quintin Lodge": "퀸틴 롯지 · 셸터",
+    "Sutherland Falls": "서덜랜드 폭포 (580m 낙차)",
+    "Dumpling Hut": "덤플링 산장",
+    "Mackay Falls": "매케이 폭포",
+    "Giant Gate Falls": "자이언트 게이트 폭포",
+    "Sandfly Point": "샌드플라이 포인트 (종점)",
+    "Milford Sound": "밀포드 사운드",
+    "Routeburn Shelter": "루트번 셸터 (출발)",
+    "Routeburn Flats Hut": "루트번 플랫 산장",
+    "Routeburn Falls Hut": "루트번 폭포 산장",
+    "Harris Saddle": "해리스 새들 1,255m",
+    "Lake Harris": "해리스 호수",
+    "Lake Mackenzie Hut": "매켄지 호수 산장",
+    "Earland Falls": "얼랜드 폭포",
+    "Lake Howden": "하우든 호수",
+    "The Divide": "더 디바이드 (종점) 532m",
+    "Mount Balloon": "벌룬 산 1,847m",
+    "Mount Hart": "하트 산 1,679m",
+    "Mount Elliot": "엘리엇 산 1,990m",
+    "Mitre Peak": "마이터 피크 1,683m",
+    "Pariroa / Castle Mount": "캐슬 마운트 2,122m",
+    "Mount Christina": "크리스티나 산 2,474m",
+    "Key Summit": "키 서밋 918m",
+    "Conical Hill": "코니컬 힐 1,515m",
+    "Mount Xenicus": "제니커스 산 1,912m",
+    "Emily Peak": "에밀리 피크 1,815m",
+    "Mount Bonpland": "본플랜드 산 2,343m",
+  },
+  shortKo: {
+    "Glade Wharf": "글레이드 워프",
+    "Glade House": "글레이드 하우스",
+    "Clinton Hut": "클린턴 산장",
+    "Hirere Falls": "히레레 폭포",
+    "Pompolona Lodge": "폼폴로나",
+    "Mintaro Hut": "민타로 산장",
+    "McKinnon Pass": "매키넌 패스",
+    "Quintin Lodge": "퀸틴",
+    "Sutherland Falls": "서덜랜드 폭포",
+    "Dumpling Hut": "덤플링 산장",
+    "Mackay Falls": "매케이 폭포",
+    "Giant Gate Falls": "자이언트 게이트",
+    "Sandfly Point": "샌드플라이",
+    "Routeburn Shelter": "루트번 셸터",
+    "Routeburn Flats Hut": "루트번 플랫",
+    "Routeburn Falls Hut": "루트번 폭포 산장",
+    "Harris Saddle": "해리스 새들",
+    "Lake Mackenzie Hut": "매켄지 호수",
+    "Earland Falls": "얼랜드 폭포",
+    "Lake Howden": "하우든 호수",
+    "The Divide": "더 디바이드",
+    "Key Summit": "키 서밋",
+    "Conical Hill": "코니컬 힐",
+  },
+};
+
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;
@@ -254,4 +380,4 @@ export function terrainBase() {
 }
 
 /** 모든 지역의 체크포인트 짧은 이름 */
-export const shortName = (name: string) => current.shortKo[name] ?? DOLOMITI.shortKo[name] ?? FITZROY.shortKo[name] ?? name;
+export const shortName = (name: string) => current.shortKo[name] ?? Object.values(REGION_CONFIGS).find((r) => r.shortKo[name])?.shortKo[name] ?? name;

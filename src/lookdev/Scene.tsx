@@ -97,10 +97,15 @@ function Terrain({ data, lod, smooth }: { data: TerrainData; lod: number[]; smoo
           lods.push(L);
         }
     }
-    for (let r0 = 0; r0 < g.height - 1; r0 += CHUNK)
-      for (let c0 = 0; c0 < g.width - 1; c0 += CHUNK) {
-        const c1 = Math.min(g.width - 1, c0 + CHUNK);
-        const r1 = Math.min(g.height - 1, r0 + CHUNK);
+    // 큰 지도(v2.13, 25 m 격자 · 수십 km): 조각을 키워 그리기 호출을 예산 안으로, 아주 먼 조각은 한 단계 더 거칠게
+    const big = g.cell * Math.max(g.width, g.height) > 30000;
+    const ck = big ? 256 : CHUNK;
+    const steps = big ? [1, 2, 4, 8] : [1, 2, 4];
+    const ldist = big ? [...lod, Math.max(lod[2] * 2.2, 12000)] : lod;
+    for (let r0 = 0; r0 < g.height - 1; r0 += ck)
+      for (let c0 = 0; c0 < g.width - 1; c0 += ck) {
+        const c1 = Math.min(g.width - 1, c0 + ck);
+        const r1 = Math.min(g.height - 1, r0 + ck);
         if (covered(c0, r0, c1, r1)) continue;
         // LOD는 객체 위치와 카메라 거리로 단계를 고르므로, 조각 중심에 놓는다 (원점 기준이면 모든 조각이 같은 단계가 됨)
         const L = new THREE.LOD();
@@ -108,14 +113,14 @@ function Terrain({ data, lod, smooth }: { data: TerrainData; lod: number[]; smoo
         const cz = g.z0 + ((r0 + r1) / 2) * g.cell;
         const cy = near.h[Math.round((r0 + r1) / 2) * g.width + Math.round((c0 + c1) / 2)];
         L.position.set(cx, cy, cz);
-        [1, 2, 4].forEach((step, k) => {
+        steps.forEach((step, k) => {
           const geo = buildChunk(near.h, g, c0, r0, c1, r1, step, sm?.near);
           geo.translate(-cx, -cy, -cz);
           const m = new THREE.Mesh(geo, mat);
           m.customDepthMaterial = depth;
           m.castShadow = true;
           m.receiveShadow = true;
-          L.addLevel(m, lod[k]);
+          L.addLevel(m, ldist[k]);
         });
         lods.push(L);
       }

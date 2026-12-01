@@ -836,7 +836,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       const az = THREE.MathUtils.clamp((mvz - M.v.z) * inv, -30, 30);
       M.v = { x: mvx, y: ok ? vy : 0, z: mvz };
       // 바람: 서풍 (파타고니아는 편서풍이 강함)
-      const wsp = getRegion().id === "fitzroy" ? 9 : 3;
+      const wsp = getRegion().wind ?? 3;
       const wx = wsp * cs;
       const wz = wsp * sn;
       applySecondary(rig, stepSecondary(second.current, { x: ax, y: ay, z: az }, M.v, { x: wx, y: 0, z: wz }, dt));

@@ -28,27 +28,30 @@ from rasterio.warp import transform as warp_transform
 from rasterio.windows import from_bounds
 from scipy.ndimage import gaussian_filter, map_coordinates
 
-from regions import LAT0, LON0, M_LAT, M_LON, R, REGION, TERRAIN
+from regions import LAT0, LON0, M_LAT, M_LON, R, REGION, TERRAIN, raster_res
 
 SENTINEL_FITZROY = dict(
     scene="https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/18/F/XL/2024/1/S2B_18FXL_20240112_0_L2A/",
     sun_az=58.70, sun_el=50.54, epsg="EPSG:32718",
 )
-SEN = R["sentinel"] or {"fitzroy": SENTINEL_FITZROY}[REGION]
-SCENE = SEN["scene"]
-SUN_AZ, SUN_EL = SEN["sun_az"], SEN["sun_el"]
-RES = 10.0
+from regions import region_data  # noqa: E402
+SEN = R["sentinel"] or ({"fitzroy": SENTINEL_FITZROY}.get(REGION) or region_data().SENTINEL)
+# v2.13: 여러 장면 이어 붙이기 (넓은 지도가 Sentinel-2 타일 여러 개에 걸칠 때). 앞 장면 우선, 구름·그림자·자료 없음은 다음 장면으로
+SCENES = SEN if isinstance(SEN, list) else [SEN]
 
 meta = json.load(open(os.path.join(TERRAIN, "meta.json")))
 G = meta["near"]
+RES = raster_res(G, 10.0)  # m/px (기본 10, 큰 지도는 한 변 4096 px 이하)
 W = int((G["width"] - 1) * G["cell"] / RES) + 1
 H = int((G["height"] - 1) * G["cell"] / RES) + 1
 rgba = np.array(Image.open(os.path.join(TERRAIN, "near.png"))).astype(np.float64)
 DEM = (rgba[..., 0] * 256 + rgba[..., 1]) / 10 - 100
 
 
-def main():
-    # 출력 화소 중심의 지역 좌표 → 경위도 → UTM 32N
+def scene_albedo(SEN):
+    SCENE = SEN["scene"]
+    SUN_AZ, SUN_EL = SEN["sun_az"], SEN["sun_el"]
+    # 출력 화소 중심의 지역 좌표 → 경위도 → UTM
     xs = G["x0"] + np.arange(W) * RES
     zs = G["z0"] + np.arange(H) * RES
     X, Z = np.meshgrid(xs, zs)
@@ -62,12 +65,12 @@ def main():
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif"):
             with rasterio.open(SCENE + b + ".tif") as src:
                 win = from_bounds(e.min() - 50, n.min() - 50, e.max() + 50, n.max() + 50, src.transform).round_offsets().round_lengths()
-                arr = src.read(1, window=win).astype(np.float64)
+                arr = src.read(1, window=win, boundless=True, fill_value=0).astype(np.float64)
                 t = src.window_transform(win)
         col = (e - t.c) / t.a - 0.5
         row = (n - t.f) / t.e - 0.5
         if name == "scl":  # 장면 분류(20 m): 11 = 눈·얼음
-            scl = map_coordinates(arr, [(n - t.f) / t.e - 0.5, (e - t.c) / t.a - 0.5], order=0, mode="nearest")
+            scl = map_coordinates(arr, [(n - t.f) / t.e - 0.5, (e - t.c) / t.a - 0.5], order=0, mode="constant", cval=0)
             continue
         v = map_coordinates(arr, [row, col], order=1, mode="nearest")
         # 이 보관본은 값에 +1000 오프셋이 없음 (메타데이터의 offset -0.1 을 적용하면 어두운 곳이 0 이 됨; 중앙값 확인)
@@ -115,6 +118,25 @@ def main():
         alb = np.where(ok, alb * (1 - need) + fill * need, alb)
         trust = np.maximum(trust, np.clip(wsum * 3, 0, 1))
     print(f"  shadowed {np.mean(lit < 0.5) * 100:.1f}%  gain p50 {np.median(gain):.2f} p95 {np.percentile(gain, 95):.2f}")
+    # 쓸 수 있는 화소: 자료 있음(SCL≠0), 구름(8·9·10)·구름 그림자(3)·결함(1) 아님
+    ok = ~np.isin(scl, (0, 1, 3, 8, 9, 10))
+    return alb, ndvi, scl, ok
+
+
+def main():
+    alb = ndvi = scl = None
+    for i, sen in enumerate(SCENES):
+        print(f"scene {i + 1}/{len(SCENES)} {sen['scene'].rstrip('/').rsplit('/', 1)[-1]}")
+        a, nd, sc, ok = scene_albedo(sen)
+        if alb is None:
+            alb, ndvi, scl, have = a, nd, sc, ok
+            continue
+        take = ok & ~have
+        alb = np.where(take[..., None], a, alb)
+        ndvi = np.where(take, nd, ndvi)
+        scl = np.where(take, sc, scl)
+        have |= ok
+    print(f"  usable {np.mean(have) * 100:.1f}%")
 
     srgb = np.where(alb <= 0.0031308, alb * 12.92, 1.055 * np.power(alb, 1 / 2.4) - 0.055)
     img = Image.fromarray((np.clip(srgb, 0, 1) * 255 + 0.5).astype(np.uint8), "RGB")
@@ -129,6 +151,17 @@ def main():
             # 32단계로 줄이고 살짝 흐리게 (모든 화질이 내려받는 파일이라 용량 절약; 풀잎 배치엔 충분)
             q = np.round(np.clip(gaussian_filter(ndvi, 0.7), 0, 1) * 31) / 31
             veg[..., 2] = (q * 255).astype(np.uint8)
+            # 숲 지도(OSM)가 비어 있는 곳: 수목한계 아래 식생 지수가 높은 곳을 숲으로 (region_data FOREST_NDVI = (문턱, 수목한계 m))
+            fn = getattr(region_data(), "FOREST_NDVI", None) if region_data() else None
+            if fn:
+                thr, tl = fn
+                hv = map_coordinates(DEM, [(np.arange(H)[:, None] * RES) / G["cell"] + 0 * np.arange(W)[None, :], (np.arange(W)[None, :] * RES) / G["cell"] + 0 * np.arange(H)[:, None]], order=1)
+                nd_s = gaussian_filter(ndvi, 1.2)
+                f2 = np.clip((nd_s - thr) / 0.08, 0, 1) * np.clip((tl - hv) / 60, 0, 1)
+                before = np.mean(veg[..., 0] > 128)
+                veg[..., 0] = np.maximum(veg[..., 0], (f2 * 255).astype(np.uint8))
+                veg[..., 0] = np.where(veg[..., 2] < 40, veg[..., 0] // 4, veg[..., 0])  # 물·눈 위는 아님
+                print(f"  forest from NDVI>{thr}: {before * 100:.0f}% -> {np.mean(veg[..., 0] > 128) * 100:.0f}%")
             veg[..., 3] = 255
             Image.fromarray(veg, "RGBA").save(vp, optimize=True)
             print(f"veg.png B = NDVI (>0.3: {np.mean(ndvi > 0.3) * 100:.0f}%)")

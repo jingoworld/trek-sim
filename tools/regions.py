@@ -41,6 +41,13 @@ REGIONS = {
     ),
 }
 
+# v2.13: 새 지역은 tools/region_data/<id>.py 에 지명(LANDMARKS)·첨봉(SPIRES)·코스(COURSES …)를 둔다
+try:
+    from region_data import REGIONS_EXTRA
+    REGIONS.update(REGIONS_EXTRA)
+except ImportError:
+    pass
+
 REGION = os.environ.get("REGION", "dolomiti")
 if REGION not in REGIONS:
     raise SystemExit(f"알 수 없는 지역 {REGION!r}: {', '.join(REGIONS)}")
@@ -53,3 +60,33 @@ M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radi
 
 def to_local(lat, lon):
     return (lon - LON0) * M_LON, -(lat - LAT0) * M_LAT
+
+
+def dem_tiles_for(R):
+    """Copernicus GLO-30 1°×1° 타일 이름 (근경·원경 범위를 덮는 것 전부)"""
+    if R.get("dem_tiles"):
+        return R["dem_tiles"]
+    la0, la1 = R["far"]["lat"]
+    lo0, lo1 = R["far"]["lon"]
+    out = []
+    for la in range(math.floor(la0), math.floor(la1) + 1):
+        for lo in range(math.floor(lo0), math.floor(lo1) + 1):
+            ns = f"N{la:02d}" if la >= 0 else f"S{-la:02d}"
+            ew = f"E{lo:03d}" if lo >= 0 else f"W{-lo:03d}"
+            out.append(f"Copernicus_DSM_COG_10_{ns}_00_{ew}_00_DEM")
+    return out
+
+
+def raster_res(G, base, max_px=4096):
+    """근경 범위 래스터(식생·위성·길) 해상도: 기본 base m/px, 넓은 지역은 한 변 max_px 이하가 되게"""
+    ext = max((G["width"] - 1) * G["cell"], (G["height"] - 1) * G["cell"])
+    return max(base, math.ceil(ext / (max_px - 1) * 10) / 10)
+
+
+def region_data():
+    """tools/region_data/<REGION>.py 모듈 (없으면 None)"""
+    import importlib
+    try:
+        return importlib.import_module(f"region_data.{REGION}")
+    except ModuleNotFoundError:
+        return None

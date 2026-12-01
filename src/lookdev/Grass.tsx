@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { glslColor, makeFlatMaterial } from "./materials";
 import { getRegion } from "./region";
 import { BED_HALF, getGround } from "./ground";
-import type { TerrainData } from "./terrainData";
+import { vegRect, type TerrainData } from "./terrainData";
 
 // 코스 둘레(±6.5 m)는 노면을 평평하게 다듬어 원래 지형과 높이가 달라서, 카메라 둘레 지표면 높이를 따로 구워 GPU 에 줌
 const LOC_N = 128;
@@ -85,7 +85,7 @@ export default function Grass({ data, radius }: { data: TerrainData; radius: num
       uTrailV: { value: data.trails },
       uTrailRectV: { value: new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res) },
       uVegV: { value: vegG?.tex ?? null },
-      uVegRectV: { value: new THREE.Vector4(G.x0, G.z0, vegG?.width ?? 1, vegG?.height ?? 1) },
+      uVegRectV: { value: vegRect(data) },
       uRadius: { value: radius },
       uLocal: { value: null as THREE.DataTexture | null },
       uLocalO: { value: new THREE.Vector2(1e9, 1e9) }, // 지역 높이 텍스처 원점(m)

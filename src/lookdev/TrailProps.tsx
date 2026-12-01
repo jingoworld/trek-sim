@@ -84,7 +84,7 @@ export default function TrailProps({ data, density }: { data: TerrainData; densi
   const region = getRegion();
   const [cGeo, pGeo, mat] = useMemo(() => {
     const p = region.shader.palette;
-    const mark: [string, string] = region.id === "fitzroy" ? ["#e8c23a", "#e8c23a"] : ["#c8372d", "#f0ece4"];
+    const mark: [string, string] = region.trailMark ?? ["#c8372d", "#f0ece4"];
     const m = makeFlatMaterial(1, 1, 1, "prop", false, { albedo: "vec3(1.0)" });
     m.vertexColors = true;
     return [cairnGeo(p.rockA, p.rockB), postGeo(mark), m];

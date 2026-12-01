@@ -37,7 +37,7 @@ import rasterio
 from rasterio.merge import merge
 from scipy.ndimage import distance_transform_edt, gaussian_filter, map_coordinates
 
-from regions import LAT0, LON0, M_LAT, M_LON, ORIGIN_NAME, R, REGION, TERRAIN as OUT, to_local
+from regions import LAT0, LON0, M_LAT, M_LON, ORIGIN_NAME, R, REGION, TERRAIN as OUT, region_data, to_local
 
 NEAR = R["near"]
 FAR = R["far"]
@@ -126,8 +126,9 @@ LANDMARKS_FITZROY = [
 ]
 
 TOWERS = TOWERS_DOLOMITI if REGION == "dolomiti" else []
-SPIRES = SPIRES_FITZROY if REGION == "fitzroy" else []
-LANDMARKS = {"dolomiti": LANDMARKS_DOLOMITI, "fitzroy": LANDMARKS_FITZROY}[REGION]
+_D = region_data()
+SPIRES = SPIRES_FITZROY if REGION == "fitzroy" else getattr(_D, "SPIRES", [])
+LANDMARKS = {"dolomiti": LANDMARKS_DOLOMITI, "fitzroy": LANDMARKS_FITZROY}.get(REGION) or _D.LANDMARKS
 
 # 화소 위치 보정: 돌로미티는 처음 만들 때의 식(타일 북서 모서리 정수 경위도 기준 -0.5 px)을 그대로 유지
 PX_SHIFT = {"dolomiti": -0.5}.get(REGION, 0.0)
@@ -240,7 +241,8 @@ def build_near(dem, lidar=None):
     gy, gx = np.gradient(H, cell)
     slope = np.sqrt(gx * gx + gy * gy)
     steep = np.clip((slope - 0.35) / 0.6, 0, 1)
-    H = H + (H - gaussian_filter(H, 5)) * (0.5 + 0.8 * steep)
+    k = 12.5 / cell  # 필터 크기는 m 기준 (12.5 m 격자에서 만든 값; 큰 지도 25 m 격자도 같은 모양)
+    H = H + (H - gaussian_filter(H, 5 * k)) * (0.5 + 0.8 * steep)
 
     rng = np.random.default_rng(7)
 
@@ -320,10 +322,10 @@ def build_near(dem, lidar=None):
     gy, gx = np.gradient(H, cell)
     slope = np.sqrt(gx * gx + gy * gy)
     rock = np.clip((slope - 0.7) / 0.8, 0, 1)
-    detail = 7 * value_noise(H.shape, 2.0, rng) + 4 * value_noise(H.shape, 1.0, rng)
+    detail = 7 * value_noise(H.shape, max(0.7, 2.0 * k), rng) + (4 * value_noise(H.shape, 1.0 * k, rng) if k >= 0.7 else 0)
     H = H + detail * rock
     # gentle meadow undulation everywhere
-    H = H + 1.5 * value_noise(H.shape, 3.0, rng) * (1 - rock)
+    H = H + 1.5 * value_noise(H.shape, max(1.0, 3.0 * k), rng) * (1 - rock)
 
     # 4) measured terrain wins where it exists (all the synthetic detail above is only for Copernicus areas)
     if L is not None:
@@ -452,7 +454,12 @@ def main():
         far=fm,
         landmarks=marks,
     )
-    with open(os.path.join(OUT, "meta.json"), "w") as f:
+    mp = os.path.join(OUT, "meta.json")
+    if os.path.exists(mp):  # build_vegetation.py 가 넣은 식생 해상도는 남김
+        old = json.load(open(mp))
+        if "veg" in old:
+            meta["veg"] = old["veg"]
+    with open(mp, "w") as f:
         json.dump(meta, f, indent=1)
     print("near", nm["width"], "x", nm["height"], " far", fm["width"], "x", fm["height"],
           f"(far cell {fm['cell']:.0f} m)")

@@ -33,6 +33,9 @@ export const REGIONS: Region[] = [
   { id: "fitzroy", name: "파타고니아 · 엘 찰텐", country: "아르헨티나 파타고니아", lat: -49.3, lon: -72.98, active: true,
     desc: "피츠로이(3,405 m)와 세로토레(3,128 m) 화강암 첨봉 아래 빙하호를 찾아가는 로스 글라시아레스 국립공원 북부. 아르헨티나 '트레킹의 수도'.",
     highlight: "트레스 호수(피츠로이) · 토레 호수(세로토레)" },
+  { id: "fiordland", name: "뉴질랜드 · 피오르드랜드", country: "뉴질랜드 남섬", lat: -44.78, lon: 167.98, active: true,
+    desc: "너도밤나무 원시림과 빙하가 깎은 U자 골짜기, 폭포가 쏟아지는 피오르드랜드. 밀포드 트랙(53.5 km, 4일)과 루트번 트랙(33 km, 2~3일) — 뉴질랜드 Great Walks 의 대표.",
+    highlight: "밀포드 트랙(매키넌 패스) · 루트번 트랙(해리스 새들)" },
   { id: "torres", name: "토레스 델 파이네", country: "칠레 파타고니아", lat: -50.94, lon: -72.98, active: false,
     desc: "화강암 첨봉과 빙하호, 파타고니아의 바람 속을 걷는 W 트레일.", highlight: "W 트레일" },
 ];

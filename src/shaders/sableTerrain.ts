@@ -218,6 +218,7 @@ uniform vec3 uColPeak; uniform vec3 uColWall; uniform vec3 uColSnow; uniform vec
 uniform vec4 uSlopeStops;
 float terrainSlopeDeg = 0.0; // 잉크 계산에서 다시 씀
 float terrainLines = 0.0; // Sable 애니: 색 덩어리 윤곽·지층 붓선 잉크 (0~1)
+float terrainForest = 0.0; // 숲 덮임 (FOREST_STEEP: 바위 위에 다시 칠함)
 // 값 x 가 e 를 지나는 자리에 화면 약 w px 굵기의 선. 먼 곳에서 경계가 화면에 촘촘해지면 저절로 옅어짐
 float inkEdge(float x, float e, float w){
   float fw = max(fwidth(x), 1e-5);
@@ -266,6 +267,7 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   float forestIn = 1.0 - aastep(TREE_LINE + 75.0, h + (n2 - 0.5) * 120.0);
   float scrubAmt = aastep(0.5, vS) * scrubIn;
   float forestAmt = aastep(0.5, vF) * forestIn;
+  terrainForest = forestAmt;
 #ifdef SABLE_ANIME
   // 숲·덤불: 한 색 덩어리 + 윤곽선 (Moebius 식 식생 덩어리)
   col = mix(col, uColScrub, scrubAmt);
@@ -361,6 +363,17 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   col = mix(col, uColPeak, peak * (1.0 - extreme * 0.5));
 #endif
 
+#if defined(FOREST_STEEP) && defined(TERRAIN_VEG)
+  // 절벽에 붙은 숲 (피오르드랜드 너도밤나무 등): 60° 까지는 바위 대신 숲 색
+  {
+    float fs = terrainForest * (1.0 - aastep(60.0, slopeDeg + (n2 - 0.5) * 8.0));
+#ifdef SABLE_ANIME
+    col = mix(col, uColForest, fs);
+#else
+    col = mix(col, uColForest * mix(0.86, 1.0, aastep(0.52, n2)), fs);
+#endif
+  }
+#endif
 #ifdef TERRAIN_ICE
   // 눈·빙하: 래스터 + 노이즈 경계, 아주 가파른 벽은 바위가 드러남
 #ifdef SABLE_ANIME

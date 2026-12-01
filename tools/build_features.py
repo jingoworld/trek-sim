@@ -19,10 +19,10 @@ from PIL import Image, ImageDraw
 from scipy.ndimage import map_coordinates
 from shapely.geometry import LineString, Point, box, shape
 
-from regions import REGION, TERRAIN
+from regions import REGION, TERRAIN, raster_res, region_data
 
 HERE = os.path.dirname(__file__)
-RES = 5.5  # m/px (넓어진 지도: 텍스처 한 변 4096 px 이하)
+RES = 5.5  # m/px (넓어진 지도: 텍스처 한 변 4096 px 이하) — 큰 지도(v2.13)는 main() 에서 raster_res 로 키움
 HYST = 5.0  # m, 누적 상승 계산 임계값
 
 # 트레치메 일주 (반시계 방향, 일반적인 코스). 좌표: OSM
@@ -130,8 +130,11 @@ COURSES_FITZROY = {
 }
 # 코스가 강을 건너는 다리 = 체크포인트 (이름, OSM 강 이름). 피츠로이: 리오 블랑코 다리부터 마지막 급경사
 RIVER_CPS = {"fitzroy": [("Río Blanco", "Río Blanco")]}
-COURSES = {"dolomiti": COURSES_DOLOMITI, "fitzroy": COURSES_FITZROY}[REGION]
-MAIN_COURSE = {"dolomiti": "trecime", "fitzroy": "fitzroy"}[REGION]
+_D = region_data()
+if _D is not None:  # v2.13: 새 지역은 tools/region_data/<id>.py
+    RIVER_CPS[REGION] = getattr(_D, "RIVER_CPS", [])
+COURSES = {"dolomiti": COURSES_DOLOMITI, "fitzroy": COURSES_FITZROY}.get(REGION) or _D.COURSES
+MAIN_COURSE = {"dolomiti": "trecime", "fitzroy": "fitzroy"}.get(REGION) or _D.MAIN_COURSE
 COURSE_NAMES = {
     "fitzroy": "Laguna de los Tres (Fitz Roy)",
     "torre": "Laguna Torre (Cerro Torre)",
@@ -144,6 +147,8 @@ COURSE_NAMES = {
     "landro": "Rifugio Locatelli - Landro (Rienztal)",
     "paterno": "Via ferrata De Luca-Innerkofler (Monte Paterno)",
 }
+if _D is not None:
+    COURSE_NAMES.update(_D.COURSE_NAMES)
 # 경로 탐색 가중치: 등산객이 걷는 길 우선, 차도는 불리하게
 PEN = {"path": 1, "footway": 1, "bridleway": 1.2, "steps": 1.2, "track": 1.4, "unknown": 1.5, "pedestrian": 1.5,
        "cycleway": 2, "living_street": 2, "residential": 2.5, "service": 3, "unclassified": 3,
@@ -242,6 +247,30 @@ def main():
                 wp = d * PEN.get(cls, 2)
                 if not g.has_edge(ka, kb) or g[ka][kb]["wpen"] > wp:
                     g.add_edge(ka, kb, weight=w, wpen=wp, c=cls, n=nm, tun=tun, fer=fer)
+    if _D is not None:
+        # v2.13 새 지역: OSM 길 조각이 끝점에서 몇 m 어긋나 끊긴 곳(다리·산장 앞 등)을 잇는다.
+        # 막다른 끝(차수 1) 노드를 다른 연결 요소의 가장 가까운 노드(GAP_M 안)와 연결 (기존 지역 코스는 그대로)
+        GAP_M = getattr(_D, "GAP_M", 30.0)
+        comp_of = {}
+        for ci, comp in enumerate(nx.connected_components(g)):
+            for nd in comp:
+                comp_of[nd] = ci
+        alln = np.array(list(g.nodes))
+        alln_t = [tuple(v) for v in alln]
+        ends = [nd for nd in g.nodes if g.degree(nd) == 1]
+        added = 0
+        for nd in ends:
+            d2 = ((alln - nd) ** 2).sum(1)
+            for i in np.argsort(d2)[:40]:
+                if d2[i] > GAP_M ** 2:
+                    break
+                o = alln_t[i]
+                if comp_of[o] != comp_of[nd]:
+                    d = math.sqrt(d2[i])
+                    g.add_edge(nd, o, weight=d, wpen=d * 1.5, c="gap", n="", tun=False, fer=False)
+                    added += 1
+                    break
+        print(f"  gap links: {added} (<= {GAP_M:.0f} m)")
     nodes = np.array(list(g.nodes))
 
     def snap(lat, lon):
@@ -309,12 +338,18 @@ def main():
         ys_s = np.convolve(np.pad(ys, 4, mode="edge"), k, mode="valid")
         # 누적 상승/하강: GPS 트랙 표준 방식처럼 임계값(히스테리시스) 이상 변화만 센다
         up = down = 0.0
-        ref = ys_s[0]
-        for v in ys_s[1:]:
-            if v - ref >= HYST:
+        # 새 지역(Copernicus 30 m DSM: 숲 지붕 높이·25 m 격자 잡음)은 통계만 약 150 m 창으로 더 평활, 임계 10 m
+        # (밀포드 4일차 골짜기 길이 상승 670 m 로 부풀던 것 → 공식 안내와 비슷하게)
+        ys_t, hyst = ys_s, HYST
+        if _D is not None:
+            k2 = np.ones(31) / 31
+            ys_t, hyst = np.convolve(np.pad(ys, 15, mode="edge"), k2, mode="valid"), 10.0
+        ref = ys_t[0]
+        for v in ys_t[1:]:
+            if v - ref >= hyst:
                 up += v - ref
                 ref = v
-            elif ref - v >= HYST:
+            elif ref - v >= hyst:
                 down += ref - v
                 ref = v
         km = ls.length / 1000
@@ -409,6 +444,13 @@ def main():
     path, pts = route["path"], route["pts"]
 
     # ---- 래스터: R=모든 길, G=코스, B=코스 정밀 지면 구역(±6.5 m, 이 안의 거친 지형은 그리지 않음) ----
+    global RES
+    RES = raster_res(G, 5.5)
+    # 큰 지도: 화소가 굵어 구역 경계가 몇 m 어긋날 수 있으므로 구멍을 조금 좁게 (정밀 지면은 ±11 m 까지 덮음)
+    hole_w = max(8.0, 13.0 - max(0.0, RES - 5.5))
+    # 길(R): 화소보다 가는 길은 옅게 그려 넓은 흙띠가 되지 않게
+    def trail_fill(wm):
+        return 255 if RES <= 6 else int(min(255, 255 * 1.6 * wm / RES))
     W = int((G["width"] - 1) * G["cell"] / RES) + 1
     Ht = int((G["height"] - 1) * G["cell"] / RES) + 1
     ss = 2
@@ -418,10 +460,10 @@ def main():
     dr = ImageDraw.Draw(imr)
     for cls, pl in lines:
         w = max(1, round(WIDTH.get(cls, 2.2) / RES * ss))
-        dr.line([px(p) for p in pl], fill=255, width=w, joint="curve")
+        dr.line([px(p) for p in pl], fill=trail_fill(WIDTH.get(cls, 2.2)), width=w, joint="curve")
     img = Image.new("L", (W * ss, Ht * ss), 0)
     dg = ImageDraw.Draw(img)
-    dg.line([px(p) for p in path], fill=255, width=round(4.0 / RES * ss), joint="curve")
+    dg.line([px(p) for p in path], fill=255, width=max(1, round(4.0 / RES * ss)), joint="curve")
     imb = Image.new("L", (W * ss, Ht * ss), 0)
     dbb = ImageDraw.Draw(imb)
     for c in courses.values():
@@ -431,12 +473,12 @@ def main():
         for (x, z), d in zip(c["pts"][::2], c["cum"][::2]):  # 화면의 코스 모델과 같은 10 m 간격 점
             if any(a - 8 <= d <= b + 8 for a, b in skip):
                 if len(run) > 1:
-                    dbb.line([px(p) for p in run], fill=255, width=round(13.0 / RES * ss), joint="curve")
+                    dbb.line([px(p) for p in run], fill=255, width=round(hole_w / RES * ss), joint="curve")
                 run = []
             else:
                 run.append((float(x), float(z)))
         if len(run) > 1:
-            dbb.line([px(p) for p in run], fill=255, width=round(13.0 / RES * ss), joint="curve")
+            dbb.line([px(p) for p in run], fill=255, width=round(hole_w / RES * ss), joint="curve")
     bch = np.array(imb.resize((W, Ht), Image.BILINEAR))
     r = np.array(imr.resize((W, Ht), Image.BILINEAR))
     gch = np.array(img.resize((W, Ht), Image.BILINEAR))

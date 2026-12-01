@@ -74,7 +74,7 @@ export interface TerrainData {
   /** 길 마스크 (CPU 용): R 채널 = 모든 등산로 (0~255), 2.5 m/px */
   trailMask: Uint8Array;
   /** 식생 (근경 범위, 10 m/px): R = 숲, G = 눈잣나무 덤불, B = 식생 지수 NDVI(Sentinel-2). 없으면 null */
-  veg: { tex: THREE.Texture; px: Uint8ClampedArray; width: number; height: number } | null;
+  veg: { tex: THREE.Texture; px: Uint8ClampedArray; width: number; height: number; res: number } | null;
   /** 눈·빙하 (근경 범위, 10 m/px, R = 0~1). 파타고니아처럼 빙하가 있는 지역만 */
   ice?: THREE.Texture | null;
 }
@@ -108,7 +108,8 @@ export async function loadTerrain(decimateBy = 1, withHero = false): Promise<Ter
     features,
     trails: trails.tex,
     trailMask: trails.mask,
-    veg: veg && { tex: veg.tex, px: veg.px, width: veg.width, height: veg.height },
+    // 식생·위성 래스터 해상도: 기본 10 m/px, 넓은 지역(v2.13 큰 지도)은 meta.veg.res (한 변 4096 px 이하)
+    veg: veg && { tex: veg.tex, px: veg.px, width: veg.width, height: veg.height, res: meta.veg?.res ?? 10 },
     ice: ice?.tex ?? null,
     near: decimate(nearBuf, meta.near, decimateBy),
     far: decimate(farBuf, meta.far, decimateBy),
@@ -334,10 +335,20 @@ export async function loadSatellite(): Promise<THREE.Texture | null> {
   }
 }
 
+/**
+ * 셰이더용 식생 사각형. 셰이더 식은 vuv = ((p - xy) / 10 + 0.5) / zw (10 m/px 기준) 그대로 두고,
+ * 해상도 res 인 래스터는 원점·크기를 바꿔 같은 식으로 정확히 읽게 한다: xy = 원점 - (res/2 - 5), zw = 크기 * res / 10
+ */
+export function vegRect(d: TerrainData): THREE.Vector4 {
+  const g = d.near.grid;
+  const res = d.veg?.res ?? 10;
+  const k = res / 2 - 5;
+  return new THREE.Vector4(g.x0 - k, g.z0 - k, ((d.veg?.width ?? 1) * res) / 10, ((d.veg?.height ?? 1) * res) / 10);
+}
+
 export function vegTex(d: TerrainData): { tex: THREE.Texture; rect: THREE.Vector4; ice?: THREE.Texture } | undefined {
   if (!d.veg) return undefined;
-  const g = d.near.grid;
-  return { tex: d.veg.tex, rect: new THREE.Vector4(g.x0, g.z0, d.veg.width, d.veg.height), ice: d.ice ?? undefined };
+  return { tex: d.veg.tex, rect: vegRect(d), ice: d.ice ?? undefined };
 }
 
 
