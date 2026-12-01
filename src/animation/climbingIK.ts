@@ -57,6 +57,8 @@ export interface ClimbState {
   clipTop: number;
   clipU: [number, number];
   time: number;
+  /** 엉덩이 위치 스프링 (몸이 홀드를 따라 부드럽게 끌려 올라가게) */
+  hipS: V3 | null;
 }
 
 function holdFor(limb: number, u: number) {
@@ -75,7 +77,7 @@ export function newClimbState(s: number): ClimbState {
     return { u: h.U, x: h.x, fromU: h.U, fromX: h.x };
   });
   const hu = (limbs[0].u + limbs[1].u) / 2;
-  return { limbs, moving: -1, t: 0, turn: 0, hipX: 0, hipXv: 0, breath: 0, clipTop: 0, clipU: [hu + 0.3, hu - 0.15], time: 0 };
+  return { limbs, moving: -1, t: 0, turn: 0, hipX: 0, hipXv: 0, breath: 0, clipTop: 0, clipU: [hu + 0.3, hu - 0.15], time: 0, hipS: null };
 }
 
 export interface ClimbInput {
@@ -156,7 +158,7 @@ export function stepClimb(st: ClimbState, inp: ClimbInput): ClimbPose {
   }
   // 옮기는 속도: 몸 속도를 따라잡도록 (한 주기 4번 옮김), 너무 빠르거나 느리지 않게
   if (st.moving >= 0) {
-    const moveTime = clamp(0.1 / Math.max(inp.speed, 0.05), 0.12, 0.55);
+    const moveTime = clamp(0.1 / Math.max(inp.speed, 0.05), 0.18, 0.6);
     st.t += dt / moveTime;
     if (st.t >= 1) {
       // 손이 옮겨지면 아래쪽 카라비너를 위로 바꿔 검
@@ -193,7 +195,8 @@ export function stepClimb(st: ClimbState, inp: ClimbInput): ClimbPose {
     let x = L.x;
     let off = 0;
     if (st.moving === l) {
-      const e = st.t * st.t * (3 - 2 * st.t);
+      // 팔다리 옮기기: 천천히 떼고 → 빠르게 → 천천히 놓음 (smootherstep), 벽에서 살짝 떼어 호를 그리며
+      const e = st.t * st.t * st.t * (st.t * (st.t * 6 - 15) + 10);
       u = L.fromU + (L.u - L.fromU) * e;
       x = L.fromX + (L.x - L.fromX) * e;
       off = Math.sin(Math.PI * st.t) * 0.1; // 벽에서 살짝 떼어 옮김
@@ -216,6 +219,13 @@ export function stepClimb(st: ClimbState, inp: ClimbInput): ClimbPose {
     const over = add(wallPoint(th, inp.toTop, 0, 0), v3(0, 0.55, 0.1));
     hip = lerp(hip, over, smooth(0.35, 1, mantle) * 0.85);
   }
+  // 엉덩이는 목표로 바로 튀지 않고 스프링으로 따라감 (손발을 옮길 때마다 몸이 끌려 올라가는 느낌)
+  if (!st.hipS) st.hipS = { ...hip };
+  else {
+    const kf = Math.min(1, dt * 9);
+    st.hipS = { x: st.hipS.x + (hip.x - st.hipS.x) * kf, y: st.hipS.y + (hip.y - st.hipS.y) * kf, z: st.hipS.z + (hip.z - st.hipS.z) * kf };
+  }
+  hip = st.hipS;
   const contacts = 4 - (st.moving >= 0 ? 1 : 0);
   const clips = st.clipU.map((u) => wallPoint(th, u - s, -0.42, 0.05)) as [V3, V3];
   const breath = (0.4 + 0.6 * tired) * (0.5 + 0.5 * Math.sin(st.breath));

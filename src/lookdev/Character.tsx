@@ -58,16 +58,19 @@ export function simplePose(rig: Rig, phase: number, amount: number, rest = 0, cl
   B.forearm_R.rotation.x = -0.25 * amount;
   B.hips.position.y += Math.abs(Math.cos(phase)) * 0.035 * amount * (1 - rest) - 0.62 * rest;
   B.hips.rotation.x = 0.25 * rest + 0.3 * climb;
-  racked(rig, roped, Math.sin(phase * 0.5) > 0);
+  racked(rig, roped, 0.5 + 0.5 * Math.sin(phase * 0.5));
 }
 
-/** 랜야드 카라비너: 쇠줄에 걸었으면 몸 옆 쇠줄 쪽, 아니면 하네스 앞에 걸어 둠 */
-export function racked(rig: Rig, roped: boolean, swap: boolean) {
+/** 랜야드 카라비너: 쇠줄에 걸었으면 몸 옆 쇠줄 쪽(swap 0~1 로 두 개가 앞뒤를 부드럽게 바꿔 감), 아니면 하네스 앞에 걸어 둠 */
+export function racked(rig: Rig, roped: boolean, swap: number) {
   const J = rig.spec.joint;
   const B = rig.bones;
   if (roped) {
-    B.clip_A.position.set(-0.6, 1.08, swap ? 0.3 : -0.05);
-    B.clip_B.position.set(-0.6, 1.08, swap ? -0.05 : 0.3);
+    const t = swap * swap * (3 - 2 * swap);
+    // 옮기는 쪽은 쇠줄에서 살짝 떼어(바깥·위로) 넘김
+    const lift = Math.sin(Math.PI * t) * 0.08;
+    B.clip_A.position.set(-0.6 - lift * 0.5, 1.08 + lift, -0.05 + 0.35 * t);
+    B.clip_B.position.set(-0.6, 1.08, 0.3 - 0.35 * t);
   } else {
     const y = J.hips.y + B.hips.position.y - rig.rest.hips.y;
     B.clip_A.position.set(-0.07, y - 0.03, rig.spec.torsoD + 0.03);

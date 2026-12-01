@@ -88,22 +88,26 @@ export function applyGait(rig: Rig, g: GaitPose) {
   resetPose(rig);
   const B = rig.bones;
   B.hips.position.y += g.hipY;
-  B.hips.rotation.set(g.hipPitch, 0, g.hipRoll);
+  B.hips.rotation.set(g.hipPitch, g.hipYaw, g.hipRoll);
   B.spine.rotation.x = g.spinePitch;
-  B.chest.rotation.x = g.chestPitch;
+  B.chest.rotation.set(g.chestPitch, g.chestYaw, -g.hipRoll * 0.6);
   // 시선은 수평 쪽으로 (기울인 만큼 고개를 듦)
   B.neck.rotation.x = -(g.hipPitch + g.spinePitch + g.chestPitch) * 0.45;
-  B.head.rotation.x = -(g.hipPitch + g.spinePitch + g.chestPitch) * 0.35;
+  B.head.rotation.set(-(g.hipPitch + g.spinePitch + g.chestPitch) * 0.35, -(g.hipYaw + g.chestYaw) * 0.8, 0); // 시선은 앞으로 고정
   const hipsQ = B.hips.quaternion;
   const fwd = new THREE.Vector3(0, 0, 1);
   const kneePole = new THREE.Vector3(0, -0.15, 1).applyQuaternion(hipsQ);
   SIDES.forEach((s, i) => {
     const f = g.feet[i];
     const qL = twoBoneIK(rig, `thigh_${s}`, `shin_${s}`, `foot_${s}`, tv(f.ankle), kneePole);
-    alignEnd(rig, `foot_${s}`, qL, tv(f.normal), fwd);
-    // 팔 흔들기 (+ = 뒤), 팔꿈치 굽힘
-    B[`upperarm_${s}`].rotation.set(g.arm[i], 0, s === "L" ? -0.06 : 0.06);
-    B[`forearm_${s}`].rotation.x = -g.elbow;
+    // 발 기울기: 뒤꿈치 착지(발끝 들림) ~ 발끝 밀기(뒤꿈치 들림)
+    const up = tv(f.normal);
+    const cp = Math.cos(f.pitch);
+    const sp = Math.sin(f.pitch);
+    alignEnd(rig, `foot_${s}`, qL, up.clone().multiplyScalar(cp).addScaledVector(fwd, -sp), fwd.clone().multiplyScalar(cp).addScaledVector(up, sp));
+    // 팔 흔들기 (+ = 뒤), 팔꿈치는 앞으로 흔들 때 더 굽힘
+    B[`upperarm_${s}`].rotation.set(g.arm[i], 0, s === "L" ? -0.07 : 0.07);
+    B[`forearm_${s}`].rotation.x = -(g.elbow + Math.max(0, -g.arm[i]) * 0.5);
   });
   if (g.poles) applyPoles(rig, g.poles);
 }

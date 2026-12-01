@@ -25,7 +25,9 @@ import type { TerrainData } from "./terrainData";
 import { buildRouteModel, ferrataSpeed, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
 
 // 걸음 주기 길이는 경사에 따라 (slopeGait.cycleLength: 평지 1.44 m, 오르막 짧게, 내리막 짧고 잦게)
-const MAX_ANIM_HZ = 3.0; // 배속이 커도 다리가 너무 빨리 돌지 않게
+const MAX_ANIM_HZ = 2.0; // 다리 주기 상한 (초당 두 걸음 주기 = 빠른 걸음)
+/** 게임 배속(기본 6배)에서도 팔다리는 사람 박자로: 화면상 몸 속도는 배속만큼 빠르지만, 걸음 박자는 이 배율까지만 따라감 */
+const ANIM_TIME_CAP = 1.5;
 const SPRINT = 2; // Shift
 const MIN_KMH = 1.2;
 const START_D = 30;
@@ -93,6 +95,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   const keys = useRef(new Set<string>());
   const phase = useRef(0);
   const amount = useRef(0);
+  const gaitSpeed = useRef(1.2); // 보행 속도 (애니메이션 기준, 부드럽게 따라감)
   const hudTimer = useRef(0);
   const finished = useRef(false);
   const offRoute = useRef(0);
@@ -727,10 +730,13 @@ export default function Walker({ data }: { data: TerrainData }) {
     const hx = Math.sin(M.yaw);
     const hz = Math.cos(M.yaw);
     const slopeAlong = (ground(ws.pos.x + hx * 0.7, ws.pos.z + hz * 0.7) - ground(ws.pos.x - hx * 0.7, ws.pos.z - hz * 0.7)) / 1.4;
-    // 오를 때는 수직 이동까지 합친 실제 몸 이동량으로 팔다리 주기를 맞춤 (수직 벽에서도 손발이 꾸준히 움직이게)
-    const vis = speed * st.timeScale * Math.sqrt(1 + slopeNow * slopeNow);
-    phase.current += Math.min((vis / cycleLength(slopeAlong)) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
-    amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * 8);
+    // 걸음 박자: 실제 보행 속도(배속은 ANIM_TIME_CAP 까지만)로 → 6배속에서도 다리가 허둥대지 않고 사람 박자로 걸음
+    // 빠른 걸음은 속도가 커져 보폭이 길어지고 팔을 크게 흔듦 (slopeGait)
+    const animSpeed = speed * Math.min(st.timeScale, ANIM_TIME_CAP) * Math.sqrt(1 + slopeNow * slopeNow);
+    if (ws.moving) gaitSpeed.current += (animSpeed - gaitSpeed.current) * Math.min(1, dt * 3);
+    phase.current += Math.min((animSpeed / cycleLength(slopeAlong, gaitSpeed.current)) * Math.PI * 2, MAX_ANIM_HZ * Math.PI * 2) * dt;
+    // 출발·멈춤은 0.3초 남짓에 걸쳐 부드럽게 (발이 디딘 자세로 모이며 멈춤)
+    amount.current += ((ws.moving ? 1 : 0) - amount.current) * Math.min(1, dt * (ws.moving ? 5 : 3.5));
     const rig = char.current.rig;
     const J = rig.spec.joint;
     const cs = Math.cos(M.yaw);
@@ -759,9 +765,10 @@ export default function Walker({ data }: { data: TerrainData }) {
       groundAt,
       poles: equipped.poles ? !equipped.poles.startsWith("poles_none") : false,
       poleLen: rig.spec.poleLen,
+      speed: gaitSpeed.current,
     });
     applyGait(rig, gait);
-    racked(rig, kindHere === 1, Math.sin(phase.current * 0.5) > 0);
+    racked(rig, kindHere === 1, 0.5 + 0.5 * Math.sin(phase.current * 0.5));
     const S = snaps.current;
     if (climbAmt.current > 0.01 && C.pose) {
       S.a = snapPose(rig, S.a);

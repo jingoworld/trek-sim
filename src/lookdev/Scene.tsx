@@ -13,7 +13,6 @@ import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { atmo, isAnimeStyle, makeFlatMaterial, makeRockMaterial, makeTerrainDepthMaterial, makeTerrainMaterial, skyFragment, skyVertex } from "./materials";
 import { sable } from "../shaders/sableTerrain";
 import TrailProps from "./TrailProps";
-import WindStreaks from "./WindStreaks";
 import Huts from "./Huts";
 import Forest from "./Forest";
 import Grass from "./Grass";
@@ -240,6 +239,9 @@ function Sky({ octaves }: { octaves: number }) {
 }
 
 // ---------- 빛과 대기: 프리셋 사이를 부드럽게 보간 ----------
+const animeLit = new THREE.Color();
+const animeSh = new THREE.Color();
+const animeTmp = new THREE.Color();
 // 그림자 범위(±4.6 km)의 중심: 지도가 넓어져 플레이어(또는 카메라가 보는 곳) 근처로 1 km 단위로 따라감
 const SHADOW_CENTER = new THREE.Vector3(0, 2500, -700);
 const shadowWant = new THREE.Vector3();
@@ -254,10 +256,12 @@ function Atmosphere({
   outline,
   shadowMap,
   fogMul = 1,
+  anime = false,
 }: {
   outline: OutlineEffect;
   shadowMap: number;
   fogMul?: number;
+  anime?: boolean;
 }) {
   const gl = useThree((s) => s.gl);
   const controls = useThree((s) => s.controls);
@@ -314,7 +318,16 @@ function Atmosphere({
     lerpC(sable.uShadowTint.value, pc.shadowTint);
     lerpC(sable.uFogTint.value, pc.fogTint);
     sable.uInkStrength.value += ((outlines ? p.ink : 0) - sable.uInkStrength.value) * k;
-    atmo.uFogDensity.value += (p.fogDensity * fogMul - atmo.uFogDensity.value) * k;
+    if (anime) {
+      // Sable 애니 평면 조명 색: 해를 받은 면 = 햇빛 색(세기 반영) + 하늘빛 조금, 그림자 = 하늘색과 그림자 색조를 섞은 차가운 중간톤
+      animeLit.copy(pc.sunColor).multiplyScalar(p.sunIntensity * 0.34).add(animeTmp.copy(pc.hemiSky).multiplyScalar(p.hemiIntensity * 0.08));
+      animeSh.copy(pc.hemiSky).lerp(pc.shadowTint, 0.4);
+      const lum = (c: THREE.Color) => c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
+      animeSh.multiplyScalar((lum(animeLit) * 0.42) / Math.max(lum(animeSh), 1e-3));
+      lerpC(sable.uAnimeLit.value, animeLit);
+      lerpC(sable.uAnimeShadow.value, animeSh);
+    }
+    atmo.uFogDensity.value += (p.fogDensity * fogMul * (anime ? 1.2 : 1) - atmo.uFogDensity.value) * k;
     atmo.uNight.value += (p.night - atmo.uNight.value) * k;
     atmo.uTime.value += dt;
 
@@ -512,20 +525,19 @@ function DevHook() {
 }
 
 export default function Scene({ data, q, anime = false }: { data: TerrainData; q: QualitySpec; anime?: boolean }) {
-  // 애니 스타일: 능선 잉크를 굵게
-  const outline = useMemo(() => new OutlineEffect(anime ? 1.9 : 1.2), [anime]);
+  // 애니 스타일: 능선·윤곽 잉크를 굵고 많이 (깊이 차가 작은 윤곽까지)
+  const outline = useMemo(() => new OutlineEffect(anime ? 1.7 : 1.2, anime ? 0.018 : 0.035), [anime]);
   // 애니 스타일은 중급에서도 풀 리본(14 m), 하급은 없음
   const grass = q.grass > 0 ? q.grass : anime && q.decimate <= 2 ? 14 : 0;
   return (
     <>
       <DevHook />
       <Sky octaves={q.fbmOctaves} />
-      <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} />
+      <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} anime={anime} />
       <Terrain data={data} lod={q.lod} />
       <Boulders data={data} count={q.boulders} />
       {q.trees && data.veg && <Forest data={data} spec={q.trees} />}
       {grass > 0 && <Grass data={data} radius={grass} />}
-      {anime && <WindStreaks count={q.decimate === 1 ? 70 : 40} />}
       <TrailProps data={data} density={q.props} />
       <Huts buildings={data.features.buildings} viewDist={q.buildingDist} />
       <Lakes data={data} />

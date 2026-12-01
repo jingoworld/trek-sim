@@ -73,7 +73,7 @@ export default function LookDev() {
     setStyle(ns);
   };
   const styleSelect = (
-    <label className="qsel" title="스타일: Sable 애니(붓 해칭·굵은 잉크·일러스트 하늘·바람 결) / 경량(휴대폰 기본)">
+    <label className="qsel" title="스타일: Sable 애니(평면 색·차가운 그림자 색면·윤곽 잉크·짙은 대기 원근) / 경량(휴대폰 기본)">
       스타일
       <select value={style} onChange={(e) => changeStyle(e.target.value as RenderStyle)}>
         {STYLE_ORDER.map((k) => (
@@ -103,9 +103,9 @@ export default function LookDev() {
     let alive = true;
     const spec = QUALITY[quality];
     setShaderOctaves(spec.fbmOctaves);
-    // 스타일: 재질을 만들기 전에 (애니 = 해칭·일러스트 하늘·굵은 잉크, 캐릭터 외곽선도 굵게)
+    // 스타일: 재질을 만들기 전에 (애니 = Sable 식 평면 색·잉크 선·대기 원근)
     setAnimeStyle(style === "sable");
-    toonChar.uInkWidth.value = style === "sable" ? 0.0055 : 0.0042;
+    toonChar.uInkWidth.value = style === "sable" ? 0.003 : 0.0026;
     atmo.uFogBase.value = getRegion().shader.fogBase;
     setSablePalette(getRegion().shader.palette, getRegion().shader.peakH);
     loadTerrain(spec.decimate, spec.heroTerrain).then((d) => alive && setData(d));

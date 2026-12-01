@@ -3,7 +3,7 @@ import { isTouchDevice } from "./touchInput";
 /**
  * 렌더링 스타일 (화질과 별개).
  * - lite: 경량 — 2단 셀 셰이딩 + 잉크 (휴대폰 기본)
- * - sable: Sable 애니메이션 — 그림자 띠 붓 해칭, 굵은 잉크, 일러스트 하늘(띠 그라데이션·잉크 테 구름), 바람 결 입자 (PC 기본)
+ * - sable: Sable 애니메이션 — 평면 두 색 조명(차가운 그림자 색면), 잔무늬 없는 큰 색 덩어리, 윤곽 잉크 증가, 짙은 대기 원근, 평면 구름 (PC 기본)
  * (실사 스타일은 나중에 풍경 감상용으로 따로)
  */
 export type RenderStyle = "lite" | "sable";

@@ -91,8 +91,6 @@ export function injectAtmosphere(
     noColorMul?: boolean;
     /** 시야 가림 투명 처리를 하지 않음 (캐릭터) */
     noSeeThrough?: boolean;
-    /** Sable 애니 해칭 선 간격 (m). 기본 0.35 (소품), 지형 1.6, 캐릭터 0.045 */
-    hatchScale?: number;
   }
 ) {
   Object.assign(shader.uniforms, atmo, seeThrough, sable);
@@ -122,6 +120,7 @@ export function injectAtmosphere(
     SABLE_NOISE +
     SABLE_ATMO +
     (opts.terrain ? SABLE_TERRAIN_ALBEDO + SABLE_INK : "uniform vec3 uInkColor;\n") +
+    "#ifdef SABLE_ANIME\nuniform vec3 uAnimeLit; uniform vec3 uAnimeShadow; uniform float uAnimeSat; uniform float uNight;\n#define uNightA uNight\n#endif\n" +
     "vec3 srgb(float r, float g, float b){ return pow(vec3(r,g,b), vec3(2.2)); }\n" +
     patchToonFragment(shader.fragmentShader);
 
@@ -159,10 +158,17 @@ export function injectAtmosphere(
   frag = frag.replace(
     "#include <fog_fragment>",
     `{
-      ${opts.terrain ? "gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkColor, sableInk(vWPos, normalize(vWNor), terrainSlopeDeg));" : ""}
       #ifdef SABLE_ANIME
-      gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkColor, sableHatch(vWPos, normalize(vWNor), ${(opts.hatchScale ?? (opts.terrain ? 1.6 : 0.35)).toFixed(3)}) * 0.62);
+      {
+        // Sable 식 평면 조명: 알베도 × (해를 받은 면 색 | 차가운 그림자 색면). 하늘빛 그라데이션·잔명암 없이 두 색만.
+        // 밤에는 헤드랜턴 빛이 보이도록 원래 조명을 조금 더 남김
+        vec3 flatC = diffuseColor.rgb * mix(uAnimeShadow, uAnimeLit, sableLit);
+        gl_FragColor.rgb = mix(flatC, gl_FragColor.rgb, 0.1 + 0.4 * uNightA);
+        float lum = dot(gl_FragColor.rgb, vec3(0.299, 0.587, 0.114));
+        gl_FragColor.rgb = max(mix(vec3(lum), gl_FragColor.rgb, uAnimeSat), 0.0);
+      }
       #endif
+      ${opts.terrain ? "gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkColor, sableInk(vWPos, normalize(vWNor), terrainSlopeDeg));" : ""}
       vec3 V = vWPos - cameraPosition;
       float dist = length(V);
       vec3 rd = V / dist;
@@ -335,11 +341,6 @@ void main(){
   vec3 rd = normalize(vDir);
   float y = rd.y;
   float gy = pow(clamp(y, 0.0, 1.0), 0.5);
-#ifdef SABLE_ANIME
-  // 일러스트 하늘: 그라데이션을 5개 띠로 나누되 경계는 살짝 흔들어(붓 자국) 칼같지 않게
-  float gb = gy * 5.0 + (vnoise(rd * 18.0) - 0.5) * 0.35;
-  gy = (floor(gb) + smoothstep(0.46, 0.54, fract(gb))) / 5.0;
-#endif
   vec3 col = mix(uHorizon, uZenith, gy);
   float s = max(dot(rd, uSunDir), 0.0);
   col += uGlow * pow(s, 48.0) * 0.5;
@@ -359,9 +360,10 @@ void main(){
     cov *= smoothstep(0.02, 0.18, y);
     cc = mix(cc, skyHaze(rd), (1.0 - smoothstep(0.02, 0.35, y)) * 0.6);
 #ifdef SABLE_ANIME
-    // 구름 잉크 테: 덮임 경계에 가는 선 (멀리 지평선 쪽은 옅게)
+    // Sable 식 구름: 음영 없는 평면 색 + 가장자리 잉크 테 (멀리 지평선 쪽은 옅게)
+    cc = mix(uCloudLit, skyHaze(rd), (1.0 - smoothstep(0.02, 0.35, y)) * 0.5);
     float cedge = smoothstep(uCloudCover - 0.004, uCloudCover + 0.006, c) * (1.0 - smoothstep(uCloudCover + 0.012, uCloudCover + 0.024, c));
-    cc = mix(cc, uInkColor, cedge * 0.75 * smoothstep(0.05, 0.3, y));
+    cc = mix(cc, uInkColor, cedge * 0.6 * smoothstep(0.05, 0.3, y));
 #endif
     col = mix(col, cc, cov);
     cov_out = cov;

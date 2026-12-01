@@ -12,10 +12,10 @@ import { INK_HEX, sable } from "./sableTerrain";
  */
 export const toonChar = {
   /** 외곽선 두께: 카메라 거리 1 m 당 (m) */
-  uInkWidth: { value: 0.0042 },
+  uInkWidth: { value: 0.0026 },
   /** 두께 하한·상한 (m) */
-  uInkMin: { value: 0.006 },
-  uInkMax: { value: 0.04 },
+  uInkMin: { value: 0.0035 },
+  uInkMax: { value: 0.022 },
   uInkColorC: { value: new THREE.Color(INK_HEX) },
 };
 
@@ -23,7 +23,7 @@ export const toonChar = {
 export function makeToonCharacterMaterial() {
   // 정점 색(팔레트)만 — 얼굴은 그리지 않고 두상 형태로 (v2.4)
   const m = new THREE.MeshToonMaterial({ vertexColors: true });
-  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: "vec3(1.0)", noSeeThrough: true, hatchScale: 0.045 });
+  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: "vec3(1.0)", noSeeThrough: true });
   m.customProgramCacheKey = () => "toon-character" + (isAnimeStyle() ? "-anime" : "");
   return m;
 }
