@@ -640,6 +640,8 @@ void main(){
       }
       float fogK = 1.0 - exp(-t0 / 45000.0);
       cl = mix(cl, skyHaze(rd) * (1.0 - T), fogK);
+      // 구름 층이 끝나는 지평선 근처는 옅게 (먼 구름 끝이 띠로 보이지 않게)
+      if (ro.y < CLOUD_B) { float hz = smoothstep(0.0, 0.07, y); cl *= hz; T = mix(1.0, T, hz); }
     }
   }
   col = col * T + cl;
