@@ -1,11 +1,10 @@
 import * as THREE from "three";
 import { injectAtmosphere, isAnimeStyle } from "../lookdev/materials";
 import { INK_HEX, sable } from "./sableTerrain";
-import { faceAtlas } from "../character/faceAtlas";
 
 /**
  * 캐릭터·장비 툰 셰이더 (CLAUDE.md 1번, 7번).
- * - 본체: 정점 색(팔레트) × 얼굴 아틀라스 × 2단 셀 셰이딩 (지형과 같은 그림자 경계·그림자 색조 uniform 을 공유 → 시간대가 바뀌면 함께 바뀜)
+ * - 본체: 정점 색(팔레트) × 2단 셀 셰이딩 (지형과 같은 그림자 경계·그림자 색조 uniform 을 공유 → 시간대가 바뀌면 함께 바뀜)
  *   PBR·법선맵·반사광 없음. 높이 안개도 지형과 같게
  * - 잉크 외곽선: Inverted Hull — 같은 기하를 뒷면만, 정점 셰이더에서 '외곽선 법선(inkNormal, 매끈하게 평균)' 방향으로 부풀림.
  *   두께는 카메라 거리에 비례(화면에서 거의 일정한 픽셀 두께), 색 #1E1B18. 후처리 없음 → 모바일 부담 없음
@@ -22,8 +21,8 @@ export const toonChar = {
 
 /** 본체 재질: 정점 색 + 2단 셀 셰이딩 + 안개 */
 export function makeToonCharacterMaterial() {
-  // 정점 색(팔레트) × 얼굴 아틀라스(흰 바탕 + 눈·눈썹·코·입 선) — 같은 재질이라 그리기 1번 그대로
-  const m = new THREE.MeshToonMaterial({ vertexColors: true, map: faceAtlas() });
+  // 정점 색(팔레트)만 — 얼굴은 그리지 않고 두상 형태로 (v2.4)
+  const m = new THREE.MeshToonMaterial({ vertexColors: true });
   m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: "vec3(1.0)", noSeeThrough: true, hatchScale: 0.045 });
   m.customProgramCacheKey = () => "toon-character" + (isAnimeStyle() ? "-anime" : "");
   return m;

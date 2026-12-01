@@ -2,12 +2,13 @@ import * as THREE from "three";
 import { hairHex, skinHex, type Appearance } from "../game/appearance";
 import { parseRef, type Slot } from "../game/catalog";
 import type { BoneName, Rig } from "./rig";
-import { faceUV, WHITE_UV } from "./faceAtlas";
+/** 정점 UV (지금은 텍스처 없음: 정점 색만). 팔레트 텍스처로 바꿀 때를 위해 남겨 둠 */
+const WHITE_UV: [number, number] = [0.01, 0.01];
 
 /**
  * 모듈러 장비 슬롯 메시 (CLAUDE.md 2번). 모두 코드로 절차적으로 만든다 (README: '.glb 대신 절차적 생성' 참고).
  *
- *  slot_head : 다듬은 달걀형 머리·귀·얼굴 아틀라스(눈·눈썹·코·입 선)·머리카락·모자(사파리/부니/트러커/비니)·헬멧·선글라스·헤드랜턴
+ *  slot_head : 실제 비율 두상(눈코입 없이 형태만)·귀·머리카락·모자(사파리/부니/트러커/비니)·헬멧·선글라스·헤드랜턴
  *              헬멧을 쓰면 머리카락이 '헬멧용 바탕'(뒷머리 짧게 + 묶은 머리·긴 머리만 아래로)으로 바뀜
  *  slot_torso: 상의(반팔/긴팔) + 겉옷(바람막이/소프트쉘/하드쉘/패딩/없음), 소매·손(하네스면 장갑), 버프·스카프
  *  slot_legs : 골반·바지/반바지 + 하네스(허리띠·다리고리·랜야드 두 줄·카라비너)
@@ -270,162 +271,178 @@ const ss = (e0: number, e1: number, x: number) => THREE.MathUtils.smoothstep(x, 
 
 // ------------------------------------------------------------------ slot_head
 /**
- * 다듬은 머리: 구를 깎아 턱은 좁고 앞으로, 뒤통수는 둥글게, 세로로 조금 긴 달걀형.
- * 얼굴(눈·눈썹·코·입)은 기하가 아니라 얼굴 아틀라스(faceAtlas.ts)에 그린 선 — 앞면 정점에 정면 투영 UV
+ * 두상 (v2.4 다시 만듦): 실제 성인 두상 치수(폭 15 · 높이 24.5 · 깊이 20 cm)의 타원체를 깎아
+ * 이마·코 능선·턱선·뒤통수·턱 아래가 목으로 이어지는 형태만 표현한다 (눈코입 그림 없음 — 마네킹처럼 형태로 읽힘).
+ * 머리카락·비니·트러커·헬멧은 **같은 두상을 조금 부풀려 잘라낸 껍질**이라 두피에 딱 맞고,
+ * 고글·헤드랜턴 끈과 모자 테는 두상 타원을 따라 감긴다.
  */
-function headGeo(R: number, female: boolean, headW = 1) {
-  const g = new THREE.SphereGeometry(R, 16, 12);
+interface HeadFrame {
+  c: THREE.Vector3; // 두상 중심
+  a: number; // 좌우 반지름
+  b: number; // 위아래 반지름
+  d: number; // 앞뒤 반지름
+}
+
+/** 단위 구 위의 점(x, y, z) → 깎은 두상의 단위 좌표 */
+function sculpt(x: number, y: number, z: number): [number, number, number] {
+  let X = x;
+  let Y = y;
+  let Z = z;
+  const jaw = ss(-0.05, -0.95, y); // 아래로 갈수록 1
+  X *= 1 - 0.3 * jaw; // 턱선이 좁아짐
+  if (z < 0) Z *= 1 - 0.55 * jaw; // 턱 아래·목 쪽은 안으로
+  if (z < 0 && y > -0.35) Z *= 1.06; // 뒤통수
+  X *= 1 + 0.04 * ss(0.1, 0.6, y) - 0.04 * ss(0.7, 1, y); // 관자놀이~정수리 (둥글게)
+  // 얼굴판: 앞을 평평하게
+  if (Z > 0.55 && y > -0.8 && y < 0.6) Z = 0.55 + (Z - 0.55) * 0.55;
+  const front = ss(0.35, 0.8, z);
+  const g = (v: number, m: number, w: number) => Math.exp(-(((v - m) / w) ** 2));
+  Z += 0.05 * g(y, 0.2, 0.09) * front * (1 - 0.5 * Math.abs(x)); // 이마 능선(눈썹뼈)
+  Z -= 0.03 * g(y, 0.05, 0.07) * front * g(Math.abs(x), 0.35, 0.18); // 눈두덩
+  Z += 0.13 * Math.exp(-((x / 0.11) ** 2)) * ss(0.12, -0.12, y) * (1 - ss(-0.32, -0.42, y)) * front; // 코 능선
+  Z += 0.05 * Math.exp(-((x / 0.3) ** 2)) * g(y, -0.86, 0.1) * front; // 턱 끝
+  if (Y > 0.55) Y = 0.55 + (Y - 0.55) * 0.8; // 정수리를 둥글고 낮게 (달걀 끝처럼 뾰족하지 않게)
+  if (z < 0 && y > 0.1) Z *= 1 + 0.04 * ss(0.1, 0.6, y); // 뒤통수 윗부분
+  return [X, Y, Z];
+}
+
+/** 두상 껍질: inflate(m) 만큼 부풀리고 keep(단위 구 좌표)이 참인 삼각형만 */
+function headShell(h: HeadFrame, inflate: number, keep?: (x: number, y: number, z: number) => boolean, seg = 22) {
+  const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7));
   const p = g.attributes.position;
-  const uv = g.attributes.uv;
+  const unit = new Float32Array(p.count * 3);
   for (let i = 0; i < p.count; i++) {
-    const x0 = p.getX(i) / R;
-    const y0 = p.getY(i) / R;
-    const z0 = p.getZ(i) / R;
-    // 얼굴 UV: 앞쪽은 정면 투영, 뒤쪽은 테두리(흰 칸)로 밀어 눈이 뒤통수에 비치지 않게
-    let fx = x0;
-    let fy = y0;
-    if (z0 <= 0.05) {
-      const l = Math.hypot(x0, y0) || 1;
-      fx = x0 / l;
-      fy = y0 / l;
-    }
-    const [u, v] = faceUV(female, fx, fy);
-    uv.setXY(i, u, v);
-    const jaw = ss(0.05, -1, y0); // 아래로 갈수록 1
-    let x = x0 * (female ? 0.88 : 0.9) * headW * (1 - (female ? 0.3 : 0.24) * jaw * (2 - headW));
-    let z = z0 * (z0 < 0 ? 1.05 : 0.97) * (1 - 0.1 * jaw) + jaw * 0.1 * Math.max(z0, 0);
-    const y = y0 * 1.1;
-    // 정수리 뒤쪽을 살짝 크게 (뒤통수)
-    if (z0 < 0 && y0 > -0.2) {
-      x *= 1.02;
-      z *= 1.03;
-    }
-    p.setXYZ(i, x * R, y * R, z * R);
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    unit.set([x, y, z], i * 3);
+    const [X, Y, Z] = sculpt(x, y, z);
+    p.setXYZ(i, X * (h.a + inflate), Y * (h.b + inflate), Z * (h.d + inflate));
   }
   g.computeVertexNormals();
-  // 얼굴 법선 다듬기 (스타일 캐릭터 기법): 앞면 법선을 앞·약간 위로 기울여 턱·볼에 지저분한 그림자 띠가 생기지 않게
-  const n = g.attributes.normal;
-  const v = new THREE.Vector3();
-  for (let i = 0; i < n.count; i++) {
-    v.set(n.getX(i), n.getY(i), n.getZ(i));
-    const front = THREE.MathUtils.clamp(v.z * 1.5 + 0.2, 0, 1);
-    v.lerp(new THREE.Vector3(v.x * 0.35, 0.35, 0.87), front * 0.75).normalize();
-    n.setXYZ(i, v.x, v.y, v.z);
+  if (!keep) return g;
+  const idx = g.index!;
+  const out: number[] = [];
+  for (let t = 0; t < idx.count; t += 3) {
+    const v = [idx.getX(t), idx.getX(t + 1), idx.getX(t + 2)];
+    const cx = (unit[v[0] * 3] + unit[v[1] * 3] + unit[v[2] * 3]) / 3;
+    const cy = (unit[v[0] * 3 + 1] + unit[v[1] * 3 + 1] + unit[v[2] * 3 + 1]) / 3;
+    const cz = (unit[v[0] * 3 + 2] + unit[v[1] * 3 + 2] + unit[v[2] * 3 + 2]) / 3;
+    if (keep(cx, cy, cz)) out.push(...v);
   }
-  g.userData.keepUV = true;
+  g.setIndex(out);
+  return g;
+}
+
+/** 두상 타원을 따라 감는 띠 (끈·테): 높이 y(단위), 두께 hgt(m), 바깥으로 off(m) */
+function headBand(h: HeadFrame, y: number, hgt: number, off: number, open = true, thetaStart = 0, thetaLen = Math.PI * 2) {
+  const s = Math.sqrt(Math.max(0.05, 1 - y * y));
+  const g = new THREE.CylinderGeometry(1, 1, hgt, 24, 1, open, thetaStart, thetaLen);
+  g.scale(h.a * s * (1 - 0.3 * ss(-0.05, -0.95, y)) + off, 1, h.d * s + off);
   return g;
 }
 
 function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
   const S = b.rig.spec;
   const J = S.joint;
-  const R = S.headR;
-  const female = look.gender === "female";
   const skin = skinHex(look.skin);
   const hair = hairHex(look.hairColor);
-  const hc = J.head.clone().add(V(0, R * 1.02, 0.008)); // 머리 중심
+  const h: HeadFrame = { c: J.head.clone().add(V(0, S.headH * 0.4, 0.014)), a: S.headW / 2, b: S.headH / 2, d: S.headD / 2 };
+  const at = (ux: number, uy: number, uz: number) => V(h.c.x + ux * h.a, h.c.y + uy * h.b, h.c.z + uz * h.d);
   const helmet = w.safety.tags.includes("helmet");
   const hatOn = !helmet && w.hat.kind !== "none";
   const covering = helmet ? "helmet" : hatOn ? "hat" : "none";
-  const brow = hc.y + R * 0.3; // 이마(모자·헬멧 테가 걸리는 높이)
-  const at = (x: number, y: number, z: number) => V(hc.x + x, y, hc.z + z);
+  // 모자 테가 걸리는 선: 앞은 이마(단위 0.32), 뒤는 뒤통수 아래(0.02)
+  const capLine = (z: number) => 0.02 + 0.3 * ss(-0.9, 0.9, z);
+  // 머리카락 선: 앞 이마 0.42, 옆 귀 위 -0.05, 뒤 목덜미 -0.55
+  const hairLine = (x: number, z: number) => (z > 0 ? -0.05 + 0.5 * ss(0.15, 0.85, z) * (1 - 0.4 * Math.abs(x)) : -0.05 - 0.5 * ss(0.1, 0.75, -z));
 
-  // 목 (가늘고 조금 길게) · 머리 · 귀
-  b.seg("neck", J.neck.clone().add(V(0, -0.04, -0.004)), J.head.clone().add(V(0, 0.05, -0.006)), 0.034 * S.shape.neck, skin, 7);
-  b.put(headGeo(R, female, S.shape.headW), skin, "head", hc);
-  for (const sx of [-1, 1]) b.put(new THREE.SphereGeometry(1, 6, 5), skin, "head", at(sx * R * 0.84, hc.y - R * 0.08, -R * 0.06), new THREE.Euler(0, sx * 0.3, 0), V(R * 0.1, R * 0.2, R * 0.14));
+  // 목 · 두상 · 귀
+  b.seg("neck", J.neck.clone().add(V(0, -0.04, -0.006)), J.head.clone().add(V(0, 0.06, -0.012)), 0.036 * S.shape.neck, skin, 8);
+  b.put(headShell(h, 0), skin, "head", h.c);
+  for (const sx of [-1, 1]) b.put(new THREE.SphereGeometry(1, 6, 5), skin, "head", at(sx * 0.97, -0.08, -0.08), new THREE.Euler(0, sx * 0.25, 0), V(0.012, 0.03, 0.02));
 
-  // 머리카락: 두피를 따라 덮는 덮개(앞은 이마선, 뒤는 목덜미까지) + 모양별 덩어리
+  // 머리카락: 두상을 부풀린 껍질을 머리카락 선 위만
   const st = look.hair;
-  const capG = (k: number, theta: number) => {
-    const g = new THREE.SphereGeometry(R, 16, 8, 0, Math.PI * 2, 0, Math.PI * theta);
-    g.scale(0.92 * k, 1.1 * k, 1.01 * k);
-    return g;
-  };
   if (st !== "bald") {
-    if (covering === "none") {
-      b.put(capG(st === "crew" ? 1.035 : 1.07, 0.6), hair, "head", hc.clone().add(V(0, 0.004, -0.006)), new THREE.Euler(-0.42, 0, 0));
-      if (st === "curly")
-        for (let i = 0; i < 9; i++) {
-          const t = (i / 9) * Math.PI * 2;
-          b.put(new THREE.IcosahedronGeometry(R * 0.26, 0), hair, "head", hc.clone().add(V(Math.sin(t) * R * 0.66, R * (0.7 + (i % 2) * 0.12), Math.cos(t) * R * 0.62 - R * 0.12)));
-        }
-      if (st === "side") b.put(new THREE.SphereGeometry(1, 8, 5), hair, "head", hc.clone().add(V(R * 0.3, R * 0.82, R * 0.42)), new THREE.Euler(0.3, 0, -0.5), V(R * 0.55, R * 0.16, R * 0.4));
-      if (st === "short" || st === "side") b.put(new THREE.SphereGeometry(1, 8, 5), hair, "head", hc.clone().add(V(0, R * 0.62, R * 0.62)), new THREE.Euler(0.6, 0, 0), V(R * 0.62, R * 0.14, R * 0.3));
-    } else {
-      // 모자·헬멧 아래: 귀 뒤·목덜미 머리만 (정수리는 덮임)
-      b.put(new THREE.CylinderGeometry(R * 0.96, R * 0.9, R * 0.5, 12, 1, true, Math.PI * 0.6, Math.PI * 0.8), hair, "head", at(0, hc.y - R * 0.05, -R * 0.03), null, V(0.94, 1, 1.02));
-    }
+    const inf = st === "crew" ? 0.004 : st === "curly" ? 0.016 : 0.01;
+    if (covering === "none") b.put(headShell(h, inf, (x, y, z) => y > hairLine(x, z), 28), hair, "head", h.c);
+    else b.put(headShell(h, 0.008, (x, y, z) => y > hairLine(x, z) && y < capLine(z) - 0.02 && z < 0.2), hair, "head", h.c); // 모자·헬멧 아래 뒷머리
+    if (st === "curly" && covering === "none")
+      for (let i = 0; i < 10; i++) {
+        const t = (i / 10) * Math.PI * 2;
+        b.put(new THREE.IcosahedronGeometry(0.026, 0), hair, "head", at(Math.sin(t) * 0.78, 0.62 + (i % 2) * 0.12, Math.cos(t) * 0.7 - 0.1));
+      }
+    if ((st === "side" || st === "short") && covering === "none") b.put(new THREE.SphereGeometry(1, 8, 5), hair, "head", at(st === "side" ? 0.25 : 0, 0.62, 0.7), new THREE.Euler(0.7, 0, st === "side" ? -0.35 : 0), V(h.a * 0.7, 0.014, h.d * 0.32));
     if (st === "bob" || st === "long") {
-      const len = st === "long" ? R * 2.4 : R * 1.15;
-      b.put(new THREE.CylinderGeometry(R * 1.0, R * (st === "long" ? 0.95 : 1.06), len, 14, 1, true, Math.PI * 0.3, Math.PI * 1.4), hair, "head", at(0, hc.y + R * 0.25 - len / 2, -R * 0.04), null, V(0.96, 1, 1.0));
+      const len = st === "long" ? 0.3 : 0.13;
+      b.put(new THREE.CylinderGeometry(1, st === "long" ? 0.92 : 1.05, len, 18, 1, true, Math.PI * 0.32, Math.PI * 1.36), hair, "head", at(0, -0.05, -0.05).add(V(0, -len / 2 + 0.03, 0)), null, V(h.a + 0.014, 1, h.d + 0.01));
     }
     if (st === "ponytail") {
-      b.put(new THREE.IcosahedronGeometry(R * 0.22, 1), hair, "head", at(0, hc.y + R * 0.15, -R * 0.98));
-      b.seg("head", at(0, hc.y + R * 0.05, -R * 1.06), at(0, hc.y - R * 1.45, -R * 1.3), R * 0.2, hair, 6);
+      b.put(new THREE.IcosahedronGeometry(0.026, 1), hair, "head", at(0, 0.1, -1.04));
+      b.seg("head", at(0, 0.02, -1.08), at(0, -1.5, -1.3), 0.022, hair, 6);
     }
-    if (st === "bun" && covering !== "helmet") b.put(new THREE.IcosahedronGeometry(R * 0.36, 1), hair, "head", at(0, hc.y + R * 0.78, -R * 0.66));
-    if (st === "braid") for (let i = 0; i < 5; i++) b.put(new THREE.IcosahedronGeometry(R * (0.24 - i * 0.02), 1), hair, "head", at(0, hc.y - R * (0.1 + i * 0.42), -R * (1.0 + i * 0.05)));
+    if (st === "bun" && covering !== "helmet") b.put(new THREE.IcosahedronGeometry(0.042, 1), hair, "head", at(0, 0.72, -0.78));
+    if (st === "braid") for (let i = 0; i < 5; i++) b.put(new THREE.IcosahedronGeometry(0.026 - i * 0.002, 1), hair, "head", at(0, -0.15 - i * 0.42, -1.05 - i * 0.05));
   }
-  if (look.gender === "male" && look.beard) {
-    // 수염: 같은 모양의 머리를 3 % 키워 턱·턱선 부분 삼각형만 남김 (머리 윤곽을 그대로 따라감, 입은 보이게)
-    const g = headGeo(R * 1.035, false, S.shape.headW).toNonIndexed();
-    const p = g.attributes.position;
-    const keep: number[] = [];
-    for (let i = 0; i < p.count; i += 3) {
-      const cy = (p.getY(i) + p.getY(i + 1) + p.getY(i + 2)) / 3 / R;
-      const cz = (p.getZ(i) + p.getZ(i + 1) + p.getZ(i + 2)) / 3 / R;
-      if (cy < -0.6 && cz > -0.35) for (let k = 0; k < 3; k++) keep.push(p.getX(i + k), p.getY(i + k), p.getZ(i + k));
-    }
-    const bg = new THREE.BufferGeometry();
-    bg.setAttribute("position", new THREE.Float32BufferAttribute(keep, 3));
-    bg.computeVertexNormals();
-    b.put(bg, hair, "head", hc);
-    g.dispose();
-  }
+  if (look.gender === "male" && look.beard) b.put(headShell(h, 0.006, (x, y, z) => y < -0.42 && z > -0.15, 30), hair, "head", h.c);
 
-  // 모자: 이마 높이(brow)에 테가 걸리도록, 머리 폭에 맞춘 크라운 (모두 닫힌 도형)
+  // 모자
   if (hatOn) {
     const { kind, c, c2 } = w.hat;
-    const crownS = V(0.93, 1, 1.0);
-    if (kind === "safari" || kind === "booney") {
-      const h = R * (kind === "safari" ? 0.95 : 0.8);
-      b.put(new THREE.CylinderGeometry(R * (kind === "safari" ? 0.9 : 0.95), R * 1.08, h, 16), c, "head", at(0, brow + h / 2 - R * 0.05, -R * 0.02), null, crownS);
-      if (kind === "safari") {
-        b.put(new THREE.CylinderGeometry(R * 1.1, R * 1.1, R * 0.16, 16), shade(c, 0.75), "head", at(0, brow + R * 0.06, -R * 0.02), null, crownS); // 띠
-        b.put(new THREE.CylinderGeometry(R * 1.62, R * 1.7, R * 0.08, 18), c, "head", at(0, brow - R * 0.04, -R * 0.02), null, V(1, 1, 1.05));
-      } else b.put(new THREE.CylinderGeometry(R * 1.08, R * 1.66, R * 0.26, 18), c, "head", at(0, brow - R * 0.08, -R * 0.02), null, V(1, 1, 1.04)); // 처진 챙 (눈썹 위)
+    const tilt = Math.atan2((capLine(1) - capLine(-1)) * h.b, 2 * h.d); // 모자 테 앞쪽이 높게
+    const bandY = (capLine(1) + capLine(-1)) / 2;
+    const bandC = at(0, bandY, 0);
+    if (kind === "beanie") {
+      b.put(headShell(h, 0.012, (x, y, z) => y > capLine(z) - 0.12), c, "head", h.c);
+      b.put(headBand(h, bandY - 0.08, 0.045, 0.016, false), shade(c, 0.8), "head", at(0, bandY - 0.08, 0), new THREE.Euler(-tilt, 0, 0));
     } else if (kind === "trucker") {
-      b.put(capG(1.1, 0.5), c, "head", at(0, brow - R * 0.02, -R * 0.03));
-      b.put(new THREE.SphereGeometry(R * 1.115, 10, 5, Math.PI * 0.2, Math.PI * 0.6, Math.PI * 0.12, Math.PI * 0.36), c2, "head", at(0, brow - R * 0.02, -R * 0.03), null, V(0.92, 1.1, 1.01));
-      b.put(new THREE.BoxGeometry(R * 1.3, R * 0.07, R * 0.9), c, "head", at(0, brow + R * 0.0, R * 1.2), new THREE.Euler(0.15, 0, 0));
+      b.put(headShell(h, 0.011, (x, y, z) => y > capLine(z) - 0.03), c, "head", h.c);
+      b.put(headShell(h, 0.013, (x, y, z) => y > capLine(z) - 0.03 && z > 0.45 && Math.abs(x) < 0.6 && y < 0.8), c2, "head", h.c);
+      b.put(new THREE.BoxGeometry(h.a * 1.5, 0.008, h.d * 0.85), c, "head", at(0, capLine(1) - 0.02, 1.25), new THREE.Euler(0.12, 0, 0));
     } else {
-      // 비니: 귀 위까지 덮는 둥근 덮개 + 접은 단
-      b.put(capG(1.1, 0.6), c, "head", at(0, brow + R * 0.3, -R * 0.02), new THREE.Euler(-0.08, 0, 0)); // 아래 테가 이마선(눈썹 위)에
-      b.put(new THREE.CylinderGeometry(R * 1.06, R * 1.08, R * 0.32, 16), shade(c, 0.8), "head", at(0, brow + R * 0.04, -R * 0.02), null, V(0.95, 1, 1.03));
+      // 사파리·부니: 두상 타원에 맞춘 크라운 + 챙 (닫힌 도형)
+      const top = kind === "safari" ? 0.86 : 0.8;
+      const hgt = (top - bandY) * h.b + 0.012;
+      const crown = new THREE.CylinderGeometry(kind === "safari" ? 0.86 : 0.8, 1, hgt, 22);
+      crown.scale(h.a + 0.014, 1, h.d + 0.014);
+      b.put(crown, c, "head", bandC.clone().add(V(0, hgt / 2 - 0.006, 0)), new THREE.Euler(-tilt, 0, 0));
+      if (kind === "safari") {
+        b.put(headBand(h, 0, 0.018, 0.017, false), shade(c, 0.72), "head", bandC.clone().add(V(0, 0.012, 0)), new THREE.Euler(-tilt, 0, 0));
+        const brim = new THREE.CylinderGeometry(1, 1, 0.008, 26);
+        brim.scale(h.a + 0.075, 1, h.d + 0.07);
+        b.put(brim, c, "head", bandC.clone().add(V(0, -0.002, 0.004)), new THREE.Euler(-tilt, 0, 0));
+      } else {
+        const brim = new THREE.CylinderGeometry(1, 1.55, 0.035, 26);
+        brim.scale(h.a + 0.016, 1, h.d + 0.016);
+        b.put(brim, c, "head", bandC.clone().add(V(0, -0.016, 0)), new THREE.Euler(-tilt, 0, 0));
+      }
     }
   }
-  // 헬멧: 이마까지 내려오는 둥근 껍데기 + 테 + 통풍구
+  // 헬멧: 두상을 2.2 cm 부풀린 껍질(이마 위~뒤통수) + 테 + 통풍구
   if (helmet) {
-    b.put(capG(1.2, 0.56), w.safety.c, "head", at(0, brow + R * 0.18, -R * 0.02), new THREE.Euler(-0.06, 0, 0));
-    b.put(new THREE.CylinderGeometry(R * 1.12, R * 1.14, R * 0.12, 16), shade(w.safety.c, 0.7), "head", at(0, brow + R * 0.02, -R * 0.02), null, V(0.94, 1, 1.03));
-    for (const sx of [-1, 1]) b.put(new THREE.BoxGeometry(R * 0.12, R * 0.05, R * 0.5), DARK, "head", at(sx * R * 0.38, hc.y + R * 1.42, R * 0.0), new THREE.Euler(0, 0, sx * 0.4));
+    const line = (z: number) => -0.12 + 0.46 * ss(-0.9, 0.9, z);
+    b.put(headShell(h, 0.022, (x, y, z) => y > line(z)), w.safety.c, "head", h.c);
+    const tilt = Math.atan2((line(1) - line(-1)) * h.b, 2 * h.d);
+    const my = (line(1) + line(-1)) / 2;
+    b.put(headBand(h, my + 0.04, 0.012, 0.024, false), shade(w.safety.c, 0.7), "head", at(0, my + 0.04, 0), new THREE.Euler(-tilt, 0, 0));
+    for (const sx of [-1, 1]) b.put(new THREE.BoxGeometry(0.012, 0.006, h.d * 0.7), DARK, "head", at(sx * 0.3, 0.97, -0.05), new THREE.Euler(0, 0, sx * 0.3));
   }
-  // 선글라스: 눈 높이에서 얼굴을 감싸는 렌즈 띠 + 테
+  // 고글형 선글라스: 눈 높이에서 두상을 감는 끈 + 앞 렌즈
+  const eyeY = 0.02;
   if (w.glasses.kind !== "none") {
-    const y = hc.y - R * 0.02;
-    const lens = new THREE.CylinderGeometry(R * 0.99, R * 0.99, R * 0.3, 14, 1, true, -Math.PI * 0.32, Math.PI * 0.64);
-    b.put(lens, w.glasses.c2, "head", at(0, y, -R * 0.02), null, V(0.93, 1, 1.0));
-    b.put(new THREE.CylinderGeometry(R * 1.0, R * 1.0, R * 0.06, 14, 1, true, -Math.PI * 0.33, Math.PI * 0.66), w.glasses.c, "head", at(0, y + R * 0.15, -R * 0.02), null, V(0.94, 1, 1.01));
-    if (w.glasses.kind === "glacier") for (const sx of [-1, 1]) b.put(new THREE.BoxGeometry(R * 0.06, R * 0.3, R * 0.5), w.glasses.c, "head", at(sx * R * 0.86, y, R * 0.42), new THREE.Euler(0, sx * 0.45, 0));
+    b.put(headBand(h, eyeY, 0.012, 0.005), w.glasses.c, "head", at(0, eyeY, 0));
+    // 렌즈: 얼굴 앞 곡면 (글레이셔는 옆까지 감싸 가리개 역할)
+    const wrap = w.glasses.kind === "glacier" ? 0.42 : 0.3;
+    const lens = headBand(h, eyeY, 0.036, 0.011, false, -Math.PI * wrap, Math.PI * wrap * 2);
+    b.put(lens, w.glasses.c2, "head", at(0, eyeY, 0.015));
   }
-  // 헤드랜턴: 이마 띠 + 램프 + 밝은 렌즈
+  // 헤드랜턴: 이마 높이 끈(헬멧이면 헬멧 위) + 램프 + 밝은 렌즈
   if (w.lamp.kind === "lamp") {
-    const r = R * (helmet ? 1.15 : 1.04);
-    const y = helmet ? brow + R * 0.06 : hatOn ? brow - R * 0.02 : brow + R * 0.02;
-    b.put(new THREE.TorusGeometry(r, 0.008, 3, 14), DARK, "head", at(0, y, -R * 0.02), new THREE.Euler(Math.PI / 2, 0, 0), V(0.94, 1.03, 1));
-    b.put(new THREE.BoxGeometry(R * 0.38, R * 0.24, R * 0.2), w.lamp.c, "head", at(0, y, r * 0.98));
-    b.put(new THREE.BoxGeometry(R * 0.2, R * 0.13, R * 0.05), "#fff6c8", "head", at(0, y, r * 0.98 + R * 0.11));
+    const ly = helmet ? 0.42 : hatOn ? capLine(1) - 0.06 : 0.36;
+    const off = helmet ? 0.026 : hatOn && w.hat.kind !== "trucker" ? 0.016 : 0.012;
+    b.put(headBand(h, ly, 0.014, off), DARK, "head", at(0, ly, 0));
+    const front = at(0, ly, 0).add(V(0, 0, h.d * Math.sqrt(1 - ly * ly) + off + 0.012));
+    b.put(new THREE.BoxGeometry(0.034, 0.022, 0.018), w.lamp.c, "head", front);
+    b.put(new THREE.BoxGeometry(0.022, 0.014, 0.006), "#fff6c8", "head", front.clone().add(V(0, 0, 0.013)));
   }
 }
 

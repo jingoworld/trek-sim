@@ -111,7 +111,11 @@ export interface BodySpec {
   body: BodyType;
   shape: BodyShape;
   height: number;
-  headR: number; // 머리 반지름 (세로 1.06배)
+  headR: number; // 머리 세로 반지름 (= headH / 2)
+  /** 두상 치수 (m): 폭(귀~귀) · 높이(턱~정수리) · 깊이(이마~뒤통수) — 실제 성인 약 15 · 24 · 20 cm */
+  headW: number;
+  headH: number;
+  headD: number;
   /** 관절 위치 (모델 공간, 쉬는 자세) */
   joint: Record<BoneName, THREE.Vector3>;
   thighR: number;
@@ -133,7 +137,10 @@ export function bodySpec(gender: Gender, body: BodyType = "normal"): BodySpec {
   const B = BODY_SHAPES[body] ?? BODY_SHAPES.normal;
   const H = (f ? 1.7 : 1.8) * B.height;
   const k = H / 1.8;
-  const headR = (f ? 0.116 : 0.122) * B.head;
+  const headH = (f ? 0.232 : 0.245) * B.head;
+  const headW = (f ? 0.144 : 0.152) * B.head * B.headW;
+  const headD = (f ? 0.188 : 0.198) * B.head;
+  const headR = headH / 2;
   const v = (x: number, y: number, z = 0) => new THREE.Vector3(x * Math.sqrt(k), y * k, z);
   const sh = (f ? 0.165 : 0.19) * B.shoulder * (1 + (B.arm - 1) * 0.25); // 어깨 반폭 (팔이 굵으면 관절도 바깥)
   const legX = (f ? 0.088 : 0.095) * (B.hip * 0.6 + B.leg * 0.4);
@@ -175,6 +182,9 @@ export function bodySpec(gender: Gender, body: BodyType = "normal"): BodySpec {
     shape: B,
     height: H,
     headR,
+    headW,
+    headH,
+    headD,
     joint,
     thighR: (f ? 0.074 : 0.078) * B.leg,
     shinR: (f ? 0.056 : 0.06) * (1 + (B.leg - 1) * 0.8),
