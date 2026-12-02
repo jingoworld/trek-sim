@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy" | "fiordland";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna";
 
 export interface ViewSpec {
   label: string;
@@ -365,7 +365,132 @@ const FIORDLAND: RegionConfig = {
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND };
+const ANNAPURNA: RegionConfig = {
+  id: "annapurna",
+  title: "네팔 · 안나푸르나",
+  subtitle: "푼힐 · 안나푸르나 베이스캠프(ABC) · 마차푸차레",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA, 마차푸차레·안나푸르나 1봉 정상 고도 보정) · 15 m 큰 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2023-11-16)",
+  // ABC 28.5°N, 10월 하순(가을 성수기) 해 적위 약 -12°: 한낮 해 고도 약 50°, 낮이 약 11시간
+  lat: 28.5,
+  sunDecl: -12,
+  moonDecl: 12,
+  seasonNote: "10월 하순 안나푸르나 기준 해·달 (가을 성수기)",
+  defaultCourse: "abc8",
+  defaultView: "abc",
+  timeJumps: [
+    // 일출(태양시 약 6시 25분, 네팔 시계 약 6시 15분) 무렵 다울라기리·안나푸르나 남봉부터 붉게. 푼힐은 5시 반쯤 고레파니에서 출발
+    { id: "poonhill", label: "푼힐 일출", hour: 6.3 },
+    { id: "abcsunrise", label: "ABC 일출 (마차푸차레 붉게)", hour: 6.5 },
+    { id: "noon", label: "한낮", hour: 12 },
+    { id: "evening", label: "저녁 노을", hour: 17.4 },
+    { id: "night", label: "밤", hour: 22 },
+  ],
+  views: (L, eye) => {
+    const abc = L["Annapurna Base Camp"];
+    const mbc = L["Machapuchare Base Camp"];
+    const ph = L["Poon Hill"];
+    const ch = L["Chhomrong"];
+    const td = L["Tadapani"];
+    const a1 = L["Annapurna I"];
+    const as = L["Annapurna South"];
+    const mc = L["Machapuchare"];
+    const hc = L["Hiunchuli"];
+    return {
+      abc: { label: "안나푸르나 베이스캠프 (안나푸르나 1봉 남벽)", pos: eye(abc.x + 40, abc.z + 60, 6), target: new THREE.Vector3(a1.x, a1.y - 2600, a1.z) },
+      mbc: { label: "마차푸차레 베이스캠프", pos: eye(mbc.x - 40, mbc.z - 30, 6), target: new THREE.Vector3(mc.x, mc.y - 1000, mc.z) },
+      poonhill: { label: "푼힐 전망대 (다울라기리·안나푸르나)", pos: eye(ph.x + 10, ph.z + 10, 8), target: new THREE.Vector3(as.x - 6000, as.y - 2800, as.z - 4000) },
+      tadapani: { label: "타다파니 (마차푸차레)", pos: eye(td.x + 30, td.z + 20, 8), target: new THREE.Vector3(mc.x, mc.y - 2500, mc.z) },
+      chhomrong: { label: "촘롱 (모디 콜라 골짜기)", pos: eye(ch.x + 60, ch.z + 80, 12), target: new THREE.Vector3(hc.x, hc.y - 2600, hc.z) },
+      aerial: { label: "항공 뷰 (안나푸르나 성역)", pos: new THREE.Vector3(abc.x + 6000, 7600, abc.z + 16000), target: new THREE.Vector3(abc.x - 1500, 4500, abc.z - 3000) },
+    };
+  },
+  // 수목한계: 성역 입구 데우랄리~MBC 사이 약 3,400~3,600 m (참나무·만병초·자작나무 → 위로 관목·초지)
+  shader: {
+    treeLine: 3500, scrubLine: 4000, screeH: 4300, granite: true, ice: true, fogBase: 1300, peakH: 5400, forestOnSteep: true,
+    // 안나푸르나 가을: 누렇게 익은 계단식 논(황록), 짙은 활엽수(참나무·만병초) 숲, 붉은 흙길, 회색 편마암, 흰 설산
+    palette: {
+      meadow: "#98935d", meadowDry: "#b99c60", forest: "#284432", scrub: "#5f6b3c", scree: "#a5a29d", dirt: "#a87c55",
+      rockA: "#8d8a88", rockB: "#706d6f", band: "#55504e", peak: "#e2e0dc", wall: "#4a4a52", snow: "#f5f8fc",
+    },
+  },
+  forest: { kind: "lenga", treeLine: 3500, density: 0.45 }, // 활엽수 모양 재사용, 지도 절반 가까이 숲이라 간격 넓힘
+  wind: 4,
+  // ACAP 길 표지: 빨강·흰 띠
+  trailMark: ["#d23a2e", "#f3f0e8"],
+  labelsKo: {
+    Nayapul: "나야풀 1,070m",
+    Birethanti: "비레탄티 1,025m (ACAP 검문소)",
+    Hile: "힐레 1,430m",
+    Tikhedhunga: "티케둥가 1,540m",
+    Ulleri: "울레리 2,020m",
+    Banthanti: "반탄티 2,210m",
+    Ghorepani: "고레파니 2,860m",
+    "Poon Hill": "푼힐 3,210m",
+    "Deurali Pass": "데우랄리 고개 3,090~3,170m",
+    Tadapani: "타다파니 2,630m",
+    Ghandruk: "간드룩 1,940m",
+    "Kimrong Khola": "김롱 콜라 1,780m",
+    Chhomrong: "촘롱 2,170m",
+    "Jhinu Danda": "지누 단다 1,780m",
+    "Jhinu Hot Spring": "지누 온천",
+    "New Bridge": "뉴 브리지 1,340m",
+    "Syauli Bazar": "시울리 바자르 1,170m",
+    Sinuwa: "시누와 2,340m",
+    Bamboo: "뱀부 2,310m",
+    Dovan: "도반 2,500~2,600m",
+    "Himalaya Hotel": "히말라야 2,920m",
+    "Hinku Cave": "힌쿠 동굴 3,170m",
+    "Deurali (ABC)": "데우랄리 3,230m",
+    "Machapuchare Base Camp": "마차푸차레 베이스캠프(MBC) 3,700m",
+    "Annapurna Base Camp": "안나푸르나 베이스캠프(ABC) 4,130m",
+    "Annapurna I": "안나푸르나 1봉 8,091m",
+    "Annapurna Middle": "안나푸르나 중앙봉 8,051m",
+    "Annapurna East": "안나푸르나 동봉 8,026m",
+    "Annapurna South": "안나푸르나 남봉 7,219m",
+    "Baraha Shikhar": "바라하 시카르(팽) 7,647m",
+    Hiunchuli: "히운출리 6,441m",
+    Machapuchare: "마차푸차레 6,993m",
+    "Singu Chuli": "싱구 출리 6,501m",
+    "Tharpu Chuli": "타르푸 출리(텐트 피크) 5,695m",
+    "Gandharwa Chuli": "간다르바 출리 6,248m",
+    "Mardi Himal": "마르디 히말 5,553m",
+    "Mohare Danda": "모하레 단다 3,313m",
+    Muldai: "물다이 3,637m",
+    Gangapurna: "강가푸르나 7,455m",
+    "Annapurna III": "안나푸르나 3봉 7,555m",
+    Dhaulagiri: "다울라기리 8,167m",
+  },
+  shortKo: {
+    Nayapul: "나야풀",
+    Birethanti: "비레탄티",
+    Hile: "힐레",
+    Tikhedhunga: "티케둥가",
+    Ulleri: "울레리",
+    Banthanti: "반탄티",
+    Ghorepani: "고레파니",
+    "Poon Hill": "푼힐",
+    "Deurali Pass": "데우랄리 고개",
+    Tadapani: "타다파니",
+    "Kimrong Khola": "김롱 콜라",
+    Chhomrong: "촘롱",
+    "Chhomrong Khola": "촘롱 콜라 다리",
+    "Jhinu Danda": "지누 단다",
+    "Jhinu Hot Spring": "지누 온천",
+    "New Bridge": "뉴 브리지",
+    "Syauli Bazar": "시울리 바자르",
+    Sinuwa: "시누와",
+    Bamboo: "뱀부",
+    Dovan: "도반",
+    "Himalaya Hotel": "히말라야",
+    "Deurali (ABC)": "데우랄리",
+    "Machapuchare Base Camp": "MBC",
+    "Annapurna Base Camp": "ABC",
+  },
+};
+
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;
