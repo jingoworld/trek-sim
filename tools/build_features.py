@@ -217,6 +217,8 @@ def main():
             continue  # 여객선 항로 (파타고니아 피오르)
         cls = f["properties"].get("class") or "unknown"
         nm = ((f["properties"].get("names") or {}) or {}).get("primary") or ""
+        if nm and any(x in nm for x in getattr(_D, "EXCLUDE_TRAILS", ())):
+            continue  # 지역 자료가 지정한 폐쇄 구간 (예: 오트 루트 옛 유로파벡 "Not passable")
         # 터널 구간 (Overture road_flags: is_tunnel, between=[시작, 끝] 비율)
         tun_ranges = []
         for fl in f["properties"].get("road_flags") or []:
@@ -259,14 +261,17 @@ def main():
         alln_t = [tuple(v) for v in alln]
         ends = [nd for nd in g.nodes if g.degree(nd) == 1]
         added = 0
+        # 가까운 노드 찾기는 KD 트리로 (큰 지도는 노드 수십만 개라 전수 비교가 몇 시간 걸림; 결과는 같음)
+        from scipy.spatial import cKDTree
+        tree = cKDTree(alln)
         for nd in ends:
-            d2 = ((alln - nd) ** 2).sum(1)
-            for i in np.argsort(d2)[:40]:
-                if d2[i] > GAP_M ** 2:
+            dd, ii = tree.query(nd, k=min(40, len(alln)), distance_upper_bound=GAP_M)
+            for dist, i in zip(np.atleast_1d(dd), np.atleast_1d(ii)):
+                if not np.isfinite(dist) or dist > GAP_M:
                     break
                 o = alln_t[i]
                 if comp_of[o] != comp_of[nd]:
-                    d = math.sqrt(d2[i])
+                    d = float(dist)
                     g.add_edge(nd, o, weight=d, wpen=d * 1.5, c="gap", n="", tun=False, fer=False)
                     added += 1
                     break
