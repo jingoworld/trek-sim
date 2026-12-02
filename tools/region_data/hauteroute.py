@@ -143,3 +143,6 @@ SENTINEL = [
     dict(scene="https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/LS/2023/8/S2B_32TLS_20230822_0_L2A/", sun_az=156.46, sun_el=53.34, epsg="EPSG:32632"),
     dict(scene="https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/32/T/MS/2023/8/S2B_32TMS_20230822_0_L2A/", sun_az=158.51, sun_el=53.67, epsg="EPSG:32632"),
 ]
+
+# 코스에서 1.5 km 넘게 떨어진 건물(론 골짜기 도시 등)은 넣지 않음 — features.json 크기
+BUILDING_NEAR_M = 1500

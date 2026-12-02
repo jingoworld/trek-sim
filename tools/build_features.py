@@ -493,12 +493,19 @@ def main():
 
     # ---- 건물 (최소 회전 직사각형) ----
     bld = []
+    # 큰 지도(지역 자료 BUILDING_NEAR_M): 코스에서 먼 도시·골짜기 건물은 빼서 features.json 을 작게 (오트 루트: 론 골짜기 도시 12만 채)
+    near_m = getattr(_D, "BUILDING_NEAR_M", None)
+    if near_m:
+        from scipy.spatial import cKDTree
+        ctree = cKDTree(np.array([(p[0], p[1]) for c in courses.values() for p in c["path"]]))
     for f in json.load(open(os.path.join(src, "buildings.geojson")))["features"]:
         geom = shape(f["geometry"])
         poly = geom if geom.geom_type == "Polygon" else max(geom.geoms, key=lambda q: q.area)
         lp = shape({"type": "Polygon", "coordinates": [[loc(x, y) for x, y in poly.exterior.coords]]})
         cx, cz = lp.centroid.x, lp.centroid.y
         if not (G["x0"] < cx < G["x0"] + (G["width"] - 1) * G["cell"] and G["z0"] < cz < G["z0"] + (G["height"] - 1) * G["cell"]):
+            continue
+        if near_m and ctree.query((cx, cz))[0] > near_m:
             continue
         rect = lp.minimum_rotated_rectangle
         c = list(rect.exterior.coords)[:4]

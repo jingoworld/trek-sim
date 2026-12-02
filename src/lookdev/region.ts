@@ -389,7 +389,7 @@ const HAUTEROUTE: RegionConfig = {
   ],
   views: (L, eye) => {
     const mt = L["Matterhorn"];
-    const ta = L["Täschalp"];
+    const tu = L["Tufteren"];
     const pc = L["Pas de Chèvres"];
     const mc = L["Mont Collon"];
     const ct = L["Col de Torrent"];
@@ -401,9 +401,9 @@ const HAUTEROUTE: RegionConfig = {
     const fo = L["Forcletta"];
     const wh = L["Weisshorn"];
     return {
-      matterhorn: { label: "유로파벡 · 테슈알프 (마터호른)", pos: eye(ta.x - 150, ta.z - 200, 8), target: new THREE.Vector3(mt.x, mt.y - 700, mt.z) },
-      chevres: { label: "파 드 셰브르 (아롤라 골짜기)", pos: eye(pc.x + 30, pc.z, 6), target: new THREE.Vector3(mc.x, mc.y - 700, mc.z) },
-      torrent: { label: "콜 드 토랑 (당 블랑슈)", pos: eye(ct.x, ct.z, 6), target: new THREE.Vector3(db.x, db.y - 900, db.z) },
+      matterhorn: { label: "유로파벡 · 투프테렌 (마터호른)", pos: eye(tu.x - 100, tu.z + 100, 25), target: new THREE.Vector3(mt.x, mt.y - 700, mt.z) },
+      chevres: { label: "파 드 셰브르 (아롤라 골짜기)", pos: eye(pc.x + 150, pc.z + 40, 45), target: new THREE.Vector3(mc.x, mc.y - 900, mc.z) },
+      torrent: { label: "콜 드 토랑 (당 블랑슈)", pos: eye(ct.x - 150, ct.z - 250, 60), target: new THREE.Vector3(db.x, db.y - 1200, db.z) },
       montfort: { label: "몽포르 산장 (그랑 콩뱅)", pos: eye(mf.x, mf.z - 40, 8), target: new THREE.Vector3(gc.x, gc.y - 900, gc.z) },
       forcletta: { label: "포르클레타 (바이스호른)", pos: eye(fo.x, fo.z, 6), target: new THREE.Vector3(wh.x, wh.y - 900, wh.z) },
       balme: { label: "콜 드 발므 (몽블랑 산군)", pos: eye(cb.x, cb.z, 6), target: new THREE.Vector3(mb.x + 4000, mb.y - 1500, mb.z - 6000) },
@@ -412,10 +412,10 @@ const HAUTEROUTE: RegionConfig = {
   },
   // 수목한계: 건조한 발레 안쪽(아롤라·아니비에·마터탈) 약 2,200~2,300 m — 낙엽송·아롤라 잣나무(Pinus cembra)
   shader: {
-    treeLine: 2200, scrubLine: 2450, screeH: 2550, granite: true, ice: true, fogBase: 1600, peakH: 3500,
+    treeLine: 2200, scrubLine: 2450, screeH: 2550, granite: true, ice: true, fogBase: 1600, peakH: 3500, rockSlope: 33,
     // 발레: 건조한 남향 비탈의 황갈색 풀밭, 짙은 아롤라 잣나무 숲, 회청색 편마암·편암(층리 없음), 4,000 m 급 설원·빙하
     palette: {
-      meadow: "#a29a5a", meadowDry: "#cfa766", forest: "#26402e", scrub: "#5a6a44", scree: "#a4a7a8", dirt: "#b8966a",
+      meadow: "#9c9a5e", meadowDry: "#bba274", forest: "#26402e", scrub: "#5a6a44", scree: "#a4a7a8", dirt: "#b8966a",
       rockA: "#8b939b", rockB: "#707983", band: "#57606b", peak: "#d5dade", wall: "#4a5361", snow: "#f3f6fa",
     },
   },
