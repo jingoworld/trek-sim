@@ -603,7 +603,7 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
   // 스타일 외곽선: Sable·수묵·포스터는 굵은 실루엣, 수채화는 옅은 갈색 연필선, 경량은 얇게, 실사·지브리는 없음
   const ol = spec.outline;
   const outline = useMemo(
-    () => (ol ? new OutlineEffect(ol.thickness, ol.threshold, ol.planar, ol.color, ol.strength) : style === "lite" ? new OutlineEffect(1.2, 0.035, false) : null),
+    () => (ol ? new OutlineEffect(ol.thickness, ol.threshold, ol.planar, ol.color, ol.strength, ol.brush) : style === "lite" ? new OutlineEffect(1.2, 0.035, false) : null),
     [ol, style]
   );
   // 애니 스타일은 중급에서도 풀 리본(14 m), 하급은 없음

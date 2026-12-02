@@ -32,7 +32,7 @@ export interface StyleSpec {
   /** 지형 법선을 흐린 높이에서 (큰 면 명암) */
   smoothNormals: boolean;
   /** 깊이 외곽선 (null = 없음). 하급에서도 그림 */
-  outline: { thickness: number; threshold: number; planar: boolean; color: string; strength: number } | null;
+  outline: { thickness: number; threshold: number; planar: boolean; color: string; strength: number; brush?: boolean } | null;
   /** 지형 셰이더 잉크 색 */
   ink: string;
   /** 대기 안개 배율 */
@@ -74,7 +74,8 @@ export const STYLE_SPEC: Record<RenderStyle, StyleSpec> = {
     defines: ["SABLE_ANIME", "STYLE_SUMUK"],
     smoothNormals: true,
     // 능선 붓선: 굵게
-    outline: { thickness: 2.8, threshold: 0.02, planar: true, color: "#141210", strength: 1 },
+    // 능선 붓선: 굵기가 변하는 붓 획 + 갈필 + 능선 아래 먹 번짐 (v2.26)
+    outline: { thickness: 2.6, threshold: 0.02, planar: true, color: "#141210", strength: 1, brush: true },
     ink: "#141210",
     fogMul: 1.9,
     charInk: 0.0034,

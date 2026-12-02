@@ -14,6 +14,14 @@ uniform float uFadeEnd;
 uniform float uPlanar;
 
 float vz(vec2 uv){ return -getViewZ(readDepth(uv)); }
+#ifdef BRUSH
+// 수묵 붓 (v2.26): 화면(종이)에 고정된 노이즈 — 시간에 따라 움직이지 않음
+float bh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float bn(vec2 p){
+  vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(bh(i), bh(i + vec2(1.0, 0.0)), f.x), mix(bh(i + vec2(0.0, 1.0)), bh(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+#endif
 
 // 한 방향 표본: 이웃이 이 픽셀보다 (상대적으로) 가까우면 이 픽셀은 실루엣 바로 뒤 → 선
 float edgeAt(float z0, vec2 uv, vec2 d, out float zn){
@@ -24,7 +32,14 @@ float edgeAt(float z0, vec2 uv, vec2 d, out float zn){
 
 void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor){
   float z0 = -getViewZ(depth);
+#ifdef BRUSH
+  vec2 px = uv * resolution;
+  // 붓 굵기: 획을 따라 굵었다 가늘어짐 (0.35 ~ 2.1 배)
+  float press = bn(px * 0.006) * 0.7 + bn(px * 0.021) * 0.3;
+  vec2 o = texelSize * uThickness * mix(0.6, 2.3, smoothstep(0.2, 0.8, press));
+#else
   vec2 o = texelSize * uThickness;
+#endif
   // v2.12: 6방향 최솟값(점 표본 → 계단·끊김) 대신 두 겹 고리(바깥 8 + 안쪽 4)의 평균 = 선 덮임 비율.
   // 선 가장자리가 픽셀 단위로 매끈하게 줄고(안티에일리어싱), 굵기가 방향과 무관하게 고르다
   float acc = 0.0;
@@ -53,6 +68,26 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
   }
   // 먼 선은 옅게 (멀리서 1~2 px 로 지글거리지 않게)
   e *= 1.0 - smoothstep(uFadeStart, uFadeEnd, zmin);
+#ifdef BRUSH
+  // 마른 붓(갈필): 획 안이 가로 결로 갈라져 종이가 비침 — 굵은 곳은 덜, 가는 곳은 더 갈라짐
+  float dry = bn(px * vec2(0.03, 0.3)) * 0.7 + bn(px * vec2(0.1, 0.8)) * 0.3;
+  e *= mix(1.0, smoothstep(0.15, 0.5, dry), 0.6 * (1.0 - smoothstep(0.5, 0.9, press)));
+  e = min(1.0, e * 1.25);
+  // 먹 번짐(담묵): 덩어리 윗가장자리(능선·바위·인물 머리) 바로 아래로 먹이 번져 내려가며 옅어짐.
+  // 위쪽(화면 위)으로 몇 칸 올라가 더 먼 것(하늘·먼 산)이 나오면 '윗가장자리 근처'
+  float wash = 0.0;
+  float bleed = mix(10.0, 46.0, bn(px * 0.004 + 3.7)); // 번지는 길이(px)도 붓마다 다르게
+  for (int k = 1; k <= 7; k++) {
+    float t = float(k) / 7.0;
+    float zk = vz(uv + vec2(0.0, texelSize.y * bleed * t * t));
+    float jump = (zk - z0) / max(z0, 1.0);
+    wash = max(wash, smoothstep(uThreshold * 2.0, uThreshold * 6.0, jump) * (1.0 - t * t * 0.9));
+  }
+  // 먼 산은 옅은 담묵, 가까운 것(인물·앞 바위)은 짙게
+  wash *= mix(1.0, 0.3, smoothstep(800.0, 12000.0, z0));
+  wash *= mix(0.55, 1.1, smoothstep(0.25, 0.75, dry)); // 번짐 속에도 붓 결
+  e = max(e, wash * 0.72);
+#endif
   outputColor = vec4(mix(inputColor.rgb, uInkColor, e * uInk), inputColor.a);
 }
 `;
@@ -60,9 +95,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
 export class OutlineEffect extends Effect {
   private strength: number;
   /** planar: 비스듬한 평면 오인 방지(2차 차분 검사). color·strength: 스타일별 선 색·세기 */
-  constructor(thickness = 1.2, threshold = 0.035, planar = false, color = INK_HEX, strength = 1) {
+  constructor(thickness = 1.2, threshold = 0.035, planar = false, color = INK_HEX, strength = 1, brush = false) {
     super("OutlineEffect", fragment, {
       attributes: EffectAttribute.DEPTH,
+      defines: brush ? new Map([["BRUSH", "1"]]) : new Map(),
       blendFunction: BlendFunction.NORMAL,
       uniforms: new Map<string, THREE.Uniform>([
         ["uThickness", new THREE.Uniform(thickness)],
