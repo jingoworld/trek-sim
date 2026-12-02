@@ -377,6 +377,14 @@ def build_far(dem):
     lon = LON0 + X / M_LON
     H = sample(dem, lat, lon, order=1).astype(np.float64)
     H = H + (H - gaussian_filter(H, 2)) * 0.6  # crisper ridgelines on the horizon
+    # v2.13: 근경 밖 원경 봉우리(region_data FAR_SPIRES, 예: 에베레스트 지역의 마칼루·초오유)를 공식 고도로 (없으면 그대로)
+    for name, la, lo, summit, rad in getattr(_D, "FAR_SPIRES", []) if _D is not None else []:
+        cx, cz = to_local(la, lo)
+        d = np.hypot(X - cx, Z - cz)
+        top = H[d < max(rad * 0.25, cell)].max()
+        if summit > top:
+            H += (summit - top) * np.clip(1 - d / rad, 0, 1) ** 1.5
+        print(f"  far {name:16s} DEM {top:6.0f} -> {H[d < max(rad * 0.25, cell)].max():6.0f} (real {summit})")
     return H.astype(np.float32), dict(width=w, height=h, x0=x0, z0=z0, cell=cell)
 
 

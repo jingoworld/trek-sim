@@ -44,4 +44,14 @@ REGIONS_EXTRA = {
         bbox=(-72.58, -13.33, -72.36, -13.13),
         sentinel=None,  # region_data/inca.py 의 SENTINEL
     ),
+    # ---------------- 네팔 에베레스트 쿰부: 루클라 ~ 에베레스트 베이스캠프·칼라파타르 ----------------
+    "everest": dict(
+        origin=(27.80417, 86.7098, "Namche Bazaar"),
+        # 루클라(남) ~ 고락셉·EBC·칼라파타르(북), 남체(서) ~ 에베레스트·로체 정상(동): 약 28×42 km
+        near=dict(lat=(27.655, 28.035), lon=(86.67, 86.95), cell=25.0),
+        # 원경: 초오유(서북), 마칼루(동), 참랑·메라(남동)
+        far=dict(lat=(27.40, 28.30), lon=(86.35, 87.25), n=640),
+        bbox=(86.66, 27.65, 86.96, 28.04),
+        sentinel=None,  # region_data/everest.py 의 SENTINEL
+    ),
 }

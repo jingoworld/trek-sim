@@ -94,8 +94,8 @@ export default function WalkHud({ route }: { route: RouteData }) {
       </div>
       <div className="progress" aria-hidden>
         <div className="fill" style={{ width: `${pct}%` }} />
-        {route.checkpoints.map((c) => (
-          <span key={c.name} className="tick" style={{ left: `${(c.d / total) * 100}%` }} title={shortName(c.name)} />
+        {route.checkpoints.map((c, i) => (
+          <span key={`${c.name}-${i}`} className="tick" style={{ left: `${(c.d / total) * 100}%` }} title={shortName(c.name)} />
         ))}
       </div>
     </div>

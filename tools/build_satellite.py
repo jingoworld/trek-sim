@@ -172,6 +172,11 @@ def main():
         if os.path.exists(ip):
             osm = np.array(Image.open(ip).convert("L")).astype(np.float64) / 255
             if osm.shape == snow.shape:
+                # region_data ICE_OSM_MIN_H: 이 고도 아래 OSM 빙하(빙퇴석에 덮인 쿰부 빙하 혀 등)는 눈으로 칠하지 않음 (위성 눈 분류만)
+                mh = getattr(region_data(), "ICE_OSM_MIN_H", None) if region_data() else None
+                if mh is not None:
+                    hv = map_coordinates(DEM, [(np.arange(H)[:, None] * RES) / G["cell"] + 0 * np.arange(W)[None, :], (np.arange(W)[None, :] * RES) / G["cell"] + 0 * np.arange(H)[:, None]], order=1)
+                    osm = osm * np.clip((hv - mh) / 150, 0, 1)
                 snow = np.maximum(snow, osm)
         Image.fromarray((np.clip(snow, 0, 1) * 255).astype(np.uint8), "L").save(ip, optimize=True)
         print(f"ice.png 눈·빙하 {np.mean(snow > 0.5) * 100:.1f}%")

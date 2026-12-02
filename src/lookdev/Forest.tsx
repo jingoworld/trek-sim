@@ -303,15 +303,15 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
             }
           } else if (forest >= 0.3) {
             // 수목한계: 2,050 m 부터 성기다가 2,250 m 에서 끝 (구역마다 조금씩 다르게)
-            const line = 2150 + (patch - 0.5) * 160;
+            const line = treeLine + (patch - 0.5) * 160; // 돌로미티 2,150 m (다른 alpine 지역은 그 지역 수목한계 기준)
             const altK = THREE.MathUtils.clamp((line + 100 - y) / 200, 0, 1);
             if (r3 < forest * altK * (0.72 + patch * 0.35)) {
               // 고도가 높을수록 낙엽송 비율 증가
-              const larchP = THREE.MathUtils.clamp((y - 1550) / 500, 0.12, 0.85);
+              const larchP = THREE.MathUtils.clamp((y - (treeLine - 600)) / 500, 0.12, 0.85);
               species = hash(tx * 97 + i, tz * 89 + j, 4) < larchP ? LARCH : SPRUCE;
             }
           }
-          if (species < 0 && scrub >= 0.3 && y < (lenga ? treeLine + 150 : 2420) && r3 < scrub * 0.85) species = MUGO;
+          if (species < 0 && scrub >= 0.3 && y < (lenga ? treeLine + 150 : treeLine + 270) && r3 < scrub * 0.85) species = MUGO;
           if (species < 0) continue;
           // 절벽엔 나무가 없음
           const sl = Math.hypot(site.hgt(x + 3, z) - site.hgt(x - 3, z), site.hgt(x, z + 3) - site.hgt(x, z - 3)) / 6;
@@ -326,7 +326,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
             size = (12 + r5 * 10) * altShrink * (species === LARCH ? 0.6 : 1) * (sparse ? 1.12 : 1);
           } else {
             // 높은 곳일수록 작고 듬성듬성 (수목한계 근처 10~15 m)
-            const altShrink = THREE.MathUtils.clamp((2250 - y) / 500, 0.45, 1);
+            const altShrink = THREE.MathUtils.clamp((treeLine + 100 - y) / 500, 0.45, 1);
             size = (species === SPRUCE ? 20 + r5 * 14 : 17 + r5 * 13) * altShrink * (sparse ? 1.12 : 1);
           }
           out.push(x, y, z, size, hash(tx * 97 + i, tz * 89 + j, 6) * Math.PI * 2, species, 0.82 + r1 * 0.3);
