@@ -57,7 +57,7 @@ Sentinel-2 L2A 2023-08-22 (S2B, 타일 32TLR 구름 1.9 % + 32TLS 구름 2.5 %, 
 | Sable 애니 상급 | 걷기 3일차 | 88 | 4.50 M |
 | 경량 하급 | 걷기 3일차 | 25 | 1.25 M |
 
-비교 이미지: docs/lookdev/v2.14_투르드몽블랑.jpg
+비교 이미지: docs/lookdev/v2.18_투르드몽블랑.jpg
 
 ## 확인 못 한 것
 - autourdumontblanc.com 공식 단계표(이 환경에서 접속 불가) — 위키·Cicerone·komoot·Visorando 값으로 대조.
