@@ -38,6 +38,9 @@ export const REGIONS: Region[] = [
   { id: "fiordland", name: "뉴질랜드 · 피오르드랜드", country: "뉴질랜드 남섬", lat: -44.78, lon: 167.98, active: true,
     desc: "너도밤나무 원시림과 빙하가 깎은 U자 골짜기, 폭포가 쏟아지는 피오르드랜드. 밀포드 트랙(53.5 km, 4일)과 루트번 트랙(33 km, 2~3일) — 뉴질랜드 Great Walks 의 대표.",
     highlight: "밀포드 트랙(매키넌 패스) · 루트번 트랙(해리스 새들)" },
+  { id: "inca", name: "페루 · 잉카 트레일", country: "페루 쿠스코", lat: -13.22, lon: -72.49, active: true,
+    desc: "잉카 제국의 돌길을 따라 운무림과 푸나 초원, 해발 4,215 m 와르미와뉴스카 고개를 넘어 태양의 문으로 마추픽추에 들어가는 길. 클래식 4일(Km 82)과 짧은 잉카 트레일(Km 104).",
+    highlight: "와르미와뉴스카 고개 · 위냐이와이나 · 인티푼쿠(태양의 문) · 마추픽추" },
   { id: "torres", name: "토레스 델 파이네", country: "칠레 파타고니아", lat: -50.94, lon: -72.98, active: false,
     desc: "화강암 첨봉과 빙하호, 파타고니아의 바람 속을 걷는 W 트레일.", highlight: "W 트레일" },
 ];

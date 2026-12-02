@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca";
 
 export interface ViewSpec {
   label: string;
@@ -50,6 +50,8 @@ export interface RegionConfig {
     peakH: number;
     /** 숲이 가파른 비탈(약 60°까지)도 덮음 — 피오르드랜드·히말라야 중간 산지처럼 절벽에 붙은 숲 */
     forestOnSteep?: boolean;
+    /** 바위가 시작되는 경사(°). 기본 25 — 잉카 트레일처럼 풀이 가파른 비탈(약 40°)까지 덮는 곳은 높임 */
+    rockSlope?: number;
   };
   /** alpine = 가문비·낙엽송·잣나무 침엽수림, lenga = 남방너도밤나무(Nothofagus) 활엽수림(파타고니아 렝가 · 뉴질랜드 너도밤나무) */
   forest: { kind: "alpine" | "lenga"; treeLine: number; density?: number };
@@ -585,7 +587,114 @@ const ALAI: RegionConfig = {
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI };
+const INCA: RegionConfig = {
+  id: "inca",
+  title: "페루 · 잉카 트레일",
+  subtitle: "클래식 잉카 트레일 4일(와르미와뉴스카 4,215m) · 짧은 잉카 트레일(Km 104) · 마추픽추",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA) · 12.5 m 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2024-06-10 · 2024-08-14)",
+  // 와르미와뉴스카 13.2°S, 7월(건기 성수기) 해 적위 약 +21°: 해가 북쪽 하늘로 돎, 한낮 고도 약 55°
+  lat: -13.2,
+  sunDecl: 21,
+  moonDecl: -12,
+  seasonNote: "7월(건기) 잉카 트레일 기준 해·달 (해가 북쪽으로 돎)",
+  defaultCourse: "inca2",
+  defaultView: "warmi",
+  timeJumps: [
+    { id: "sunrise", label: "마추픽추 일출 (태양의 문)", hour: 6.5 },
+    { id: "noon", label: "한낮", hour: 12.2 },
+    { id: "evening", label: "저녁 노을", hour: 17.6 },
+    { id: "night", label: "밤", hour: 21 },
+  ],
+  views: (L, eye) => {
+    const wm = L["Warmiwañusca"];
+    const wy = L["Wayllabamba"];
+    const ar = L["Abra Runkurakay"];
+    const ph = L["Phuyupatamarca"];
+    const sk = L["Salkantay"];
+    const ww = L["Wiñay Wayna ruins"];
+    const ip = L["Inti Punku"];
+    const mp = L["Machu Picchu"];
+    const hp = L["Huayna Picchu"];
+    const k82 = L["Km 82 Piscacucho"];
+    const vr = L["Verónica"];
+    return {
+      warmi: { label: "와르미와뉴스카 고개 (율루차야크 골짜기)", pos: eye(wm.x + 40, wm.z + 25, 6), target: new THREE.Vector3(wy.x, wy.y, wy.z) },
+      runku: { label: "룬쿠라카이 고개", pos: eye(ar.x - 30, ar.z - 20, 6), target: new THREE.Vector3(wm.x, wm.y - 100, wm.z) },
+      phuyu: { label: "푸유파타마르카 (살칸타이)", pos: eye(ph.x + 40, ph.z + 60, 10), target: new THREE.Vector3(sk.x, sk.y - 1500, sk.z) },
+      winay: { label: "위냐이와이나 계단식 밭", pos: eye(ww.x + 280, ww.z - 220, 90), target: new THREE.Vector3(ww.x, ww.y, ww.z) },
+      intipunku: { label: "인티푼쿠 (태양의 문 → 마추픽추)", pos: eye(ip.x + (mp.x - ip.x) * 0.12, ip.z + (mp.z - ip.z) * 0.12, 35), target: new THREE.Vector3(mp.x + (hp.x - mp.x) * 0.4, mp.y + 60, mp.z + (hp.z - mp.z) * 0.4) },
+      km82: { label: "Km 82 피스카쿠초 (베로니카)", pos: eye(k82.x - 300, k82.z + 150, 25), target: new THREE.Vector3(vr.x, vr.y - 1200, vr.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(wm.x + 8000, 7500, wm.z + 9000), target: new THREE.Vector3(wm.x - 2500, 2800, wm.z - 3500) },
+    };
+  },
+  // 열대 고산: 우루밤바 골짜기(약 2,000~2,700 m) 운무림 → 수목한계 약 3,500 m → 푸나(이추 풀) → 화강암 → 5,000 m 넘는 설산
+  shader: {
+    treeLine: 3500, scrubLine: 3850, screeH: 4500, granite: true, ice: true, fogBase: 2300, peakH: 4900, forestOnSteep: true, rockSlope: 38,
+    // 잉카 트레일: 짙은 에메랄드빛 운무림, 황갈색 이추(ichu) 풀 푸나, 회갈색 화강암, 붉은 흙길
+    palette: {
+      meadow: "#9c9558", meadowDry: "#b89d64", forest: "#26583a", scrub: "#6f7a3c", scree: "#a2988a", dirt: "#9a6e4a",
+      rockA: "#8e8378", rockB: "#766c63", band: "#5b524b", peak: "#d8d1c5", wall: "#4e4743", snow: "#f4f6f8",
+    },
+  },
+  forest: { kind: "lenga", treeLine: 3500, density: 0.5 }, // 운무림 활엽수(지도의 약 1/4)
+  wind: 4,
+  // 잉카 돌길 느낌의 갈색 표지
+  trailMark: ["#8a5a34", "#c9a074"],
+  labelsKo: {
+    "Km 82 Piscacucho": "Km 82 피스카쿠초 (출발 · 검문소) 2,700m",
+    Patallacta: "파타약타 유적",
+    Wayllabamba: "와이야밤바 야영지 3,000m",
+    Ayapata: "아야파타 야영지 3,300m",
+    Llulluchapampa: "율루차팜파 야영지 3,800m",
+    "Warmiwañusca": "와르미와뉴스카 고개 4,215m",
+    Pacaymayo: "파카이마요 야영지 3,600m",
+    Runkurakay: "룬쿠라카이 유적",
+    "Abra Runkurakay": "룬쿠라카이 고개 약 3,950m",
+    Sayacmarca: "사야크마르카 유적",
+    Chaquicocha: "차키코차 야영지",
+    Phuyupatamarca: "푸유파타마르카 유적 3,650m",
+    "Wiñay Wayna": "위냐이와이나 야영지",
+    "Wiñay Wayna ruins": "위냐이와이나 유적 2,650m",
+    "Inti Punku": "인티푼쿠 (태양의 문) 2,720m",
+    "Machu Picchu": "마추픽추 2,430m",
+    "Km 104": "Km 104 (짧은 잉카 트레일 출발)",
+    Chachabamba: "차차밤바 유적",
+    "Aguas Calientes": "아과스칼리엔테스 (마추픽추 마을)",
+    "Huayna Picchu": "와이나픽추 2,693m",
+    "Montaña Machu Picchu": "마추픽추 산 3,061m",
+    Putukusi: "푸투쿠시 2,620m",
+    "Cerro Padreyoc": "파드레요크 4,710m",
+    "Nevado Bonanta": "보난타 설산 5,319m",
+    "P'allqay": "팔카이 5,422m",
+    "Nevado Huayanay": "우아야나이 설산 5,362m",
+    Salkantay: "살칸타이 6,271m",
+    "Verónica": "베로니카 (와카이윌카) 5,893m",
+  },
+  shortKo: {
+    "Km 82 Piscacucho": "Km 82",
+    Patallacta: "파타약타",
+    Wayllabamba: "와이야밤바",
+    Ayapata: "아야파타",
+    Llulluchapampa: "율루차팜파",
+    "Warmiwañusca": "와르미와뉴스카",
+    Pacaymayo: "파카이마요",
+    Runkurakay: "룬쿠라카이 유적",
+    "Abra Runkurakay": "룬쿠라카이 고개",
+    Sayacmarca: "사야크마르카",
+    Chaquicocha: "차키코차",
+    Phuyupatamarca: "푸유파타마르카",
+    "Wiñay Wayna": "위냐이와이나 야영지",
+    "Wiñay Wayna ruins": "위냐이와이나",
+    "Inti Punku": "인티푼쿠",
+    "Machu Picchu": "마추픽추",
+    "Km 104": "Km 104",
+    Chachabamba: "차차밤바",
+  },
+};
+
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;

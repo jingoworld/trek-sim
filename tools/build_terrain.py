@@ -437,6 +437,14 @@ def main():
         x, z = to_local(la, lo)
         inside = hm and hm["x0"] <= x <= hm["x0"] + (hm["width"] - 1) * hm["cell"] and \
             hm["z0"] <= z <= hm["z0"] + (hm["height"] - 1) * hm["cell"]
+        in_near = nm["x0"] <= x <= nm["x0"] + (nm["width"] - 1) * nm["cell"] and nm["z0"] <= z <= nm["z0"] + (nm["height"] - 1) * nm["cell"]
+        if not inside and not in_near:
+            # 근경 밖 원경 산(잉카: 살칸타이·베로니카): 원경 격자 둘레 최고점
+            ci, ri = int(round((x - fm["x0"]) / fm["cell"])), int(round((z - fm["z0"]) / fm["cell"]))
+            y = float(far[max(0, ri - 1):ri + 2, max(0, ci - 1):ci + 2].max())
+            marks.append(dict(name=name, kind=kind, lat=la, lon=lo, x=round(x, 1), z=round(z, 1), y=round(y, 1)))
+            print(f"  {name:22s} x={x:8.0f} z={z:8.0f} elev={y:6.0f} (far)")
+            continue
         y = height_at(hero, hm, x, z) if inside else height_at(near, nm, x, z)
         in_near = nm["x0"] <= x <= nm["x0"] + (nm["width"] - 1) * nm["cell"] and \
             nm["z0"] <= z <= nm["z0"] + (nm["height"] - 1) * nm["cell"]
