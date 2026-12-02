@@ -388,10 +388,12 @@ def height_at(H, m, x, z):
 
 def save_png(H, path):
     from PIL import Image
-    v = np.clip(np.round((H.astype(np.float64) + 100.0) * 10.0), 0, 65535).astype(np.uint32)
+    # h = (B*65536 + R*256 + G) / 10 - 100 (m). B 는 6,453.5 m 넘는 고봉(레닌봉 등)만 1 — 기존 지역은 B=0 이라 같은 값
+    v = np.clip(np.round((H.astype(np.float64) + 100.0) * 10.0), 0, 16777215).astype(np.uint32)
     rgba = np.zeros(H.shape + (4,), np.uint8)
-    rgba[..., 0] = v >> 8
+    rgba[..., 0] = (v >> 8) & 255
     rgba[..., 1] = v & 255
+    rgba[..., 2] = v >> 16
     rgba[..., 3] = 255
     Image.fromarray(rgba, "RGBA").save(path, optimize=True)
 
@@ -436,7 +438,13 @@ def main():
         inside = hm and hm["x0"] <= x <= hm["x0"] + (hm["width"] - 1) * hm["cell"] and \
             hm["z0"] <= z <= hm["z0"] + (hm["height"] - 1) * hm["cell"]
         y = height_at(hero, hm, x, z) if inside else height_at(near, nm, x, z)
-        if kind == "peak":
+        in_near = nm["x0"] <= x <= nm["x0"] + (nm["width"] - 1) * nm["cell"] and \
+            nm["z0"] <= z <= nm["z0"] + (nm["height"] - 1) * nm["cell"]
+        if not in_near:  # 근경 밖 지명(원경 봉우리): 원경 격자에서 둘레 300 m 안 최고점
+            ci, ri = int(round((x - fm["x0"]) / fm["cell"])), int(round((z - fm["z0"]) / fm["cell"]))
+            k = max(1, int(round(300 / fm["cell"])))
+            y = float(far[max(0, ri - k):ri + k + 1, max(0, ci - k):ci + k + 1].max())
+        elif kind == "peak":
             # 정상 표시는 OSM 좌표 둘레 30 m 안 최고점 (좌표가 꼭대기에서 몇 m 어긋나도 정상 높이로)
             Hg, g = (hero, hm) if inside else (near, nm)
             ci, ri = int(round((x - g["x0"]) / g["cell"])), int(round((z - g["z0"]) / g["cell"]))

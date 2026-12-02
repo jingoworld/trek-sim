@@ -45,7 +45,7 @@ RES = raster_res(G, 10.0)  # m/px (기본 10, 큰 지도는 한 변 4096 px 이�
 W = int((G["width"] - 1) * G["cell"] / RES) + 1
 H = int((G["height"] - 1) * G["cell"] / RES) + 1
 rgba = np.array(Image.open(os.path.join(TERRAIN, "near.png"))).astype(np.float64)
-DEM = (rgba[..., 0] * 256 + rgba[..., 1]) / 10 - 100
+DEM = (rgba[..., 2] * 65536 + rgba[..., 0] * 256 + rgba[..., 1]) / 10 - 100
 
 
 def scene_albedo(SEN):
