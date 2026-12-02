@@ -377,6 +377,14 @@ def build_far(dem):
     lon = LON0 + X / M_LON
     H = sample(dem, lat, lon, order=1).astype(np.float64)
     H = H + (H - gaussian_filter(H, 2)) * 0.6  # crisper ridgelines on the horizon
+    # v2.13: 근경 밖 원경 봉우리(region_data FAR_SPIRES, 예: 에베레스트 지역의 마칼루·초오유)를 공식 고도로 (없으면 그대로)
+    for name, la, lo, summit, rad in getattr(_D, "FAR_SPIRES", []) if _D is not None else []:
+        cx, cz = to_local(la, lo)
+        d = np.hypot(X - cx, Z - cz)
+        top = H[d < max(rad * 0.25, cell)].max()
+        if summit > top:
+            H += (summit - top) * np.clip(1 - d / rad, 0, 1) ** 1.5
+        print(f"  far {name:16s} DEM {top:6.0f} -> {H[d < max(rad * 0.25, cell)].max():6.0f} (real {summit})")
     return H.astype(np.float32), dict(width=w, height=h, x0=x0, z0=z0, cell=cell)
 
 
@@ -388,10 +396,12 @@ def height_at(H, m, x, z):
 
 def save_png(H, path):
     from PIL import Image
-    v = np.clip(np.round((H.astype(np.float64) + 100.0) * 10.0), 0, 65535).astype(np.uint32)
+    # h = (B*65536 + R*256 + G) / 10 - 100 (m). B 는 6,453.5 m 넘는 고봉(레닌봉 등)만 1 — 기존 지역은 B=0 이라 같은 값
+    v = np.clip(np.round((H.astype(np.float64) + 100.0) * 10.0), 0, 16777215).astype(np.uint32)
     rgba = np.zeros(H.shape + (4,), np.uint8)
-    rgba[..., 0] = v >> 8
+    rgba[..., 0] = (v >> 8) & 255
     rgba[..., 1] = v & 255
+    rgba[..., 2] = v >> 16
     rgba[..., 3] = 255
     Image.fromarray(rgba, "RGBA").save(path, optimize=True)
 

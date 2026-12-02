@@ -61,7 +61,7 @@ export default function CoursePanel({ route }: { route: RouteData }) {
         <polygon points={geo.area} className="area" />
         <polyline points={geo.line} className="line" />
         {checkpoints.map((c, i) => (
-          <g key={c.name}>
+          <g key={`${c.name}-${i}`}>
             <circle cx={geo.x(c.d)} cy={geo.y(c.y)} r={2.6} className="cp" />
             <line x1={geo.x(c.d)} x2={geo.x(c.d)} y1={H - PAD.b} y2={H - PAD.b + 3 + geo.rows[i] * 10} className="grid" />
             <text x={geo.x(c.d)} y={H - 15 + geo.rows[i] * 11} className="cpl" textAnchor="middle">

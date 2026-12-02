@@ -145,7 +145,7 @@ async function loadDataTexture(
   return { tex, mask, px, width: bmp.width, height: bmp.height };
 }
 
-/** 높이 PNG 디코딩: h = (R*256 + G) / 10 - 100 (m). 색 변환 없이 원본 바이트를 읽는다 */
+/** 높이 PNG 디코딩: h = (B*65536 + R*256 + G) / 10 - 100 (m). B 는 6,453.5 m 넘는 고봉만 1 (기존 지역 B=0). 색 변환 없이 원본 바이트를 읽는다 */
 async function decodeHeightPng(url: string): Promise<Float32Array> {
   const blob = await fetch(url).then((r) => r.blob());
   const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
@@ -156,7 +156,7 @@ async function decodeHeightPng(url: string): Promise<Float32Array> {
   ctx.drawImage(bmp, 0, 0);
   const px = ctx.getImageData(0, 0, bmp.width, bmp.height).data;
   const out = new Float32Array(bmp.width * bmp.height);
-  for (let i = 0; i < out.length; i++) out[i] = (px[i * 4] * 256 + px[i * 4 + 1]) / 10 - 100;
+  for (let i = 0; i < out.length; i++) out[i] = (px[i * 4 + 2] * 65536 + px[i * 4] * 256 + px[i * 4 + 1]) / 10 - 100;
   return out;
 }
 

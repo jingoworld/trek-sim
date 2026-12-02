@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy" | "fiordland";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "everest";
 
 export interface ViewSpec {
   label: string;
@@ -365,7 +365,136 @@ const FIORDLAND: RegionConfig = {
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND };
+const EVEREST: RegionConfig = {
+  id: "everest",
+  title: "네팔 · 에베레스트 쿰부",
+  subtitle: "루클라 · 남체 바자르 · 텡보체 · 에베레스트 베이스캠프 · 칼라파타르",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA, 에베레스트·로체·눕체·아마다블람 등 정상 고도 보정) · 25 m 큰 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2024-11-17)",
+  // 남체 27.8°N, 10월 하순(트레킹 성수기) 해 적위 약 -12°: 한낮 해 고도 약 50°, 낮 약 11시간
+  lat: 27.9,
+  sunDecl: -12,
+  moonDecl: 15,
+  seasonNote: "10월 하순 쿰부 기준 해·달 (네팔 시간 ≈ 태양시)",
+  defaultCourse: "ebc8",
+  defaultView: "kalapatthar",
+  timeJumps: [
+    { id: "sunrise", label: "칼라파타르 일출", hour: 6.4 },
+    { id: "morning", label: "아침", hour: 8 },
+    { id: "noon", label: "한낮", hour: 12 },
+    { id: "evening", label: "에베레스트 노을", hour: 17.45 },
+    { id: "night", label: "밤", hour: 21 },
+  ],
+  views: (L, eye) => {
+    const kp = L["Kala Patthar"];
+    const ev = L["Mount Everest"];
+    const nu = L["Nuptse"];
+    const ebc = L["Everest Base Camp"];
+    const tb = L["Tengboche"];
+    const ad = L["Ama Dablam"];
+    const hev = L["Hotel Everest View"];
+    const nb = L["Namche Bazaar"];
+    const th = L["Thamserku"];
+    const db = L["Dingboche"];
+    const lh = L["Lhotse"];
+    return {
+      kalapatthar: { label: "칼라파타르 (에베레스트 정면)", pos: eye(kp.x - 10, kp.z + 15, 14), target: new THREE.Vector3(ev.x, ev.y - 1800, ev.z) },
+      ebc: { label: "에베레스트 베이스캠프 (쿰부 아이스폴)", pos: eye(ebc.x - 60, ebc.z + 40, 5), target: new THREE.Vector3(ebc.x + 2500, ebc.y + 600, ebc.z - 1200) },
+      tengboche: { label: "텡보체 곰파 (아마다블람·에베레스트)", pos: eye(tb.x - 40, tb.z + 30, 6), target: new THREE.Vector3((ad.x + ev.x) / 2, 6200, (ad.z + ev.z) / 2) },
+      everestview: { label: "에베레스트 뷰 호텔", pos: eye(hev.x + 30, hev.z - 60, 6), target: new THREE.Vector3(ev.x, ev.y - 2500, ev.z) },
+      namche: { label: "남체 바자르 (탐세르쿠)", pos: eye(nb.x - 250, nb.z - 450, 40), target: new THREE.Vector3(th.x, th.y - 2200, th.z) },
+      dingboche: { label: "딩보체 (로체 남벽·아마다블람)", pos: eye(db.x - 100, db.z - 150, 20), target: new THREE.Vector3(lh.x, lh.y - 3000, lh.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(nu.x - 16000, 9500, nu.z + 14000), target: new THREE.Vector3(nu.x, 5600, nu.z) },
+    };
+  },
+  // 수목한계: 쿰부 약 3,900~4,000 m (블루파인·전나무·자작나무·만병초), 위로 향나무 관목 약 4,400 m, 4,600 m 위 너덜·빙퇴석
+  shader: {
+    treeLine: 3950, scrubLine: 4400, screeH: 4700, granite: true, ice: true, fogBase: 2800, peakH: 6000,
+    // 쿰부 10~11월: 마른 갈색 고산 초지, 짙은 침엽수, 회갈색 빙퇴석·편마암, 흰 설산
+    palette: {
+      meadow: "#988a69", meadowDry: "#ae9a7a", forest: "#2c4634", scrub: "#6c6542", scree: "#9a8e7f", dirt: "#a5876a",
+      rockA: "#8d8680", rockB: "#736d68", band: "#58524e", peak: "#d6d4d0", wall: "#4b484d", snow: "#f3f6fa",
+    },
+  },
+  forest: { kind: "alpine", treeLine: 3950, density: 0.7 },
+  wind: 6,
+  // 길 표지: 돌탑(마니석) 위 기도 깃발 — 파랑·노랑
+  trailMark: ["#2f6fc4", "#e8c23a"],
+  labelsKo: {
+    Lukla: "루클라 2,860m",
+    Phakding: "팍딩 2,610m",
+    Monjo: "몬조 (국립공원 입구)",
+    Jorsale: "조르살레",
+    "Hillary Bridge": "힐러리 다리",
+    "Namche Bazaar": "남체 바자르 3,440m",
+    Syangboche: "샹보체",
+    "Hotel Everest View": "에베레스트 뷰 호텔 3,880m",
+    Khumjung: "쿰중",
+    Kyangjuma: "캉중마",
+    "Phunki Thanga": "풍기텡가 3,250m",
+    Tengboche: "텡보체 곰파 3,860m",
+    Deboche: "데보체",
+    Pangboche: "팡보체 3,985m",
+    Shomare: "소마레",
+    Pheriche: "페리체 4,371m",
+    Dingboche: "딩보체 4,410m",
+    Chhukung: "추쿵",
+    Thukla: "투클라 4,620m",
+    "Thukla Pass": "투클라 고개 (추모비) 4,830m",
+    Lobuche: "로부체 4,940m",
+    "Gorak Shep": "고락셉 5,164m",
+    "Everest Base Camp": "에베레스트 베이스캠프 5,364m",
+    "Kala Patthar": "칼라파타르 5,644m",
+    Nangkartshang: "낭카르창 5,083m",
+    Phortse: "포르체",
+    "Mount Everest": "에베레스트 8,849m",
+    Lhotse: "로체 8,516m",
+    Nuptse: "눕체 7,861m",
+    Pumori: "푸모리 7,161m",
+    "Ama Dablam": "아마다블람 6,812m",
+    Kangtega: "캉테가 6,782m",
+    Thamserku: "탐세르쿠 6,623m",
+    "Kusum Kangguru": "쿠숨 캉구루 6,367m",
+    "Kongde Ri": "콩데 6,187m",
+    Khumbila: "쿰빌라 5,761m",
+    Taboche: "타보체 6,495m",
+    Cholatse: "촐라체 6,440m",
+    "Lobuche East": "로부체 동봉 6,119m",
+    Pokalde: "포칼데 5,806m",
+    "Island Peak": "임자체(아일랜드 피크) 6,165m",
+    Changtse: "창체 7,543m",
+    Makalu: "마칼루 8,485m",
+    "Cho Oyu": "초오유 8,188m",
+  },
+  shortKo: {
+    Lukla: "루클라",
+    Phakding: "팍딩",
+    Monjo: "몬조",
+    Jorsale: "조르살레",
+    "Hillary Bridge": "힐러리 다리",
+    "Namche Bazaar": "남체",
+    Syangboche: "샹보체",
+    "Hotel Everest View": "뷰 호텔",
+    Kyangjuma: "캉중마",
+    "Phunki Thanga": "풍기텡가",
+    Tengboche: "텡보체",
+    Deboche: "데보체",
+    Pangboche: "팡보체",
+    Shomare: "소마레",
+    Pheriche: "페리체",
+    Dingboche: "딩보체",
+    Nangkartshang: "낭카르창",
+    Thukla: "투클라",
+    "Thukla Pass": "투클라 고개",
+    Lobuche: "로부체",
+    "Gorak Shep": "고락셉",
+    "Everest Base Camp": "EBC",
+    "Kala Patthar": "칼라파타르",
+  },
+};
+
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, everest: EVEREST };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;
