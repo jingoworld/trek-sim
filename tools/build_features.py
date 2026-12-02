@@ -217,6 +217,8 @@ def main():
             continue  # 여객선 항로 (파타고니아 피오르)
         cls = f["properties"].get("class") or "unknown"
         nm = ((f["properties"].get("names") or {}) or {}).get("primary") or ""
+        if nm and any(x in nm for x in getattr(_D, "EXCLUDE_TRAILS", ())):
+            continue  # 지역 자료가 지정한 폐쇄 구간 (예: 오트 루트 옛 유로파벡 "Not passable")
         # 터널 구간 (Overture road_flags: is_tunnel, between=[시작, 끝] 비율)
         tun_ranges = []
         for fl in f["properties"].get("road_flags") or []:
@@ -259,14 +261,17 @@ def main():
         alln_t = [tuple(v) for v in alln]
         ends = [nd for nd in g.nodes if g.degree(nd) == 1]
         added = 0
+        # 가까운 노드 찾기는 KD 트리로 (큰 지도는 노드 수십만 개라 전수 비교가 몇 시간 걸림; 결과는 같음)
+        from scipy.spatial import cKDTree
+        tree = cKDTree(alln)
         for nd in ends:
-            d2 = ((alln - nd) ** 2).sum(1)
-            for i in np.argsort(d2)[:40]:
-                if d2[i] > GAP_M ** 2:
+            dd, ii = tree.query(nd, k=min(40, len(alln)), distance_upper_bound=GAP_M)
+            for dist, i in zip(np.atleast_1d(dd), np.atleast_1d(ii)):
+                if not np.isfinite(dist) or dist > GAP_M:
                     break
                 o = alln_t[i]
                 if comp_of[o] != comp_of[nd]:
-                    d = math.sqrt(d2[i])
+                    d = float(dist)
                     g.add_edge(nd, o, weight=d, wpen=d * 1.5, c="gap", n="", tun=False, fer=False)
                     added += 1
                     break
@@ -488,12 +493,19 @@ def main():
 
     # ---- 건물 (최소 회전 직사각형) ----
     bld = []
+    # 큰 지도(지역 자료 BUILDING_NEAR_M): 코스에서 먼 도시·골짜기 건물은 빼서 features.json 을 작게 (오트 루트: 론 골짜기 도시 12만 채)
+    near_m = getattr(_D, "BUILDING_NEAR_M", None)
+    if near_m:
+        from scipy.spatial import cKDTree
+        ctree = cKDTree(np.array([(p[0], p[1]) for c in courses.values() for p in c["path"]]))
     for f in json.load(open(os.path.join(src, "buildings.geojson")))["features"]:
         geom = shape(f["geometry"])
         poly = geom if geom.geom_type == "Polygon" else max(geom.geoms, key=lambda q: q.area)
         lp = shape({"type": "Polygon", "coordinates": [[loc(x, y) for x, y in poly.exterior.coords]]})
         cx, cz = lp.centroid.x, lp.centroid.y
         if not (G["x0"] < cx < G["x0"] + (G["width"] - 1) * G["cell"] and G["z0"] < cz < G["z0"] + (G["height"] - 1) * G["cell"]):
+            continue
+        if near_m and ctree.query((cx, cz))[0] > near_m:
             continue
         rect = lp.minimum_rotated_rectangle
         c = list(rect.exterior.coords)[:4]

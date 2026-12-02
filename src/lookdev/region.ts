@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca" | "everest" | "tmb";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca" | "everest" | "tmb" | "hauteroute";
 
 export interface ViewSpec {
   label: string;
@@ -527,6 +527,175 @@ const TMB: RegionConfig = {
   },
 };
 
+const HAUTEROUTE: RegionConfig = {
+  id: "hauteroute",
+  title: "오트 루트 (샤모니 → 체르마트)",
+  subtitle: "트리앙 · 샹페 · 몽포르 · 프라플뢰리 · 아롤라 · 무아리 · 진알 · 그뤼벤 · 유로파벡 · 체르마트",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA) · 30 m 큰 지도 (약 80×48 km)",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2023-08-22·24)",
+  // 발레 46.0°N, 7월 해 적위 약 +21°: 남중 고도 약 65°, 해넘이 태양시 약 19:34 (스위스 여름 시각으로 약 21시)
+  lat: 46.0,
+  sunDecl: 21,
+  moonDecl: -10,
+  seasonNote: "7월 발레(스위스) 기준 해·달 (태양시: 12시 = 남중, 여름 시각으로는 약 13시 반)",
+  defaultCourse: "hr07",
+  defaultView: "matterhorn",
+  timeJumps: [
+    { id: "morning", label: "아침", hour: 7 },
+    { id: "noon", label: "한낮", hour: 12.5 },
+    { id: "alpenglow", label: "마터호른 알펜글로", hour: 19.45 },
+    { id: "night", label: "밤", hour: 23 },
+  ],
+  views: (L, eye) => {
+    const mt = L["Matterhorn"];
+    const tu = L["Tufteren"];
+    const pc = L["Pas de Chèvres"];
+    const mc = L["Mont Collon"];
+    const ct = L["Col de Torrent"];
+    const db = L["Dent Blanche"];
+    const mf = L["Cabane du Mont Fort"];
+    const gc = L["Grand Combin"];
+    const cb = L["Col de Balme"];
+    const mb = L["Mont Blanc"];
+    const fo = L["Forcletta"];
+    const wh = L["Weisshorn"];
+    return {
+      matterhorn: { label: "유로파벡 · 투프테렌 (마터호른)", pos: eye(tu.x - 100, tu.z + 100, 25), target: new THREE.Vector3(mt.x, mt.y - 700, mt.z) },
+      chevres: { label: "파 드 셰브르 (아롤라 골짜기)", pos: eye(pc.x + 150, pc.z + 40, 45), target: new THREE.Vector3(mc.x, mc.y - 900, mc.z) },
+      torrent: { label: "콜 드 토랑 (당 블랑슈)", pos: eye(ct.x - 150, ct.z - 250, 60), target: new THREE.Vector3(db.x, db.y - 1200, db.z) },
+      montfort: { label: "몽포르 산장 (그랑 콩뱅)", pos: eye(mf.x, mf.z - 40, 8), target: new THREE.Vector3(gc.x, gc.y - 900, gc.z) },
+      forcletta: { label: "포르클레타 (바이스호른)", pos: eye(fo.x, fo.z, 6), target: new THREE.Vector3(wh.x, wh.y - 900, wh.z) },
+      balme: { label: "콜 드 발므 (몽블랑 산군)", pos: eye(cb.x, cb.z, 6), target: new THREE.Vector3(mb.x + 4000, mb.y - 1500, mb.z - 6000) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(mt.x - 9000, 6200, mt.z - 17000), target: new THREE.Vector3(mt.x - 1000, 3000, mt.z - 3000) },
+    };
+  },
+  // 수목한계: 건조한 발레 안쪽(아롤라·아니비에·마터탈) 약 2,200~2,300 m — 낙엽송·아롤라 잣나무(Pinus cembra)
+  shader: {
+    treeLine: 2200, scrubLine: 2450, screeH: 2550, granite: true, ice: true, fogBase: 1600, peakH: 3500, rockSlope: 33,
+    // 발레: 건조한 남향 비탈의 황갈색 풀밭, 짙은 아롤라 잣나무 숲, 회청색 편마암·편암(층리 없음), 4,000 m 급 설원·빙하
+    palette: {
+      meadow: "#9c9a5e", meadowDry: "#bba274", forest: "#26402e", scrub: "#5a6a44", scree: "#a4a7a8", dirt: "#b8966a",
+      rockA: "#8b939b", rockB: "#707983", band: "#57606b", peak: "#d5dade", wall: "#4a5361", snow: "#f3f6fa",
+    },
+  },
+  forest: { kind: "alpine", treeLine: 2200, density: 0.6 },
+  wind: 4,
+  // 스위스 산길(Bergweg) 표지: 흰·빨강·흰
+  trailMark: ["#f2efe8", "#cc2f28"],
+  labelsKo: {
+    Chamonix: "샤모니 1,035m",
+    "Argentière": "아르장티에르 1,252m",
+    "Le Tour": "르 투르 1,453m",
+    "Col de Balme": "콜 드 발므 2,191m (프랑스·스위스 국경)",
+    Trient: "트리앙 1,279m",
+    "Fenêtre d'Arpette": "페네트르 다르페트 2,665m",
+    "Relais d'Arpette": "를레 다르페트",
+    "Champex-Lac": "샹페 락 1,466m",
+    Sembrancher: "상브랑셰 717m",
+    "Le Châble": "르 샤블 821m",
+    Verbier: "베르비에",
+    Clambin: "클랑뱅",
+    "Cabane du Mont Fort": "몽포르 산장 2,457m",
+    "Col Termin": "콜 테르맹 2,648m",
+    "Col de Louvie": "콜 드 루비 2,921m",
+    "Col de Prafleuri": "콜 드 프라플뢰리 2,965m",
+    "Cabane de Prafleuri": "프라플뢰리 산장 2,662m",
+    "Col des Roux": "콜 데 루 2,804m",
+    "Lac des Dix": "디스 호수",
+    "Cabane des Dix": "디스 산장 2,928m",
+    "Pas de Chèvres": "파 드 셰브르 2,855m (사다리)",
+    "Col de Riedmatten": "콜 드 리드마텐 2,919m",
+    Arolla: "아롤라 2,006m",
+    "Lac Bleu": "라크 블뢰 2,090m",
+    "Les Haudères": "레 오데르 1,452m",
+    "La Sage": "라 사주 1,667m",
+    Villa: "빌라",
+    "Béplan": "베플랑",
+    "Moiry Glacier": "무아리 빙하 주차장",
+    "Col de Torrent": "콜 드 토랑 2,916m",
+    "Barrage de Moiry": "무아리 댐 2,249m",
+    "Cabane de Moiry": "무아리 산장 2,825m",
+    "Col de Sorebois": "콜 드 소르부아 2,835m",
+    Zinal: "진알 1,675m",
+    Forcletta: "포르클레타 2,874m",
+    Gruben: "그뤼벤 (마이덴) 1,822m",
+    Augstbordpass: "아우크스트보르트 패스 2,894m",
+    Jungen: "융엔 1,955m",
+    "St. Niklaus": "장크트니클라우스 1,127m",
+    Gasenried: "가젠리트 1,659m",
+    "Europahütte": "유로파휘테 2,220m",
+    "Charles Kuonen Bridge": "샤를 쿠오넨 출렁다리",
+    "Täschalp": "테슈알프 2,214m",
+    Tufteren: "투프테렌 2,215m",
+    Zermatt: "체르마트 1,608m",
+    "Mont Blanc": "몽블랑 4,806m",
+    "Aiguille Verte": "에귀유 베르트 4,122m",
+    "Aiguille d'Argentière": "에귀유 다르장티에르 3,901m",
+    "Grand Combin": "그랑 콩뱅 4,314m",
+    "Mont Fort": "몽포르 3,329m",
+    Rosablanche: "로자블랑슈 3,336m",
+    "Mont Blanc de Cheilon": "몽블랑 드 셰이롱 3,870m",
+    "Pigne d'Arolla": "피뉴 다롤라 3,790m",
+    "Mont Collon": "몽콜롱 3,637m",
+    "Dent Blanche": "당 블랑슈 4,357m",
+    "Grand Cornier": "그랑 코르니에 3,962m",
+    "Ober Gabelhorn": "오버 가벨호른 4,063m",
+    Zinalrothorn: "치날로트호른 4,221m",
+    Weisshorn: "바이스호른 4,506m",
+    Bishorn: "비스호른 4,153m",
+    Brunegghorn: "브루네크호른 3,833m",
+    Matterhorn: "마터호른 4,478m",
+    Dom: "돔 4,545m",
+    "Täschhorn": "테슈호른 4,491m",
+    Augstbordhorn: "아우크스트보르트호른 2,972m",
+  },
+  shortKo: {
+    Chamonix: "샤모니",
+    "Argentière": "아르장티에르",
+    "Le Tour": "르 투르",
+    "Col de Balme": "콜 드 발므",
+    Trient: "트리앙",
+    "Fenêtre d'Arpette": "페네트르 다르페트",
+    "Relais d'Arpette": "를레 다르페트",
+    "Champex-Lac": "샹페",
+    Sembrancher: "상브랑셰",
+    "Le Châble": "르 샤블",
+    Clambin: "클랑뱅",
+    "Cabane du Mont Fort": "몽포르 산장",
+    "Col Termin": "콜 테르맹",
+    "Col de Louvie": "콜 드 루비",
+    "Col de Prafleuri": "프라플뢰리 고개",
+    "Cabane de Prafleuri": "프라플뢰리 산장",
+    "Col des Roux": "콜 데 루",
+    "Lac des Dix": "디스 호수",
+    "Pas de Chèvres": "파 드 셰브르",
+    Arolla: "아롤라",
+    "Lac Bleu": "라크 블뢰",
+    "Les Haudères": "레 오데르",
+    "La Sage": "라 사주",
+    Villa: "빌라",
+    "Béplan": "베플랑",
+    "Moiry Glacier": "무아리 빙하",
+    "Col de Torrent": "콜 드 토랑",
+    "Barrage de Moiry": "무아리 댐",
+    "Cabane de Moiry": "무아리 산장",
+    "Col de Sorebois": "콜 드 소르부아",
+    Zinal: "진알",
+    Forcletta: "포르클레타",
+    Gruben: "그뤼벤",
+    Augstbordpass: "아우크스트보르트",
+    Jungen: "융엔",
+    "St. Niklaus": "장크트니클라우스",
+    Gasenried: "가젠리트",
+    "Europahütte": "유로파휘테",
+    "Charles Kuonen Bridge": "쿠오넨 출렁다리",
+    "Täschalp": "테슈알프",
+    Tufteren: "투프테렌",
+    Zermatt: "체르마트",
+  },
+};
+
 const ANNAPURNA: RegionConfig = {
   id: "annapurna",
   title: "네팔 · 안나푸르나",
@@ -983,7 +1152,7 @@ const EVEREST: RegionConfig = {
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA, everest: EVEREST, tmb: TMB };
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA, everest: EVEREST, tmb: TMB, hauteroute: HAUTEROUTE };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;
