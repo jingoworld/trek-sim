@@ -60,12 +60,13 @@ def scene_albedo(SEN):
     e, n = warp_transform("EPSG:4326", SEN["epsg"], lon.ravel().tolist(), lat.ravel().tolist())
     e = np.array(e).reshape(H, W)
     n = np.array(n).reshape(H, W)
+    del lon, lat  # 큰 지도 메모리 절약 (v2.13 TMB)
     bands = []
     for name, b in (("red", "B04"), ("green", "B03"), ("blue", "B02"), ("nir", "B08"), ("scl", "SCL")):
         with rasterio.Env(GDAL_DISABLE_READDIR_ON_OPEN="EMPTY_DIR", CPL_VSIL_CURL_ALLOWED_EXTENSIONS=".tif"):
             with rasterio.open(SCENE + b + ".tif") as src:
                 win = from_bounds(e.min() - 50, n.min() - 50, e.max() + 50, n.max() + 50, src.transform).round_offsets().round_lengths()
-                arr = src.read(1, window=win, boundless=True, fill_value=0).astype(np.float64)
+                arr = src.read(1, window=win, boundless=True, fill_value=0).astype(np.float32)  # 정수 반사율이라 float32 도 같은 값
                 t = src.window_transform(win)
         col = (e - t.c) / t.a - 0.5
         row = (n - t.f) / t.e - 0.5
@@ -83,6 +84,7 @@ def scene_albedo(SEN):
     # ---- 촬영 당시 조도로 나눠 그늘 제거 ----
     c = (X - G["x0"]) / G["cell"]
     r = (Z - G["z0"]) / G["cell"]
+    del X, Z
     hgt = map_coordinates(DEM, [r, c], order=1)
     hs = gaussian_filter(hgt, 1.0)
     gx = np.gradient(hs, RES, axis=1)  # 동쪽(+x)
