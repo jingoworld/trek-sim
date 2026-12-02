@@ -77,6 +77,69 @@ export interface TerrainData {
   veg: { tex: THREE.Texture; px: Uint8ClampedArray; width: number; height: number; res: number } | null;
   /** 눈·빙하 (근경 범위, 10 m/px, R = 0~1). 파타고니아처럼 빙하가 있는 지역만 */
   ice?: THREE.Texture | null;
+  /** 바다 (v2.24, 피오르드랜드처럼 바다가 있는 지역만): 해안선까지 거리 텍스처 (근경·원경) */
+  sea?: SeaData | null;
+}
+
+export interface SeaData {
+  level: number;
+  near: { tex: THREE.DataTexture; rect: THREE.Vector4; scale: number };
+  far: { tex: THREE.DataTexture; rect: THREE.Vector4; scale: number };
+}
+
+/**
+ * 바다 처리 (v2.24): 해수면(level + 1 m) 아래 칸을 바다로 보고
+ * ① 해안선까지 거리(체임퍼 거리 변환)를 구해 텍스처로 (셰이더가 물빛 깊이·거품 줄에 씀, R = 거리 / scale)
+ * ② 바다 칸의 지면을 거리만큼 깊게 내림 (DSM 의 해수면 0 m 잡음이 수면 위로 튀어나오지 않게, 절벽이 물속으로 이어지게)
+ */
+function seaProcess(h: Float32Array, g: Grid, level: number, scale: number) {
+  const W = g.width;
+  const H = g.height;
+  const INF = 1e9;
+  const dist = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) dist[i] = h[i] < level + 1 && h[i] > -90 ? INF : 0;
+  const c1 = g.cell;
+  const c2 = g.cell * Math.SQRT2;
+  for (let r = 0; r < H; r++)
+    for (let c = 0; c < W; c++) {
+      const i = r * W + c;
+      if (dist[i] === 0) continue;
+      let d = dist[i];
+      if (c > 0) d = Math.min(d, dist[i - 1] + c1);
+      if (r > 0) {
+        d = Math.min(d, dist[i - W] + c1);
+        if (c > 0) d = Math.min(d, dist[i - W - 1] + c2);
+        if (c < W - 1) d = Math.min(d, dist[i - W + 1] + c2);
+      }
+      dist[i] = d;
+    }
+  for (let r = H - 1; r >= 0; r--)
+    for (let c = W - 1; c >= 0; c--) {
+      const i = r * W + c;
+      if (dist[i] === 0) continue;
+      let d = dist[i];
+      if (c < W - 1) d = Math.min(d, dist[i + 1] + c1);
+      if (r < H - 1) {
+        d = Math.min(d, dist[i + W] + c1);
+        if (c < W - 1) d = Math.min(d, dist[i + W + 1] + c2);
+        if (c > 0) d = Math.min(d, dist[i + W - 1] + c2);
+      }
+      dist[i] = d;
+    }
+  const px = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    if (dist[i] === 0) continue;
+    const d = Math.min(dist[i], 1e6);
+    h[i] = level - 3 - Math.min(d * 0.08, 60);
+    px[i] = Math.min(255, Math.round(d / scale));
+  }
+  const tex = new THREE.DataTexture(px, W, H, THREE.RedFormat, THREE.UnsignedByteType);
+  tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearFilter;
+  tex.needsUpdate = true;
+  // 텍스처 화소 중심 = 격자점 → 사각형을 반 칸 넓혀 정확히 맞춤
+  const rect = new THREE.Vector4(g.x0 - g.cell / 2, g.z0 - g.cell / 2, W * g.cell, H * g.cell);
+  return { tex, rect, scale };
 }
 
 // 지역별 폴더 public/terrain/<지역>/ (정적 단일 페이지 빌드는 window.TERRAIN_BASE = "terrain/" 상대 경로)
@@ -107,7 +170,12 @@ export async function loadTerrain(decimateBy = 1, withHero = false): Promise<Ter
     useHero ? decodeHeightPng(`${BASE}hero.png`).catch(() => null) : Promise.resolve(null),
     getRegion().shader.ice ? loadDataTexture(`${BASE}ice.png`).catch(() => null) : Promise.resolve(null),
   ]);
+  const seaCfg = getRegion().sea;
+  const sea: SeaData | null = seaCfg
+    ? { level: seaCfg.level, near: seaProcess(nearBuf, meta.near, seaCfg.level, 2), far: seaProcess(farBuf, meta.far, seaCfg.level, 8) }
+    : null;
   return {
+    sea,
     features,
     trails: trails.tex,
     trailMask: trails.mask,

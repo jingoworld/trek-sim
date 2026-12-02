@@ -48,13 +48,19 @@ export interface RegionConfig {
     palette: SablePaletteSpec;
     /** 이 고도 위 바위는 분필색(돌로마이트)·밝은 화강암 (m) */
     peakH: number;
+    /** 성수기 설선 (m, v2.24): 위성 눈 래스터가 없는 원경 지형도 이 위는 눈 */
+    snowLine?: number;
     /** 숲이 가파른 비탈(약 60°까지)도 덮음 — 피오르드랜드·히말라야 중간 산지처럼 절벽에 붙은 숲 */
     forestOnSteep?: boolean;
+    /** 숲이 덮는 최대 경사(°, 기본 60) */
+    forestSteepMax?: number;
     /** 바위가 시작되는 경사(°). 기본 25 — 잉카 트레일처럼 풀이 가파른 비탈(약 40°)까지 덮는 곳은 높임 */
     rockSlope?: number;
   };
   /** alpine = 가문비·낙엽송·잣나무 침엽수림, lenga = 남방너도밤나무(Nothofagus) 활엽수림(파타고니아 렝가 · 뉴질랜드 너도밤나무) */
   forest: { kind: "alpine" | "lenga"; treeLine: number; density?: number };
+  /** 바다 (v2.24): 해수면 고도(m). 피오르드랜드처럼 바다·피오르가 있는 지역만 */
+  sea?: { level: number };
   /** 바람 세기(m/s, 서풍): 옷·배낭 흔들림. 기본 3 */
   wind?: number;
   /** 길 표지 색 (기둥 띠 두 색). 기본 빨강·흰색(알프스) */
@@ -99,7 +105,7 @@ const DOLOMITI: RegionConfig = {
     };
   },
   shader: {
-    treeLine: 2150, scrubLine: 2300, screeH: 2300, granite: false, ice: false, fogBase: 1500, peakH: 2850,
+    treeLine: 2150, scrubLine: 2300, screeH: 2300, granite: false, ice: false, fogBase: 1500, peakH: 2850, snowLine: 3200,
     // 7월 돌로미티: 초록이 바랜 고산 초지 + 오커 마른 풀, 크림색 돌로마이트에 테라코타 지층 띠, 정상부 분필 흰색
     palette: {
       meadow: "#8e9a56", meadowDry: "#bda766", forest: "#3d5a3b", scrub: "#566b40", scree: "#d3cab6", dirt: "#c9a679",
@@ -190,7 +196,7 @@ const FITZROY: RegionConfig = {
   },
   // 렝가 숲 수목한계: OSM 숲 분포 고도 95~99 백분위 980~1,050 m (근처 토로 계곡 연구 950~1,100 m)
   shader: {
-    treeLine: 1020, scrubLine: 1120, screeH: 1250, granite: true, ice: true, fogBase: 400, peakH: 2500,
+    treeLine: 1020, scrubLine: 1120, screeH: 1250, granite: true, ice: true, fogBase: 400, peakH: 2500, snowLine: 1500,
     // 엘 찰텐: 동쪽 스텝의 누런 풀밭(오커) + 렝가 숲, 회색 화강암(층리 없음, 세로 균열), 첨봉 수직 벽은 짙은 회색, 눈·빙하는 푸른 흰색
     palette: {
       meadow: "#999a5c", meadowDry: "#c6ae6e", forest: "#3c583a", scrub: "#5b6a3f", scree: "#aaa59c", dirt: "#b99d74",
@@ -281,26 +287,30 @@ const FIORDLAND: RegionConfig = {
     const cl = L["Clinton Hut"];
     const sp = L["Sandfly Point"];
     const mp = L["Mitre Peak"];
+    const ms = L["Milford Sound"];
     return {
       mckinnon: { label: "매키넌 패스 (클린턴 계곡)", pos: eye(mk.x + 60, mk.z + 20, 6), target: new THREE.Vector3(bal.x + 2500, bal.y - 900, bal.z + 3500) },
       clinton: { label: "클린턴 계곡", pos: eye(cl.x - 600, cl.z - 1500, 90), target: new THREE.Vector3(mk.x, mk.y + 200, mk.z) },
       harris: { label: "해리스 새들 (홀리퍼드 계곡)", pos: eye(hs.x + 30, hs.z + 40, 6), target: new THREE.Vector3(ch.x, ch.y - 600, ch.z) },
       mackenzie: { label: "매켄지 호수", pos: eye(lm.x + 150, lm.z - 350, 25), target: new THREE.Vector3(lm.x - 200, lm.y + 300, lm.z + 1200) },
       keysummit: { label: "키 서밋", pos: eye(ks.x, ks.z, 5), target: new THREE.Vector3(ch.x, ch.y - 500, ch.z) },
-      milford: { label: "샌드플라이 포인트 (밀포드 사운드)", pos: eye(sp.x + 200, sp.z + 300, 40), target: new THREE.Vector3(mp.x, mp.y - 500, mp.z) },
+      // 프레시워터 만 앞 물 위에서 피오르 바깥(북서, 태즈먼해 쪽)을 봄: 왼쪽 마이터 피크, 오른쪽 보웬 폭포 쪽 절벽
+      sound: { label: "밀포드 사운드 (마이터 피크)", pos: eye(ms.x - 1260, ms.z - 1460, 16), target: new THREE.Vector3(ms.x - 6700, 250, ms.z - 7800) },
+      milford: { label: "샌드플라이 포인트 (밀포드 사운드)", pos: eye(sp.x + 420, sp.z - 150, 60), target: new THREE.Vector3(mp.x, mp.y - 900, mp.z) },
       aerial: { label: "항공 뷰", pos: new THREE.Vector3(mk.x + 9000, 3800, mk.z + 9000), target: new THREE.Vector3(mk.x + 6000, 900, mk.z - 2000) },
     };
   },
   // 수목한계: 남섬 남부 약 1,000~1,100 m (서쪽 습한 곳은 은너도밤나무, 동쪽은 산너도밤나무가 한계)
   shader: {
-    treeLine: 1050, scrubLine: 1200, screeH: 1300, granite: true, ice: true, fogBase: 200, peakH: 1750, forestOnSteep: true,
+    treeLine: 1050, scrubLine: 1200, screeH: 1300, granite: true, ice: true, fogBase: 200, peakH: 1750, snowLine: 1900, forestOnSteep: true, forestSteepMax: 70, // 밀포드 절벽은 70°까지 숲이 매달림
     // 피오르드랜드: 짙은 너도밤나무 숲, 황금빛 터석(tussock) 초지, 비에 젖은 짙은 회색 편마암·화강암, 고지대 설원
     palette: {
       meadow: "#9a9a58", meadowDry: "#c4a862", forest: "#2f4f33", scrub: "#5e6d3e", scree: "#9d9a93", dirt: "#a88f6c",
-      rockA: "#8f8c88", rockB: "#74716e", band: "#55524f", peak: "#cfccc5", wall: "#4d4c52", snow: "#f2f5f8",
+      rockA: "#7f8285", rockB: "#686c71", band: "#4f5357", peak: "#9a9ea2", wall: "#464a52", snow: "#f2f5f8", // v2.24 차가운 회색 화강암·편마암 (젖은 절벽이 흰 얼룩으로 뜨지 않게 정상 바위도 중간 회색)
     },
   },
   forest: { kind: "lenga", treeLine: 1050, density: 0.45 }, // 지도의 절반이 숲 → 나무 간격을 넓혀 삼각형 예산 안으로
+  sea: { level: 0 }, // 밀포드 사운드(피오르)·태즈먼해
   wind: 5,
   // DOC 길 표지: 주황색 삼각형
   trailMark: ["#e8742a", "#e8742a"],
@@ -411,7 +421,7 @@ const TMB: RegionConfig = {
   },
   // 수목한계: 샤모니·콩타민(북·서, 습함) 약 2,000~2,100 m, 이탈리아 베니·페레 계곡 2,200 m 안팎
   shader: {
-    treeLine: 2100, scrubLine: 2350, screeH: 2450, granite: true, ice: true, fogBase: 1100, peakH: 3300,
+    treeLine: 2100, scrubLine: 2350, screeH: 2450, granite: true, ice: true, fogBase: 1100, peakH: 3300, snowLine: 3100,
     // 몽블랑: 짙은 가문비·낙엽송 숲, 7월 초록 고산 초지, 회색 화강암(층리 없음)·편암, 흰 빙하. 돌로미티의 크림색 석회암과 구별
     palette: {
       meadow: "#7f9a52", meadowDry: "#a9a462", forest: "#2c4a32", scrub: "#4f6a3c", scree: "#a3a19c", dirt: "#9e8a6c",
@@ -572,7 +582,7 @@ const HAUTEROUTE: RegionConfig = {
   },
   // 수목한계: 건조한 발레 안쪽(아롤라·아니비에·마터탈) 약 2,200~2,300 m — 낙엽송·아롤라 잣나무(Pinus cembra)
   shader: {
-    treeLine: 2200, scrubLine: 2450, screeH: 2550, granite: true, ice: true, fogBase: 1600, peakH: 3500, rockSlope: 33,
+    treeLine: 2200, scrubLine: 2450, screeH: 2550, granite: true, ice: true, fogBase: 1600, peakH: 3500, snowLine: 3200, rockSlope: 33,
     // 발레: 건조한 남향 비탈의 황갈색 풀밭, 짙은 아롤라 잣나무 숲, 회청색 편마암·편암(층리 없음), 4,000 m 급 설원·빙하
     palette: {
       meadow: "#9c9a5e", meadowDry: "#bba274", forest: "#26402e", scrub: "#5a6a44", scree: "#a4a7a8", dirt: "#b8966a",
@@ -739,7 +749,7 @@ const ANNAPURNA: RegionConfig = {
   },
   // 수목한계: 성역 입구 데우랄리~MBC 사이 약 3,400~3,600 m (참나무·만병초·자작나무 → 위로 관목·초지)
   shader: {
-    treeLine: 3500, scrubLine: 4000, screeH: 4300, granite: true, ice: true, fogBase: 1300, peakH: 5400, forestOnSteep: true,
+    treeLine: 3500, scrubLine: 4000, screeH: 4300, granite: true, ice: true, fogBase: 1300, peakH: 5400, snowLine: 4900, forestOnSteep: true,
     // 안나푸르나 가을: 누렇게 익은 계단식 논(황록), 짙은 활엽수(참나무·만병초) 숲, 붉은 흙길, 회색 편마암, 흰 설산
     palette: {
       meadow: "#98935d", meadowDry: "#b99c60", forest: "#284432", scrub: "#5f6b3c", scree: "#a5a29d", dirt: "#a87c55",
@@ -863,7 +873,7 @@ const ALAI: RegionConfig = {
   },
   // 나무 없는 고산 초원(알라이 계곡 바닥 약 2,900 m ~ 4,000 m), 붉은 사암·역암 언덕, 회색 빙퇴석, 4,300 m 위 빙하·만년설
   shader: {
-    treeLine: 2700, scrubLine: 3600, screeH: 4100, granite: false, ice: true, fogBase: 3000, peakH: 5600,
+    treeLine: 2700, scrubLine: 3600, screeH: 4100, granite: false, ice: true, fogBase: 3000, peakH: 5600, snowLine: 4700,
     // 알라이: 밝은 유목 초원 초록·황록 스텝, 붉은 흙과 테라코타 사암, 회색 셰일·빙퇴석, 눈 흰색
     palette: {
       // v2.20 진우님 피드백(산·잔디 색이 이상함): 위성 사진(2024-07-26) 기준으로 — 차분한 올리브 초지, 누런 골짜기 바닥,
@@ -962,7 +972,7 @@ const INCA: RegionConfig = {
   },
   // 열대 고산: 우루밤바 골짜기(약 2,000~2,700 m) 운무림 → 수목한계 약 3,500 m → 푸나(이추 풀) → 화강암 → 5,000 m 넘는 설산
   shader: {
-    treeLine: 3500, scrubLine: 3850, screeH: 4500, granite: true, ice: true, fogBase: 2300, peakH: 4900, forestOnSteep: true, rockSlope: 38,
+    treeLine: 3500, scrubLine: 3850, screeH: 4500, granite: true, ice: true, fogBase: 2300, peakH: 4900, snowLine: 5000, forestOnSteep: true, rockSlope: 38,
     // 잉카 트레일: 짙은 에메랄드빛 운무림, 황갈색 이추(ichu) 풀 푸나, 회갈색 화강암, 붉은 흙길
     palette: {
       meadow: "#9c9558", meadowDry: "#b89d64", forest: "#26583a", scrub: "#6f7a3c", scree: "#a2988a", dirt: "#9a6e4a",
@@ -1070,7 +1080,7 @@ const EVEREST: RegionConfig = {
   },
   // 수목한계: 쿰부 약 3,900~4,000 m (블루파인·전나무·자작나무·만병초), 위로 향나무 관목 약 4,400 m, 4,600 m 위 너덜·빙퇴석
   shader: {
-    treeLine: 3950, scrubLine: 4400, screeH: 4700, granite: true, ice: true, fogBase: 2800, peakH: 6000,
+    treeLine: 3950, scrubLine: 4400, screeH: 4700, granite: true, ice: true, fogBase: 2800, peakH: 6000, snowLine: 5500,
     // 쿰부 10~11월: 마른 갈색 고산 초지, 짙은 침엽수, 회갈색 빙퇴석·편마암, 흰 설산
     palette: {
       meadow: "#988a69", meadowDry: "#ae9a7a", forest: "#2c4634", scrub: "#6c6542", scree: "#9a8e7f", dirt: "#a5876a",

@@ -27,7 +27,7 @@ export function setShaderOctaves(n: number) {
 /** 지역별 지형 고도대·암석 (region.ts) */
 const regionDefine = () => {
   const r = getRegion().shader;
-  return `#define TREE_LINE ${r.treeLine.toFixed(1)}\n#define SCRUB_LINE ${r.scrubLine.toFixed(1)}\n#define SCREE_H ${r.screeH.toFixed(1)}\n` + (r.granite ? "#define GRANITE\n" : "") + (r.forestOnSteep ? "#define FOREST_STEEP\n" : "");
+  return `#define TREE_LINE ${r.treeLine.toFixed(1)}\n#define SCRUB_LINE ${r.scrubLine.toFixed(1)}\n#define SCREE_H ${r.screeH.toFixed(1)}\n` + (r.granite ? "#define GRANITE\n" : "") + (r.forestOnSteep ? `#define FOREST_STEEP\n#define FOREST_STEEP_MAX ${(r.forestSteepMax ?? 60).toFixed(1)}\n` : "");
 };
 /** 렌더링 스타일 (style.ts). 재질을 만들기 전에 정한다 */
 let STYLE: RenderStyle = "lite";
@@ -269,11 +269,13 @@ export function injectAtmosphere(
         gl_FragColor.rgb = c * mix(0.9, 1.07, brush);
       }
       #endif
+      ${opts.terrain ? "gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * vec3(0.80, 0.86, 0.97) * terrainSnow * (1.0 - 0.6 * uNight)); // 그늘진 눈도 하늘빛을 받아 밝은 푸른 흰색 (v2.24)" : ""}
       ${opts.terrain ? "gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkColor, sableInk(vWPos, normalize(vWNor), terrainSlopeDeg));" : ""}
       vec3 V = vWPos - cameraPosition;
       float dist = length(V);
       vec3 rd = V / dist;
       float f = heightFog(dist, cameraPosition.y, rd);
+      ${opts.terrain ? "f *= 1.0 - 0.75 * terrainSnow; // 눈 덮인 봉우리는 먼 곳에서도 하얗게 (안개에 덜 묻힘)" : ""}
       // 안개 속에서는 그림자 띠도 흐려져 산줄기가 평평한 실루엣 층으로
       gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, diffuseColor.rgb * 0.9, 0.35), f * uFogFlatten);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor(rd), f);

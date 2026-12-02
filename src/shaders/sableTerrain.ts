@@ -50,6 +50,8 @@ export const sable = {
   uAnimeLit: { value: new THREE.Color(1, 1, 1) },
   uAnimeShadow: { value: new THREE.Color(0.5, 0.5, 0.6) },
   uAnimeSat: { value: 1.12 },
+  /** 성수기 설선(m): 위성 눈 래스터가 없는 곳(원경 지형 등)은 이 고도 위를 눈으로 (v2.24) */
+  uSnowLine: { value: 1e5 },
 };
 
 
@@ -86,7 +88,8 @@ export const sablePalette = {
 };
 
 /** 지역 팔레트를 uniform 에 넣음 (지역 입장 시) */
-export function setSablePalette(p: SablePaletteSpec, peakAltitude: number, rockSlope = 25) {
+export function setSablePalette(p: SablePaletteSpec, peakAltitude: number, rockSlope = 25, snowLine = 1e5) {
+  sable.uSnowLine.value = snowLine;
   const set = (u: { value: THREE.Color }, hex: string) => u.value.set(hex); // three 는 hex 를 sRGB 로 보고 선형으로 바꿈
   set(sablePalette.uColMeadow, p.meadow);
   set(sablePalette.uColMeadowDry, p.meadowDry);
@@ -220,6 +223,8 @@ uniform vec4 uSlopeStops;
 float terrainSlopeDeg = 0.0; // 잉크 계산에서 다시 씀
 float terrainLines = 0.0; // Sable 애니: 색 덩어리 윤곽·지층 붓선 잉크 (0~1)
 float terrainForest = 0.0; // 숲 덮임 (FOREST_STEEP: 바위 위에 다시 칠함)
+float terrainSnow = 0.0; // 눈 덮임 (안개에 덜 묻히게, v2.24)
+uniform float uSnowLine;
 // 값 x 가 e 를 지나는 자리에 화면 약 w px 굵기의 선. 먼 곳에서 경계가 화면에 촘촘해지면 저절로 옅어짐
 float inkEdge(float x, float e, float w){
   float fw = max(fwidth(x), 1e-5);
@@ -367,7 +372,7 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 #if defined(FOREST_STEEP) && defined(TERRAIN_VEG)
   // 절벽에 붙은 숲 (피오르드랜드 너도밤나무 등): 60° 까지는 바위 대신 숲 색
   {
-    float fs = terrainForest * (1.0 - aastep(60.0, slopeDeg + (n2 - 0.5) * 8.0));
+    float fs = terrainForest * (1.0 - aastep(FOREST_STEEP_MAX, slopeDeg + (n2 - 0.5) * 8.0));
 #ifdef SABLE_ANIME
     col = mix(col, uColForest, fs);
 #else
@@ -390,7 +395,16 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   vec3 snowC = mix(uColSnow, uColSnow * vec3(0.8, 0.9, 1.0), aastep(0.62, n2)); // 푸른 빙하 얼룩
 #endif
   col = mix(col, snowC, iceAmt * (1.0 - extreme * 0.75));
+  terrainSnow = iceAmt * (1.0 - extreme * 0.75);
 #endif
+  {
+    // 성수기 설선 (v2.24): 위성 눈 래스터가 없는 원경 지형·지역은 고도로 (가파른 벽은 눈이 덜 붙음).
+    // 위성 래스터가 있는 근경도 설선 위 완만한 곳은 눈 — 촬영일에 구름·그늘로 빠진 눈 보충
+    float sl = uSnowLine + (n1 - 0.5) * 260.0 + max(slopeDeg - 38.0, 0.0) * 28.0;
+    float snowE = aastep(sl, h) * (1.0 - aastep(62.0, slopeDeg));
+    col = mix(col, uColSnow, snowE);
+    terrainSnow = max(terrainSnow, snowE);
+  }
 
 #ifdef STYLE_REAL
   // 실사: 위성 색(Sentinel-2, DEM 으로 촬영 당시 그늘을 지운 알베도). 절벽은 위성에 거의 안 찍히므로 바위색·층리를 섞음

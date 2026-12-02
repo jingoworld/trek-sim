@@ -19,6 +19,7 @@ import { sable } from "../shaders/sableTerrain";
 import TrailProps from "./TrailProps";
 import LevelUpFx from "./LevelUpFx";
 import Animals from "./Animals";
+import Sea from "./Sea";
 import Huts from "./Huts";
 import Forest from "./Forest";
 import Grass from "./Grass";
@@ -443,7 +444,8 @@ function useViewpoints(data: TerrainData) {
   return useMemo(() => {
     const L = Object.fromEntries(data.landmarks.map((l) => [l.name, l]));
     const ground = (x: number, z: number) => terrainHeight(data, x, z);
-    const eye = (x: number, z: number, up = 1.7) => new THREE.Vector3(x, ground(x, z) + up, z);
+    // 바다 위 시점은 수면 기준 (v2.24: 물속 지면 기준이면 카메라가 물에 잠김)
+    const eye = (x: number, z: number, up = 1.7) => new THREE.Vector3(x, Math.max(ground(x, z), data.sea ? data.sea.level : -1e9) + up, z);
     return getRegion().views(L, eye);
   }, [data]);
 }
@@ -622,6 +624,7 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
       <Animals data={data} density={q.decimate === 1 ? 1 : 0.6} />
       <Huts buildings={data.features.buildings} viewDist={q.buildingDist} />
       <Lakes data={data} />
+      {data.sea && <Sea data={data} />}
       <RouteMarkers data={data} stride={q.corridorStride} />
       <Labels data={data} />
       <CameraRig data={data} />
