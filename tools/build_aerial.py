@@ -417,15 +417,25 @@ def build_tile(i, j):
     lum = lambda c: c[..., 0] * 0.2126 + c[..., 1] * 0.7152 + c[..., 2] * 0.0722  # noqa: E731
     # 항공사진은 보정된 밝은 사진이라 Sentinel 반사율보다 2~3배 밝음 → 타일 전체 배율은 자유롭게, 지역 배율만 제한
     rl = lum(blurS) / np.maximum(lum(blurA), 1e-4)
-    g0 = float(np.median(rl[w > 0.5])) if (w > 0.5).any() else 1.0
+    g_raw = float(np.median(rl[w > 0.5])) if (w > 0.5).any() else 1.0
+    # 보통 0.3~0.65. 1.3 보다 크면 사진이 아주 어두운 것(골짜기 그늘·오래된 사진) — 억지로 밝히면 잡티·청록빛이 생김
+    g0 = float(np.clip(g_raw, 0.2, 1.3))
     gl = g0 * np.clip(rl / g0, 0.6, 1.6)
+    # 믿음: 타일 배율이 범위를 벗어난 만큼, 화소 배율이 제한에 걸린 만큼, 사진이 깊은 그늘(어두움)인 만큼 Sentinel 쪽으로
+    lg2 = math.log(2.0)
+    t_tile = max(0.0, 1.0 - abs(math.log(g_raw / g0)) / lg2)
+    t_pix = np.clip(1.0 - np.abs(np.log(np.maximum(rl, 1e-4) / gl)) / lg2, 0, 1)
+    t_dark = np.clip((lum(A) - 0.004) / 0.02, 0, 1)
+    w = w * t_tile * gaussian_filter(t_pix * t_dark, 3)
     gc = np.clip((blurS / np.maximum(lum(blurS), 1e-4)[..., None]) / np.maximum(blurA / np.maximum(lum(blurA), 1e-4)[..., None], 1e-4), 0.8, 1.25)
     M = A * gl[..., None] * gc
+    if w[core].mean() < 0.1:
+        return None  # 거의 Sentinel 이면 타일을 두지 않음
     out = M * w[..., None] + S * (1 - w[..., None])
     img = (to_srgb(out[core]) * 255 + 0.5).astype(np.uint8)
     buf = io.BytesIO()
     Image.fromarray(img, "RGB").save(buf, "JPEG", quality=78, optimize=True, progressive=False)
-    return dict(i=i, j=j, cov=round(cov, 3), src=used, jpg=buf.getvalue(), gain=g0)
+    return dict(i=i, j=j, cov=round(cov, 3), src=used, jpg=buf.getvalue(), gain=g_raw, trust=round(float(w[core].mean()), 3))
 
 
 def main():

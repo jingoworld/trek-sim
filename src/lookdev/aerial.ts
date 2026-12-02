@@ -53,6 +53,8 @@ export const aerialUniforms = {
   uAerGrid: { value: new THREE.Vector4(0, 0, 1024, 0) },
   /** 칸 수 nx, nz */
   uAerN: { value: new THREE.Vector2(1, 1) },
+  /** 카메라에서 이 거리(m)까지 항공사진, 그 밖은 Sentinel (x 시작, y 끝) — 올라온 타일 범위 안에서 부드럽게 */
+  uAerFade: { value: new THREE.Vector2(1000, 1400) },
 };
 
 /** 타일 로딩 거리(m): 카메라에서 이 안의 타일만 (가까운 순으로 SLOTS 장) */
@@ -73,6 +75,7 @@ export class AerialStream {
   private lastPlan = new THREE.Vector2(1e9, 1e9);
   private disposed = false;
   private inited = false;
+  private radius = RADIUS;
   private pendingUploads: { cell: number; bmp: ImageBitmap }[] = [];
 
   constructor(idx: AerialIndex, slots: number) {
@@ -105,6 +108,9 @@ export class AerialStream {
     aerialUniforms.uAerIdx.value = cells;
     aerialUniforms.uAerGrid.value.set(idx.x0, idx.z0, idx.tile, 1);
     aerialUniforms.uAerN.value.set(idx.nx, idx.nz);
+    // 층 수가 적으면(휴대폰) 타일을 가까이만 올리므로 섞는 거리도 줄임
+    this.radius = slots >= 32 ? RADIUS : slots >= 20 ? 1100 : 700;
+    aerialUniforms.uAerFade.value.set(this.radius * 0.62, this.radius * 0.92);
   }
 
   dispose() {
@@ -173,7 +179,7 @@ export class AerialStream {
     const { x0, z0, tile, nx, nz } = this.idx;
     const ci = Math.floor((cam.x - x0) / tile);
     const cj = Math.floor((cam.z - z0) / tile);
-    const r = Math.ceil(RADIUS / tile) + 1;
+    const r = Math.ceil(this.radius / tile) + 1;
     const out: [number, number][] = [];
     for (let j = Math.max(0, cj - r); j <= Math.min(nz - 1, cj + r); j++)
       for (let i = Math.max(0, ci - r); i <= Math.min(nx - 1, ci + r); i++) {
@@ -183,7 +189,7 @@ export class AerialStream {
         const dx = Math.max(x0 + i * tile - cam.x, 0, cam.x - (x0 + (i + 1) * tile));
         const dz = Math.max(z0 + j * tile - cam.z, 0, cam.z - (z0 + (j + 1) * tile));
         const d = Math.hypot(dx, dz);
-        if (d < RADIUS) out.push([d, c]);
+        if (d < this.radius) out.push([d, c]);
       }
     out.sort((a, b) => a[0] - b[0]);
     return out.slice(0, this.slots).map((o) => o[1]);
@@ -231,7 +237,7 @@ export class AerialStream {
 
 /** 셰이더: 항공사진 색(rgb)과 비중(a). TERRAIN_VEG·STYLE_REAL 지형 셰이더에 들어감 */
 export const AERIAL_GLSL = /* glsl */ `
-uniform highp sampler2DArray uAer; uniform highp sampler2D uAerIdx; uniform vec4 uAerGrid; uniform vec2 uAerN;
+uniform highp sampler2DArray uAer; uniform highp sampler2D uAerIdx; uniform vec4 uAerGrid; uniform vec2 uAerN; uniform vec2 uAerFade;
 float aerSlot(ivec2 c){
   if (c.x < 0 || c.y < 0 || c.x >= int(uAerN.x) || c.y >= int(uAerN.y)) return 0.0;
   return floor(texelFetch(uAerIdx, c, 0).r * 255.0 + 0.5);
@@ -248,7 +254,7 @@ vec4 aerialSample(vec3 p){
   vec3 col = textureGrad(uAer, vec3(f, s - 1.0), gdx, gdy).rgb;
   // 이웃 칸에 사진이 없으면 그쪽 가장자리 40 m 에서 Sentinel 로 섞음
   float E = 40.0 / uAerGrid.z;
-  float w = 1.0;
+  float w = 1.0 - smoothstep(uAerFade.x, uAerFade.y, length(p.xz - cameraPosition.xz));
   if (aerSlot(c + ivec2(-1, 0)) < 0.5) w *= smoothstep(0.0, E, f.x);
   if (aerSlot(c + ivec2(1, 0)) < 0.5) w *= smoothstep(0.0, E, 1.0 - f.x);
   if (aerSlot(c + ivec2(0, -1)) < 0.5) w *= smoothstep(0.0, E, f.y);
