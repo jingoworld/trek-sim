@@ -351,6 +351,9 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 #ifdef CORRIDOR_MESH
   wallish = 0.0;
 #endif
+#ifdef STYLE_REAL
+  wallish = 0.0; // 실사(v2.27): 코드로 그린 지층 띠 없음 — 위성·항공 사진이 실제 결을 보여 줌 (가로 줄무늬 원인)
+#endif
   float band = aaband(0.74, sh) * bandFade * wallish;
   rock = mix(rock, uColBand, band);
   // 가는 지층 (7 m)
@@ -359,6 +362,9 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 #endif
   // 세로 물자국 (가파른 벽)
   float streak = aastep(0.7, vnoise(vec3(p.x * 0.045, p.y * 0.003, p.z * 0.045))) * aastep(45.0, slopeDeg);
+#ifdef STYLE_REAL
+  streak = 0.0;
+#endif
   rock = mix(rock, rock * 0.72, streak);
 #endif
   col = mix(col, rock, rockAmt);
@@ -429,10 +435,13 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     bed = 0.0;
 #endif
     vec3 rockR = rock * mix(0.75, 1.0, smoothstep(0.08, 0.3, sl)) * 0.6;
+    bed = 0.0; // v2.27: 층리 띠 제거 (규칙적인 가로 줄무늬로 보였음)
     rockR *= mix(1.0, 0.84, bed * (1.0 - smoothstep(0.1, 0.6, fwidth(h / 11.0))));
     rockR *= mix(0.72, 1.12, detailTri(p, n, 47.0).b) * mix(vec3(1.0), vec3(1.05, 0.98, 0.86), smoothstep(0.5, 0.8, n1));
     bool inSat = vuv.x > 0.0 && vuv.x < 1.0 && vuv.y > 0.0 && vuv.y < 1.0;
-    col = inSat ? mix(sat * 0.92, rockR, rockAmt * 0.85) : col * 0.6;
+    // v2.27: 위성 색을 주로 쓰고(구글 어스처럼 사진 그대로), 위성에 잘 안 찍히는 가파른 벽(55°+)만 바위색을 조금 섞음
+    float wallMix = smoothstep(50.0, 70.0, slopeDeg) * 0.45;
+    col = inSat ? mix(sat * 0.92, mix(sat * 0.92, rockR, 0.5), wallMix) : col * 0.6;
   }
 #else
   col *= 0.6; // 원경 지형 (위성 범위 밖): 위성 색 평균 밝기에 맞춤
@@ -441,8 +450,10 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     // 가까이서 보이는 표면 변화: 얼룩·자갈·풀포기 (디테일 텍스처, 3 m · 21 m · 140 m 주기)
     vec4 d1 = detailTri(p, n, 3.1);
     vec4 d2 = detailTri(p, n, 21.0);
-    float cav = mix(0.62, 1.12, smoothstep(0.15, 0.75, d1.b));
-    col *= mix(1.0, cav, mix(0.6, 1.0, rockAmt)) * mix(0.74, 1.18, d2.a) * mix(0.72, 1.15, detailTri(p, n, 140.0).b);
+    // v2.27: 디테일 무늬는 가까이서만(위성 사진을 덮어 흙탕물처럼 보이던 것) — 300 m 부터 옅어져 1.5 km 밖은 사진 그대로
+    float dNear = 1.0 - smoothstep(300.0, 1500.0, length(cameraPosition - p));
+    float cav = mix(0.72, 1.1, smoothstep(0.15, 0.75, d1.b));
+    col *= mix(1.0, mix(1.0, cav, mix(0.6, 1.0, rockAmt)) * mix(0.86, 1.1, d2.a), dNear) * mix(0.93, 1.05, detailTri(p, n, 140.0).b);
     col *= mix(1.0, mix(0.6, 1.05, smoothstep(0.2, 0.7, d1.b) * smoothstep(0.1, 0.6, d2.b)), screeAmt * (1.0 - rockAmt));
     float grassy = (1.0 - rockAmt) * (1.0 - screeAmt) * smoothstep(0.03, 0.08, col.g - col.b);
     col = mix(col, col * vec3(1.18, 1.05, 0.7), grassy * smoothstep(0.55, 0.8, d1.a) * 0.6);
