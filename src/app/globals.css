@@ -130,7 +130,7 @@ body {
   background: #f3e6c8; color: #2a2a2a; font-weight: 800; font-size: 19px; text-align: center;
 }
 .badge .lv small { display: block; font-size: 9px; font-weight: 700; opacity: .7; margin-bottom: -6px; }
-.badge .meta { width: 170px; }
+.badge .meta { width: 210px; }
 .badge .xpbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.18); overflow: hidden; }
 .badge .xpbar div { height: 100%; background: linear-gradient(90deg, #8fd694, #f3e6c8); border-radius: 3px; transition: width .4s; }
 .badge .row { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -604,4 +604,47 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .wd-body { grid-template-columns: minmax(0, 1fr); }
   .wd-left .char-preview { height: 240px; }
   .wardrobe .items { max-height: none; }
+}
+
+/* ---------- v2.21 레벨 업 · 완주 도장 ---------- */
+.levelup.big { top: 38%; padding: 22px 40px 18px; min-width: 300px; overflow: hidden; pointer-events: auto; cursor: pointer;
+  background: radial-gradient(ellipse at 50% 0%, rgba(242, 193, 78, .35), rgba(20, 26, 38, .88) 70%);
+  border: 1px solid rgba(242, 193, 78, .6); animation: lvPop .55s cubic-bezier(.2, 1.4, .4, 1); }
+.levelup.big strong { font-size: 46px; text-shadow: 0 0 18px rgba(242, 193, 78, .8); }
+.levelup.big em { display: block; font-style: normal; color: #f2c14e; font-weight: 700; margin-bottom: 8px; }
+.levelup.big ul { list-style: none; margin: 0; padding: 0; font-size: 13px; text-align: left; }
+.levelup.big li { margin: 3px 0; opacity: .85; }
+.levelup.big li.new { opacity: 1; color: #ffe7a6; }
+.levelup.big li.new::before { content: "NEW  "; font-size: 10px; color: #7cc6a4; font-weight: 700; }
+.levelup.big .next { margin-top: 10px; font-size: 12px; opacity: .7; }
+@keyframes lvPop { 0% { transform: translate(-50%, -50%) scale(.6); opacity: 0 } 100% { transform: translate(-50%, -50%) scale(1); opacity: 1 } }
+.confetti { position: absolute; inset: 0; pointer-events: none; }
+.confetti i { position: absolute; top: -10px; width: 7px; height: 11px; border-radius: 2px; opacity: 0; animation: confetti 2.4s ease-in forwards; }
+@keyframes confetti { 0% { transform: translateY(0) rotate(0); opacity: 1 } 100% { transform: translateY(260px) rotate(540deg); opacity: 0 } }
+
+.stampbanner { position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%); z-index: 31; text-align: center; color: #fff;
+  padding: 16px 30px; border-radius: 18px; background: rgba(20, 26, 38, .82); cursor: pointer; animation: lvPop .5s ease-out; }
+.stampbanner small { letter-spacing: .15em; font-size: 11px; color: #f3e6c8; }
+.stampbanner .stamp { margin: 10px auto 6px; animation: stampHit .45s .15s cubic-bezier(.3, 1.6, .5, 1) both; }
+.stampbanner p { margin: 0; font-size: 13px; }
+@keyframes stampHit { 0% { transform: scale(2.2) rotate(-25deg); opacity: 0 } 100% { transform: scale(1) rotate(-12deg); opacity: 1 } }
+.stamp { border: 3px double; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  text-align: center; transform: rotate(-12deg); background: rgba(255, 252, 244, .95); padding: 6px; box-sizing: border-box; }
+.stamp b { font-size: 12px; line-height: 1.15; margin: 2px 0; }
+.stamp small { font-size: 9px; letter-spacing: .05em; opacity: .8; }
+.stamp.off { filter: grayscale(1); opacity: .35; }
+.stampbook { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 16px; padding: 16px; }
+.stampcell { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; color: #555; }
+.badge .title { font-size: 11px; color: #f3e6c8; margin-top: 3px; text-shadow: 0 1px 2px rgba(0,0,0,.5); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.badge .title span { opacity: .75; }
+.badge .row button { white-space: nowrap; }
+.levelup.big { top: 30%; }
+/* 휴대폰 가로 화면: 카드를 작게, 화면 위쪽에 (캐릭터를 가리지 않게) */
+@media (max-height: 520px) {
+  .levelup.big { top: 34%; padding: 10px 20px 10px; min-width: 0; max-width: 70vw; transform-origin: 50% 0; }
+  .levelup.big strong { font-size: 30px; }
+  .levelup.big ul { font-size: 11px; }
+  .levelup.big .next { display: none; }
+  .stampbanner { top: 30%; padding: 8px 18px; }
+  .stampbanner .stamp { width: 96px !important; height: 96px !important; }
 }

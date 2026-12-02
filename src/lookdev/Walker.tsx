@@ -585,7 +585,9 @@ export default function Walker({ data }: { data: TerrainData }) {
     if (ws.moving && sprint > 1) drain += SPRINT_DRAIN;
     // 쇠줄 구간은 경사 대신 '오르는 속도'로: 수직 500 m/h ≈ 등산로 경사 0.4(약 22°)를 걷는 정도의 부담
     const drainSlope = railSgn !== 0 || kindNow === 1 ? Math.min(slopeNow, 0.4) : slopeNow;
-    if (ws.moving && drainSlope > 0.15) drain += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * (trail || kindNow === 1 ? 1 : 1.6);
+    // 고도(v2.21): 해발 3,000 m 위 오르막은 숨이 차서 체력이 더 듦 (5,500 m 에서 최대 +60%) — 레벨 능력 '고소 적응'이 줄임
+    const thin = 1 + THREE.MathUtils.clamp((ws.pos.y - 3000) / 2500, 0, 1) * 0.6 * (1 - stats.acclim);
+    if (ws.moving && drainSlope > 0.15) drain += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * thin * (trail || kindNow === 1 ? 1 : 1.6);
     if (ws.moving && !trail) drain += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
     if (drain > 0) stamina.current -= drain * dt;
     else stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;

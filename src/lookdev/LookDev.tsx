@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { formatHour, sunAt, worldHour } from "./worldClock";
 import { getRegion } from "./region";
-import { CoursePicker, GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
+import { CoursePicker, GainsFeed, GearPanel, LevelUpBanner, PlayerBadge, StampBanner, StampBook } from "../game/GameUI";
 import CoursePanel from "./CoursePanel";
 import { connectable, courseTitle, reverseCourse } from "./courseDir";
 import { walkState } from "./walk";
@@ -127,7 +127,7 @@ export default function LookDev() {
   }, [quality, style]);
 
   // 패널을 열면 마우스 커서가 보이도록 포인터 잠금 해제
-  const openPanel = (p: "gear" | "courses" | "album") => {
+  const openPanel = (p: "gear" | "courses" | "album" | "stamps") => {
     if (document.pointerLockElement) document.exitPointerLock();
     s.setPanel(p);
   };
@@ -175,13 +175,15 @@ export default function LookDev() {
           {raw && s.mode === "walk" && s.finished && <ContinuePanel data={raw} />}
           <WorldClockChip offset={s.timeOffset} />
           <GuideToast />
-          <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} />
+          <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} onStamps={() => openPanel("stamps")} />
         </>
       )}
       <GainsFeed />
       <LevelUpBanner />
+      <StampBanner />
       {s.panel === "gear" && <GearPanel onClose={() => s.setPanel(null)} />}
       {s.panel === "album" && <AlbumPanel onClose={() => s.setPanel(null)} />}
+      {s.panel === "stamps" && <StampBook onClose={() => s.setPanel(null)} />}
       {s.panel === "courses" && (
         <CoursePicker
           onClose={() => s.setPanel(null)}

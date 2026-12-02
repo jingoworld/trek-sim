@@ -17,6 +17,7 @@ import { StyleEffect, styleFx } from "./StyleEffect";
 import { STYLE_SPEC, type RenderStyle } from "./style";
 import { sable } from "../shaders/sableTerrain";
 import TrailProps from "./TrailProps";
+import LevelUpFx from "./LevelUpFx";
 import Huts from "./Huts";
 import Forest from "./Forest";
 import Grass from "./Grass";
@@ -622,6 +623,7 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
       <RouteMarkers data={data} stride={q.corridorStride} />
       <Labels data={data} />
       <CameraRig data={data} />
+      <LevelUpFx />
       <Walker data={data} />
       <Caves data={data} />
       <PhotoMarkers data={data} />

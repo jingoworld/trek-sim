@@ -67,7 +67,7 @@ interface LookDevState {
   screen: "globe" | "region";
   region: string; // 지금 들어온 지역 (region.ts 의 id)
   enterRegion: (id: string) => void;
-  panel: null | "gear" | "courses" | "album";
+  panel: null | "gear" | "courses" | "album" | "stamps";
   /** 사진 찍기 중인 명소 id (null = 아님) */
   photo: string | null;
   /** 사진에 내 캐릭터를 넣을까 */
@@ -99,7 +99,7 @@ interface LookDevState {
   restart: () => void;
   setPointerLocked: (v: boolean) => void;
   setScreen: (s: "globe" | "region") => void;
-  setPanel: (p: null | "gear" | "courses" | "album") => void;
+  setPanel: (p: null | "gear" | "courses" | "album" | "stamps") => void;
   setPhoto: (id: string | null) => void;
   togglePhotoPerson: () => void;
   resume: () => void;

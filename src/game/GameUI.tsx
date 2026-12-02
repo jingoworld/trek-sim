@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { getRegion } from "../lookdev/region";
-import { CAI_INFO, COURSES, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG_LABEL, WEAR_SLOTS, type Gear, type Slot } from "./catalog";
+import { CAI_INFO, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG_LABEL, WEAR_SLOTS, type Gear, type Slot } from "./catalog";
 import { ALL_HAIR_STYLES, defaultAppearance, HAIR_COLORS } from "./appearance";
 import CharacterPreview from "./CharacterPreview";
+import { nextUnlock, stampProgress, STAMPS, titleOf, unlocksAt, type Stamp } from "./rewards";
 import {
   computeStats,
   courseLock,
@@ -43,9 +44,10 @@ function useLevel() {
 }
 
 // ---------- 왼쪽 위: 레벨·경험치·포인트 ----------
-export function PlayerBadge({ onGear, onCourses }: { onGear: () => void; onCourses: () => void }) {
+export function PlayerBadge({ onGear, onCourses, onStamps }: { onGear: () => void; onCourses: () => void; onStamps?: () => void }) {
   const { level, frac, toNext } = useLevel();
   const points = useProfile((s) => s.points);
+  const next = nextUnlock(level, MAX_LEVEL);
   return (
     <div className="badge">
       <div className="lv" aria-label={`레벨 ${level}`}>
@@ -60,6 +62,11 @@ export function PlayerBadge({ onGear, onCourses }: { onGear: () => void; onCours
           <span>{fmtInt(points)} P</span>
           <button onClick={onGear}>꾸미기</button>
           <button onClick={onCourses}>코스</button>
+          {onStamps && <button onClick={onStamps}>도장</button>}
+        </div>
+        <div className="title" title={next ? next.items.join(" · ") : ""}>
+          {titleOf(level)}
+          {next && <span> · Lv{next.level}: {next.items[0].split(":")[0]}</span>}
         </div>
       </div>
     </div>
@@ -85,26 +92,129 @@ export function GainsFeed() {
   );
 }
 
-// ---------- 레벨 업 ----------
+// ---------- 레벨 업 (v2.21: 크게 · 칭호 · 새로 열린 것 · 다음 보상 · 소리) ----------
+/** 짧은 축하음 (Web Audio, 파일 없음). 브라우저가 소리를 막으면 조용히 넘어감 */
+export function playChime(kind: "level" | "stamp" = "level") {
+  try {
+    const AC = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!AC) return;
+    const ac = new AC();
+    const notes = kind === "level" ? [523.25, 659.25, 783.99, 1046.5] : [392, 523.25, 659.25];
+    notes.forEach((f, i) => {
+      const o = ac.createOscillator();
+      const g = ac.createGain();
+      o.type = "triangle";
+      o.frequency.value = f;
+      const t = ac.currentTime + i * 0.11;
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(0.12, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+      o.connect(g).connect(ac.destination);
+      o.start(t);
+      o.stop(t + 0.65);
+    });
+    setTimeout(() => ac.close(), 1500);
+  } catch {
+    /* 소리 없이 */
+  }
+}
+
+const CONFETTI = Array.from({ length: 22 }, (_, i) => i);
+
 export function LevelUpBanner() {
   const lv = useProfile((s) => s.levelUp);
   const clear = useProfile((s) => s.clearLevelUp);
   useEffect(() => {
     if (lv === null) return;
-    const t = setTimeout(clear, 4500);
+    playChime("level");
+    const t = setTimeout(clear, 7000);
     return () => clearTimeout(t);
   }, [lv, clear]);
   if (lv === null) return null;
-  const unlocks = [
-    ...GEAR.filter((g) => g.level === lv && g.cost > 0 && g.brand).slice(0, 3).map((g) => `${g.brand} ${g.name} 구매 가능`),
-    ...COURSES.filter((c) => c.level === lv).map((c) => `${c.name} 레벨 조건 충족`),
-    ...(lv === 5 ? ["자동 걷기 해금"] : []),
-  ];
+  const unlocks = unlocksAt(lv);
+  const next = nextUnlock(lv, MAX_LEVEL);
   return (
-    <div className="levelup" role="status">
+    <div className="levelup big" role="status" onClick={clear}>
+      <div className="confetti" aria-hidden>
+        {CONFETTI.map((i) => (
+          <i key={i} style={{ left: `${(i * 37) % 100}%`, animationDelay: `${(i % 7) * 0.12}s`, background: ["#f2c14e", "#e86a5a", "#7cc6a4", "#6aa5e8", "#fff"][i % 5] }} />
+        ))}
+      </div>
       <small>LEVEL UP</small>
       <strong>레벨 {lv}</strong>
-      <p>보행 속도 +1%{unlocks.length ? ` · ${unlocks.join(" · ")}` : ""}</p>
+      <em>{titleOf(lv)}</em>
+      <ul>
+        <li>보행 속도 +1% · 최대 체력 +2</li>
+        {unlocks.map((u) => (
+          <li key={u} className="new">{u}</li>
+        ))}
+      </ul>
+      {next && (
+        <p className="next">
+          다음 보상 · 레벨 {next.level}: {next.items[0]}
+        </p>
+      )}
+    </div>
+  );
+}
+
+// ---------- 지역 완주 도장 ----------
+function StampMark({ st, earned, size = 92 }: { st: Stamp; earned: boolean; size?: number }) {
+  return (
+    <div className={`stamp ${earned ? "on" : "off"}`} style={{ width: size, height: size, borderColor: st.color, color: st.color }}>
+      <small>{st.region}</small>
+      <b>{st.name}</b>
+      <small>{earned ? "완주" : "미완주"}</small>
+    </div>
+  );
+}
+
+export function StampBanner() {
+  const id = useProfile((s) => s.stampEarned);
+  const clear = useProfile((s) => s.clearStamp);
+  useEffect(() => {
+    if (!id) return;
+    playChime("stamp");
+    const t = setTimeout(clear, 6500);
+    return () => clearTimeout(t);
+  }, [id, clear]);
+  const st = STAMPS.find((x) => x.id === id);
+  if (!st) return null;
+  return (
+    <div className="stampbanner" role="status" onClick={clear}>
+      <small>완주 도장 획득</small>
+      <StampMark st={st} earned size={140} />
+      <p>
+        +{st.xp} XP · +{st.pt} P
+      </p>
+    </div>
+  );
+}
+
+export function StampBook({ onClose }: { onClose: () => void }) {
+  const completed = useProfile((s) => s.completed);
+  const got = STAMPS.filter((st) => stampProgress(st, completed).earned).length;
+  return (
+    <div className="modal" role="dialog" aria-label="완주 도장" onClick={onClose}>
+      <div className="sheet wide" onClick={(e) => e.stopPropagation()}>
+        <header>
+          <h2>완주 도장 · {got} / {STAMPS.length}</h2>
+          <button className="x" onClick={onClose} aria-label="닫기">✕</button>
+        </header>
+        <div className="stampbook">
+          {STAMPS.map((st) => {
+            const pr = stampProgress(st, completed);
+            return (
+              <div key={st.id} className="stampcell">
+                <StampMark st={st} earned={pr.earned} />
+                <span>
+                  {pr.done} / {pr.total} 코스 · +{st.xp} XP
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </div>
     </div>
   );
 }

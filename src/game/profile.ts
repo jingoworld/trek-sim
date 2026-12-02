@@ -1,3 +1,4 @@
+import { newStamps } from "./rewards";
 import { create } from "zustand";
 import { createJSONStorage, persist, type StateStorage } from "zustand/middleware";
 import { gearOf, LEGACY_GEAR, parseRef, STARTER, STARTER_OWNED, type Course, type Gear, type Slot, type Tag } from "./catalog";
@@ -37,6 +38,8 @@ export interface Stats {
   staminaMax: number;
   regen: number;
   light: number; // 0 없음, 1 헤드랜턴, 2 강력
+  /** 고소 적응 (v2.21 레벨 능력): 해발 3,000 m 위 오르막에서 더 드는 체력을 줄이는 비율 0~1 */
+  acclim: number;
   tags: Set<Tag>;
 }
 
@@ -50,6 +53,7 @@ export function computeStats(level: number, equipped: Record<Slot, string>, mast
     staminaMax: 100 + 2 * (level - 1),
     regen: 1,
     light: 0,
+    acclim: level >= 20 ? 0.75 : level >= 10 ? 0.5 : 0,
     tags: new Set(),
   };
   for (const ref of Object.values(equipped)) {
@@ -139,6 +143,9 @@ interface ProfileState {
   // 일시 상태 (저장 안 함)
   gains: Gain[];
   levelUp: number | null;
+  /** 방금 받은 지역 완주 도장 id (알림용, 저장 안 함) */
+  stampEarned: string | null;
+  clearStamp: () => void;
   addWalk: (meters: number, ascent: number, offTrailFrac?: number) => void;
   award: (xp: number, pt: number, label?: string) => void;
   completeCourse: (id: string, seconds: number) => void;
@@ -206,6 +213,7 @@ export const useProfile = create<ProfileState>()(
         character: null,
         gains: [],
         levelUp: null,
+        stampEarned: null,
         setCharacter: (character) => set({ character }),
         load: (character, saved) => set({ ...fresh(), ...migrateRefs(saved ?? {}), character, gains: [], levelUp: null }),
         addWalk: (meters, ascent, offTrailFrac = 0) => {
@@ -225,16 +233,17 @@ export const useProfile = create<ProfileState>()(
           set((s) => ({ gains: [...s.gains.slice(-3), { id: gainSeq++, xp, pt, label }] }));
         },
         completeCourse: (id, seconds) => {
-          set((s) => {
-            const prev = s.completed[id];
-            return {
-              completed: {
-                ...s.completed,
-                [id]: { count: (prev?.count ?? 0) + 1, best: prev ? Math.min(prev.best, seconds) : seconds },
-              },
-            };
-          });
+          const before = get().completed;
+          const prev = before[id];
+          const completed = { ...before, [id]: { count: (prev?.count ?? 0) + 1, best: prev ? Math.min(prev.best, seconds) : seconds } };
+          set({ completed });
+          // 지역 완주 도장 (v2.21): 새로 모은 도장마다 보너스 경험치·포인트 + 큰 알림
+          for (const st of newStamps(before, completed)) {
+            addXp(st.xp, st.pt);
+            set((s) => ({ stampEarned: st.id, gains: [...s.gains.slice(-3), { id: gainSeq++, xp: st.xp, pt: st.pt, label: `완주 도장: ${st.name}` }] }));
+          }
         },
+        clearStamp: () => set({ stampEarned: null }),
         buy: (ref) => {
           const { gear: g, swatch } = parseRef(ref);
           const s = get();
