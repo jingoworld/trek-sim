@@ -9,6 +9,7 @@ import { getRegion } from "./region";
 import { terrainHeight, type TerrainData } from "./terrainData";
 import { walkState } from "./walk";
 import { DEV_MODE } from "../game/profile";
+import { useLookDev } from "./store";
 
 /**
  * 동물 NPC (v2.22). 무료 동물 에셋(Quaternius CC0 등)은 이 환경에서 내려받을 수 없고(FBX 변환도 필요),
@@ -87,17 +88,25 @@ function paint(g: THREE.BufferGeometry, hex: string) {
   g.deleteAttribute("uv");
   return g.toNonIndexed();
 }
-function box(w: number, h: number, d: number, x: number, y: number, z: number, hex: string, rx = 0, rz = 0) {
-  const g = new THREE.BoxGeometry(w, h, d);
+function cone(r: number, h: number, x: number, y: number, z: number, hex: string, rx = 0, rz = 0, seg = 5) {
+  const g = new THREE.ConeGeometry(r, h, seg);
   g.rotateX(rx);
   g.rotateZ(rz);
   g.translate(x, y, z);
   return paint(g, hex);
 }
-function cone(r: number, h: number, x: number, y: number, z: number, hex: string, rx = 0, rz = 0, seg = 5) {
-  const g = new THREE.ConeGeometry(r, h, seg);
-  g.rotateX(rx);
-  g.rotateZ(rz);
+/** 타원체 (낮은 분할 구를 늘림) — 둥근 몸통·머리 */
+function blob(rx: number, ry: number, rz: number, x: number, y: number, z: number, hex: string, rotX = 0, seg = 9) {
+  const g = new THREE.SphereGeometry(1, seg, Math.max(5, seg - 3));
+  g.scale(rx, ry, rz);
+  g.rotateX(rotX);
+  g.translate(x, y, z);
+  return paint(g, hex);
+}
+/** 위아래 굵기가 다른 원기둥 (목·다리) */
+function limb(rTop: number, rBot: number, h: number, x: number, y: number, z: number, hex: string, rotX = 0, seg = 6) {
+  const g = new THREE.CylinderGeometry(rTop, rBot, h, seg);
+  g.rotateX(rotX);
   g.translate(x, y, z);
   return paint(g, hex);
 }
@@ -107,49 +116,52 @@ const merge = (gs: THREE.BufferGeometry[]) => {
   return m;
 };
 
-/** 몸(엉덩이 높이 기준 좌표), 머리(목 뿌리 기준), 다리(엉덩이 기준, 아래로) */
+/** 몸(땅 기준 좌표), 머리(목 뿌리 기준), 다리(엉덩이 기준, 아래로) — v2.23: 상자 대신 타원체·원기둥으로 둥글게 */
 function buildSpecies(s: Species) {
   const by = s.leg + s.H / 2;
   const body: THREE.BufferGeometry[] = [];
   if (s.bird) {
-    body.push(box(s.W, s.H, s.L, 0, by, 0, s.fur));
-    body.push(box(s.W * 1.05, s.H * 0.5, s.L * 0.8, 0, by - s.H * 0.15, -0.02, s.belly)); // 날개 밑 주황
-    body.push(box(s.W * 0.5, s.H * 0.15, s.L * 0.5, 0, by + s.H * 0.1, -s.L * 0.6, s.fur, 0.3)); // 꼬리깃
+    body.push(blob(s.W / 2, s.H / 2, s.L / 2, 0, by, 0, s.fur, -0.25));
+    body.push(blob(s.W * 0.52, s.H * 0.28, s.L * 0.38, 0, by - s.H * 0.12, -0.02, s.belly, -0.25, 7)); // 날개 밑 주황
+    body.push(blob(s.W * 0.18, s.H * 0.08, s.L * 0.32, 0, by + s.H * 0.05, -s.L * 0.62, s.fur, 0.35, 6)); // 꼬리깃
   } else {
-    body.push(box(s.W, s.H, s.L, 0, by, 0, s.fur));
-    body.push(box(s.W * 0.92, s.H * 0.3, s.L * 0.86, 0, by - s.H * 0.4, 0, s.belly));
-    body.push(box(s.W * 1.02, s.H * 0.85, s.L * 0.3, 0, by + s.H * 0.05, s.L * 0.36, s.fur)); // 어깨
-    if (s.skirt) body.push(box(s.W * 1.08, s.H * 0.45, s.L * 0.95, 0, by - s.H * 0.55, 0, s.belly));
-    body.push(cone(s.W * 0.12, s.L * 0.3, 0, by + s.H * 0.15, -s.L * 0.55, s.dark, -1.9)); // 꼬리
+    body.push(blob(s.W / 2, s.H / 2, s.L / 2, 0, by, 0, s.fur));
+    body.push(blob(s.W * 0.44, s.H * 0.26, s.L * 0.4, 0, by - s.H * 0.24, 0, s.belly, 0, 7));
+    body.push(blob(s.W * 0.5, s.H * 0.46, s.L * 0.2, 0, by + s.H * 0.06, s.L * 0.3, s.fur, 0, 7)); // 어깨
+    if (s.skirt) body.push(blob(s.W * 0.56, s.H * 0.34, s.L * 0.5, 0, by - s.H * 0.38, 0, s.belly, 0, 8)); // 야크 배 털
+    body.push(limb(s.W * 0.07, s.W * 0.02, s.L * 0.3, 0, by + s.H * 0.05, -s.L * 0.56, s.dark, -1.9, 5)); // 꼬리
   }
   // 머리: 목 뿌리(몸 앞 위)에서 목 방향으로
   const head: THREE.BufferGeometry[] = [];
   const dir = new THREE.Vector3(0, Math.sin(s.neckUp), Math.cos(s.neckUp));
   const nm = dir.clone().multiplyScalar(s.neck / 2);
-  if (s.neck > 0.06) head.push(box(s.W * 0.34, s.neck, s.W * 0.34, nm.x, nm.y, nm.z, s.fur, Math.PI / 2 - s.neckUp));
+  if (s.neck > 0.06) head.push(limb(s.W * 0.15, s.W * 0.2, s.neck, nm.x, nm.y, nm.z, s.fur, Math.PI / 2 - s.neckUp));
   const hp = dir.clone().multiplyScalar(s.neck);
   const h = s.head;
-  head.push(box(h * 0.75, h * 0.8, h, hp.x, hp.y + h * 0.15, hp.z + h * 0.3, s.fur));
-  head.push(box(h * 0.5, h * 0.45, h * 0.6, hp.x, hp.y - h * 0.05, hp.z + h * 0.9, s.bird ? s.dark : s.belly)); // 주둥이·부리
-  if (s.bird) head.push(cone(h * 0.15, h * 0.5, hp.x, hp.y - h * 0.35, hp.z + h * 1.1, s.dark, Math.PI, 0, 4)); // 굽은 부리 끝
+  head.push(blob(h * 0.38, h * 0.4, h * 0.5, hp.x, hp.y + h * 0.15, hp.z + h * 0.3, s.fur, 0.15, 8));
+  head.push(blob(h * 0.24, h * 0.22, h * 0.32, hp.x, hp.y - h * 0.02, hp.z + h * 0.85, s.bird ? s.dark : s.belly, 0.2, 7)); // 주둥이·부리
+  if (s.bird) head.push(cone(h * 0.12, h * 0.45, hp.x, hp.y - h * 0.3, hp.z + h * 1.05, s.dark, Math.PI, 0, 4)); // 굽은 부리 끝
   if (s.ears) {
-    for (const sx of [-1, 1]) head.push(cone(s.ears * 0.4, s.ears, hp.x + sx * h * 0.3, hp.y + h * 0.6, hp.z + h * 0.05, s.fur, -0.3, -sx * 0.4, 4));
+    for (const sx of [-1, 1]) head.push(cone(s.ears * 0.35, s.ears, hp.x + sx * h * 0.28, hp.y + h * 0.55, hp.z + h * 0.05, s.fur, -0.3, -sx * 0.45, 4));
   }
   if (s.horns === "ibex") {
     // 뒤로 휘는 긴 뿔: 세 마디
     for (const sx of [-1, 1])
       for (let k = 0; k < 3; k++)
-        head.push(cone(h * (0.13 - k * 0.03), h * 0.75, hp.x + sx * h * 0.18, hp.y + h * (0.65 + k * 0.45), hp.z - h * (0.05 + k * 0.32), s.dark, -0.5 - k * 0.45, 0, 4));
+        head.push(limb(h * (0.07 - k * 0.018), h * (0.09 - k * 0.018), h * 0.5, hp.x + sx * h * 0.16, hp.y + h * (0.6 + k * 0.38), hp.z - h * (0.05 + k * 0.3), s.dark, -0.5 - k * 0.45, 5));
   } else if (s.horns === "goat") {
-    for (const sx of [-1, 1]) head.push(cone(h * 0.09, h * 0.6, hp.x + sx * h * 0.16, hp.y + h * 0.7, hp.z - h * 0.1, s.dark, -0.6, 0, 4));
+    for (const sx of [-1, 1]) head.push(cone(h * 0.08, h * 0.55, hp.x + sx * h * 0.15, hp.y + h * 0.65, hp.z - h * 0.1, s.dark, -0.6, 0, 4));
   } else if (s.horns === "yak") {
-    for (const sx of [-1, 1]) head.push(cone(h * 0.1, h * 0.8, hp.x + sx * h * 0.6, hp.y + h * 0.5, hp.z + h * 0.1, s.dark, 0, -sx * 1.1, 4));
-    head.push(box(h * 0.8, h * 0.4, h * 0.3, hp.x, hp.y + h * 0.35, hp.z + h * 0.55, s.dark)); // 흰 이마 털
+    for (const sx of [-1, 1]) head.push(cone(h * 0.09, h * 0.75, hp.x + sx * h * 0.52, hp.y + h * 0.48, hp.z + h * 0.1, s.dark, 0, -sx * 1.05, 5));
+    head.push(blob(h * 0.34, h * 0.2, h * 0.16, hp.x, hp.y + h * 0.34, hp.z + h * 0.55, s.dark, 0, 7)); // 흰 이마 털
   }
-  // 다리 (엉덩이에서 아래로, 끝에 발굽)
-  const legW = s.bird ? 0.015 : Math.max(0.03, s.W * 0.18);
-  const leg = merge([box(legW, s.leg, legW, 0, -s.leg / 2, 0, s.bird ? s.dark : s.fur), box(legW * 1.15, s.leg * 0.15, legW * 1.15, 0, -s.leg * 0.93, 0, s.dark)]);
-  return { body: merge(body), head: merge(head), leg, neckRoot: new THREE.Vector3(0, by + s.H * 0.3, s.L * 0.45), legs: s.bird ? 2 : 4 };
+  // 다리 (엉덩이에서 아래로 가늘어짐, 끝에 발굽). 야크는 짧고 굵게
+  const legT = s.bird ? 0.012 : Math.max(0.025, s.W * (s.skirt ? 0.13 : 0.1));
+  const leg = merge([
+    limb(legT, legT * 0.7, s.leg, 0, -s.leg / 2, 0, s.bird ? s.dark : s.fur, 0, 5),
+    limb(legT * 0.8, legT * 0.85, s.leg * 0.14, 0, -s.leg * 0.93, 0, s.dark, 0, 5),
+  ]);
+  return { body: merge(body), head: merge(head), leg, neckRoot: new THREE.Vector3(0, by + s.H * 0.3, s.L * 0.42), legs: s.bird ? 2 : 4 };
 }
 
 // ---------------------------------------------------------------- 배치·행동
@@ -362,9 +374,146 @@ export default function Animals({ data, density = 1 }: { data: TerrainData; dens
       {herds.map((h) => (
         <Herd key={h.sp} data={data} sp={h.sp} animals={h.animals} />
       ))}
+      {region.id === "everest" && <YakTrain data={data} />}
     </>
   );
 }
 
 /** 안내용: 이 지역 동물 이름 */
 export const regionAnimals = (id: string) => (SPAWN[id] ?? []).map((r) => SPECIES[r.sp].name);
+
+// ---------------------------------------------------------------- 쿰부 야크 행렬 (v2.23)
+const TRAIN_N = 5;
+const TRAIN_GAP = 4.5; // m
+const TRAIN_SPEED = 0.9; // m/s
+
+/**
+ * 짐을 실은 야크 행렬이 걷는 코스 위를 마주 오며 지나간다 (걷기 모드, 쿰부만).
+ * 플레이어 앞 약 600 m 에서 나타나 플레이어 쪽으로 오고, 지나간 뒤 멀어지면 다시 앞쪽에 나타남(약 6분 간격).
+ * 가까워지면 실제 쿰부 안전 수칙 안내: 산 쪽(오르막 쪽)으로 비켜서기
+ */
+export function YakTrain({ data }: { data: TerrainData }) {
+  const mode = useLookDev((s) => s.mode);
+  const bodyRef = useRef<THREE.InstancedMesh>(null);
+  const headRef = useRef<THREE.InstancedMesh>(null);
+  const legRef = useRef<THREE.InstancedMesh>(null);
+  const st = useRef({ d: -1, warned: false, wait: 0, side: 0 });
+  useEffect(() => {
+    if (DEV_MODE) Object.assign(globalThis, { __yakTrain: st.current });
+  }, []);
+  const [geo, mat] = useMemo(() => {
+    const s = SPECIES.yak;
+    const g = buildSpecies(s);
+    const by = s.leg + s.H;
+    // 짐: 양옆 자루 + 등 위 담요 (등짐 색)
+    const load = [
+      blob(s.W * 0.22, s.H * 0.3, s.L * 0.22, -s.W * 0.55, by - s.H * 0.15, 0.05, "#b5462f", 0, 7),
+      blob(s.W * 0.22, s.H * 0.3, s.L * 0.22, s.W * 0.55, by - s.H * 0.15, 0.05, "#2f5b8a", 0, 7),
+      blob(s.W * 0.5, s.H * 0.08, s.L * 0.3, 0, by + 0.02, 0.05, "#d9a13a", 0, 7),
+    ];
+    const body = merge([g.body, ...load]);
+    const m = makeFlatMaterial(1, 1, 1, "animal", true, { albedo: "vec3(1.0)" });
+    m.vertexColors = true;
+    return [{ ...g, body }, m] as const;
+  }, []);
+  useEffect(() => () => [geo.body, geo.head, geo.leg].forEach((g) => g.dispose()), [geo]);
+  // 코스 선 (누적 거리)
+  const path = useMemo(() => {
+    const p = data.features.route.points;
+    const cum = [0];
+    for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]));
+    return { p, cum, len: cum[cum.length - 1] };
+  }, [data]);
+  const at = (d: number, out: THREE.Vector3, dirOut: THREE.Vector3) => {
+    const { p, cum } = path;
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (cum[m] < d) lo = m;
+      else hi = m;
+    }
+    const t = (d - cum[lo]) / Math.max(1e-3, cum[hi] - cum[lo]);
+    out.set(p[lo][0] + (p[hi][0] - p[lo][0]) * t, p[lo][1] + (p[hi][1] - p[lo][1]) * t, p[lo][2] + (p[hi][2] - p[lo][2]) * t);
+    dirOut.set(p[hi][0] - p[lo][0], 0, p[hi][2] - p[lo][2]).normalize();
+  };
+  const P = useMemo(() => new THREE.Vector3(), []);
+  const D = useMemo(() => new THREE.Vector3(), []);
+
+  useFrame((_, dtRaw) => {
+    const B = bodyRef.current;
+    const Hd = headRef.current;
+    const Lg = legRef.current;
+    if (!B || !Hd || !Lg) return;
+    const dt = Math.min(dtRaw, 0.1);
+    const S = st.current;
+    const ls = useLookDev.getState();
+    const pd = ls.hud.d;
+    const visible = mode === "walk" && path.len > 1500;
+    if (visible) {
+      if (S.d < 0 || S.d < pd - 120) {
+        // 지나간 뒤: 잠시 쉬었다가 앞쪽에 다시 나타남
+        S.wait -= dt;
+        if (S.d >= 0 && S.wait > 0) S.d = -1e9;
+        if (S.wait <= 0) {
+          S.d = Math.min(path.len - 5, pd + 600);
+          S.warned = false;
+          S.wait = 360;
+          if (S.d < pd + 200) S.d = -1e9; // 코스 끝 가까이면 이번엔 생략
+        }
+      } else S.d -= TRAIN_SPEED * dt;
+      // 가까워지면 안내 (한 번)
+      if (!S.warned && S.d > pd && S.d - pd < 45) {
+        S.warned = true;
+        ls.showToast({
+          title: "야크 행렬이 옵니다",
+          note: "짐을 실은 야크·좁교가 지나갑니다. 반드시 산 쪽(오르막 쪽)으로 비켜서서 멈춰 기다리세요. 골짜기 쪽에 서면 짐에 밀려 떨어질 수 있습니다.",
+        });
+      }
+    }
+    const s = SPECIES.yak;
+    const legX = [-s.W * 0.33, s.W * 0.33, -s.W * 0.33, s.W * 0.33];
+    const legZ = [s.L * 0.36, s.L * 0.36, -s.L * 0.36, -s.L * 0.36];
+    const ph = performance.now() / 1000;
+    for (let i = 0; i < TRAIN_N; i++) {
+      const d = S.d + i * TRAIN_GAP;
+      if (!visible || d < 0 || d > path.len) {
+        B.setMatrixAt(i, zero);
+        Hd.setMatrixAt(i, zero);
+        for (let k = 0; k < 4; k++) Lg.setMatrixAt(i * 4 + k, zero);
+        continue;
+      }
+      at(d, P, D);
+      // 플레이어가 길 위에 있으면 반대쪽으로 1.6 m 비켜 지나감
+      const rx = -D.z;
+      const rz = D.x;
+      const lat = (walkState.pos.x - P.x) * rx + (walkState.pos.z - P.z) * rz;
+      const near = Math.hypot(walkState.pos.x - P.x, walkState.pos.z - P.z) < 8;
+      const off = near ? (lat > 0 ? -1.6 : 1.6) : 0;
+      const x = P.x + rx * off;
+      const z = P.z + rz * off;
+      const y = Math.max(P.y, terrainHeight(data, x, z) - 0.05);
+      const yaw = Math.atan2(-D.x, -D.z); // 코스 반대 방향(플레이어 쪽)으로 걸음
+      const phase = ph * 2.6 + i * 1.7;
+      bodyM.compose(v.set(x, y + Math.abs(Math.sin(phase * 2)) * 0.02, z), q.setFromEuler(e.set(0, yaw, 0)), one);
+      B.setMatrixAt(i, bodyM);
+      partM.compose(geo.neckRoot, q.setFromEuler(e.set(0.25 + 0.08 * Math.sin(phase), 0, 0, "YXZ")), one);
+      Hd.setMatrixAt(i, tmpM.multiplyMatrices(bodyM, partM));
+      for (let k = 0; k < 4; k++) {
+        const sw = Math.sin(phase + (k === 0 || k === 3 ? 0 : Math.PI)) * 0.4;
+        partM.compose(v.set(legX[k], s.leg, legZ[k]), q.setFromEuler(e.set(sw, 0, 0)), one);
+        Lg.setMatrixAt(i * 4 + k, tmpM.multiplyMatrices(bodyM, partM));
+      }
+    }
+    B.instanceMatrix.needsUpdate = true;
+    Hd.instanceMatrix.needsUpdate = true;
+    Lg.instanceMatrix.needsUpdate = true;
+  });
+  return (
+    <>
+      <instancedMesh ref={bodyRef} args={[geo.body, mat, TRAIN_N]} castShadow frustumCulled={false} />
+      <instancedMesh ref={headRef} args={[geo.head, mat, TRAIN_N]} castShadow frustumCulled={false} />
+      <instancedMesh ref={legRef} args={[geo.leg, mat, TRAIN_N * 4]} castShadow frustumCulled={false} />
+    </>
+  );
+}
