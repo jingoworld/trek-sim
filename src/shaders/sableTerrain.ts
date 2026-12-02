@@ -432,6 +432,7 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     // v2.28: 코스 둘레는 항공사진(1 m/px, 색은 빌드 때 Sentinel 에 맞춤). 없는 곳은 Sentinel 그대로
     vec4 aer = aerialSample(p);
     sat = mix(sat, aer.rgb, aer.a);
+    if (uAerGrid.w > 1.5) sat = mix(vec3(1.0, 0.0, 1.0), aer.rgb, aer.a); // 확인용(__aerialOn(2)): 항공사진 없는 곳은 자홍 // 확인용(__aerialOn(2)): 항공사진 없는 곳은 자홍
     terrainAer = aer.a;
     sat = max(mix(vec3(dot(sat, vec3(0.3, 0.59, 0.11))), sat, 1.3), 0.0); // 톤매핑이 빼는 채도 보정
     sat *= mix(1.0, 0.8, smoothstep(0.15, 0.45, dot(sat, vec3(0.3, 0.59, 0.11)))); // 밝은 너덜이 눈처럼 뜨지 않게

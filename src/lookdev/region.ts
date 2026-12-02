@@ -263,7 +263,7 @@ const FIORDLAND: RegionConfig = {
   subtitle: "밀포드 트랙(매키넌 패스) · 루트번 트랙(해리스 새들) · 키 서밋",
   terrainCredit: "Copernicus GLO-30 DEM (© ESA) · 25 m 큰 지도",
   elevCredit: "Copernicus DEM",
-  satCredit: "Copernicus Sentinel-2 (2024-02-20)",
+  satCredit: "Copernicus Sentinel-2 (2024-02-20) · 코스 둘레 항공사진: LINZ (CC BY 4.0)",
   // 매키넌 패스 44.8°S, 1월(남반구 한여름) 해 적위 약 -21°: 해가 북쪽 하늘, 낮이 약 15시간 반
   lat: -44.8,
   sunDecl: -21,
@@ -383,7 +383,7 @@ const TMB: RegionConfig = {
   subtitle: "레 우슈 · 레 콩타민 · 본옴 · 세뉴 · 쿠르마예 · 페레 · 샹페 · 트리앙 · 락 블랑",
   terrainCredit: "Copernicus GLO-30 DEM (© ESA, 화강암 첨봉 정상 고도 보정) · 25 m 큰 지도",
   elevCredit: "Copernicus DEM",
-  satCredit: "Copernicus Sentinel-2 (2023-08-22)",
+  satCredit: "Copernicus Sentinel-2 (2023-08-22) · 코스 둘레 항공사진: IGN BD ORTHO® (Licence Ouverte 2.0) · © swisstopo",
   // 몽블랑 45.8°N, 7월 해 적위 약 +21°: 해가 남쪽 하늘, 낮이 약 15시간 반
   lat: 45.9,
   sunDecl: 21,
@@ -543,7 +543,7 @@ const HAUTEROUTE: RegionConfig = {
   subtitle: "트리앙 · 샹페 · 몽포르 · 프라플뢰리 · 아롤라 · 무아리 · 진알 · 그뤼벤 · 유로파벡 · 체르마트",
   terrainCredit: "Copernicus GLO-30 DEM (© ESA) · 30 m 큰 지도 (약 80×48 km)",
   elevCredit: "Copernicus DEM",
-  satCredit: "Copernicus Sentinel-2 (2023-08-22·24)",
+  satCredit: "Copernicus Sentinel-2 (2023-08-22·24) · 코스 둘레 항공사진: © swisstopo · IGN BD ORTHO® (Licence Ouverte 2.0)",
   // 발레 46.0°N, 7월 해 적위 약 +21°: 남중 고도 약 65°, 해넘이 태양시 약 19:34 (스위스 여름 시각으로 약 21시)
   lat: 46.0,
   sunDecl: 21,

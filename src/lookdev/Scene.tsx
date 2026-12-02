@@ -601,18 +601,22 @@ function DevHook() {
 
 /** v2.28 실사: 카메라 둘레 항공사진 타일을 텍스처 배열에 올림 (aerial.ts) */
 function AerialStreamer({ slots }: { slots: number }) {
-  const stream = useMemo(() => {
-    const idx = aerialIndex();
-    return idx ? new AerialStream(idx, slots) : null;
-  }, [slots]);
+  // 유니폼·GPU 텍스처를 건드리므로 useMemo 가 아니라 effect 에서 만들고 정리 (개발 모드 StrictMode 이중 호출 대비)
+  const ref = useRef<AerialStream | null>(null);
   useEffect(() => {
-    // 확인용: __aerial(올라온 타일 수 등), __aerialOn(false) 로 Sentinel 만 보기 (전후 비교)
-    const g = globalThis as { __aerial?: AerialStream | null; __aerialOn?: (on: boolean) => void };
+    const idx = aerialIndex();
+    const stream = idx ? new AerialStream(idx, slots) : null;
+    ref.current = stream;
+    // 확인용: __aerial(올라온 타일 수 등), __aerialOn(false) 로 Sentinel 만 보기 (전후 비교), __aerialOn(2) 칸 확인 색
+    const g = globalThis as { __aerial?: AerialStream | null; __aerialOn?: (on: boolean | 2) => void };
     g.__aerial = stream;
-    g.__aerialOn = (on) => (aerialUniforms.uAerGrid.value.w = on && stream ? 1 : 0);
-    return () => stream?.dispose();
-  }, [stream]);
-  useFrame(({ gl, camera }) => stream?.update(gl, camera.position));
+    g.__aerialOn = (on) => (aerialUniforms.uAerGrid.value.w = on && stream ? (on === 2 ? 2 : 1) : 0);
+    return () => {
+      stream?.dispose();
+      if (ref.current === stream) ref.current = null;
+    };
+  }, [slots]);
+  useFrame(({ gl, camera }) => ref.current?.update(gl, camera.position));
   return null;
 }
 
