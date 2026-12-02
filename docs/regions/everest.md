@@ -1,7 +1,7 @@
 # 네팔 · 에베레스트 쿰부 (README 절 초안)
 
 지역 id `everest`. 루클라(2,860 m) ~ 고락셉·EBC·칼라파타르(5,644 m), 원점 남체 바자르(OSM 마을 점 27.80417, 86.70980).
-비교 이미지: `docs/lookdev/v2.13_everest.jpg`
+비교 이미지: `docs/lookdev/v2.17_에베레스트.jpg`
 
 ## 바뀐 것
 - 데이터: `tools/region_data/everest.py` (LANDMARKS·SPIRES·FAR_SPIRES·COURSES 11개·SENTINEL·FOREST_NDVI·ICE_OSM_MIN_H), `tools/region_data/__init__.py`
