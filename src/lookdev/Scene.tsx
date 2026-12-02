@@ -18,6 +18,7 @@ import { STYLE_SPEC, type RenderStyle } from "./style";
 import { sable } from "../shaders/sableTerrain";
 import TrailProps from "./TrailProps";
 import LevelUpFx from "./LevelUpFx";
+import Animals from "./Animals";
 import Huts from "./Huts";
 import Forest from "./Forest";
 import Grass from "./Grass";
@@ -618,6 +619,7 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
       {q.trees && data.veg && <Forest data={data} spec={q.trees} />}
       {grass > 0 && <Grass data={data} radius={grass} />}
       <TrailProps data={data} density={q.props} />
+      <Animals data={data} density={q.decimate === 1 ? 1 : 0.6} />
       <Huts buildings={data.features.buildings} viewDist={q.buildingDist} />
       <Lakes data={data} />
       <RouteMarkers data={data} stride={q.corridorStride} />
