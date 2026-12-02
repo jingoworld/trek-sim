@@ -98,10 +98,14 @@ function Terrain({ data, lod, smooth }: { data: TerrainData; lod: number[]; smoo
         }
     }
     // 큰 지도(v2.13, 25 m 격자 · 수십 km): 조각을 키워 그리기 호출을 예산 안으로, 아주 먼 조각은 한 단계 더 거칠게
+    // v2.20: 조각 크기·LOD 간격은 m 기준. 칸 수 기준이면 모바일(격자 솎기 3배)에서 조각이 19 km 로 커져
+    // 카메라 바로 앞까지 가장 거친 단계(600 m 격자)가 쓰이고, 골짜기 위를 거친 면이 뚜껑처럼 덮었음 (알라이·오트 루트 하급)
     const big = g.cell * Math.max(g.width, g.height) > 30000;
-    const ck = big ? 256 : CHUNK;
-    const steps = big ? [1, 2, 4, 8] : [1, 2, 4];
-    const ldist = big ? [...lod, Math.max(lod[2] * 2.2, 12000)] : lod;
+    const ck = Math.max(32, Math.min(256, Math.round((big ? 4800 : CHUNK * 12.5) / g.cell)));
+    // 가장 거친 단계도 약 200 m 간격을 넘지 않게 (솎은 격자에서 단계를 줄임)
+    const steps0 = big ? [1, 2, 4, 8] : [1, 2, 4];
+    const steps = steps0.filter((st, k) => k === 0 || st * g.cell <= 200);
+    const ldist = (big ? [...lod, Math.max(lod[2] * 2.2, 12000)] : lod).slice(0, steps.length);
     for (let r0 = 0; r0 < g.height - 1; r0 += ck)
       for (let c0 = 0; c0 < g.width - 1; c0 += ck) {
         const c1 = Math.min(g.width - 1, c0 + ck);

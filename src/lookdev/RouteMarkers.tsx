@@ -31,6 +31,17 @@ function sampleRoute(m: RouteModel, d: number) {
 // 정밀 지면 단면 (m). ±6.5 m 밖은 원래 지형과 같고, 거친 지형은 ±6.5 m 안을 그리지 않는다
 // 바깥 6.5~11 m 는 원래 지형과 같은 높이 — 굽은 길 안쪽·래스터 경계에서도 거친 지형의 빈 구멍을 넉넉히 덮음
 const CORR = [-11, -8, -6.5, -4.5, -3.2, -2.4, -1.6, 0, 1.6, 2.4, 3.2, 4.5, 6.5, 8, 11];
+/**
+ * 큰 지도(v2.20): 길 래스터가 거칠면(10~20 m/px) 거친 지형의 구멍 경계가 ±res/2 어긋남 → 구멍을 ±(11 + res/2) 로 넓히고
+ * (build_features.py) 정밀 지면도 바깥에 원래 지형과 같은 높이의 띠를 덧대 ±(11 + 1.6·res) 까지 덮는다.
+ * 전에는 길옆 깎은 비탈 위로 거친 지형이 선반처럼 튀어나와 화면을 가렸음 (오트 루트·알라이 모바일)
+ */
+function corrFor(res: number) {
+  if (res <= 6) return CORR;
+  const a = Math.round(11 + res);
+  const b = Math.round(11 + 1.6 * res);
+  return [-b, -a, ...CORR, a, b];
+}
 // 흙길: 노면(±1.6 m) + 가장자리 풀이 침범하는 구간(±2.4 m). 정밀 지면 단면과 같은 위치라 정확히 겹침
 const RIB = [-2.4, -1.6, 0, 1.6, 2.4];
 const RIB_ACROSS = [0, 0.6, 1, 0.6, 0];
@@ -127,7 +138,7 @@ function TrailBed({ data, ground, stride }: { data: TerrainData; ground: Ground;
     const rect = new THREE.Vector4(g.x0, g.z0, g.x0 + (g.width - 1) * g.cell, g.z0 + (g.height - 1) * g.cell);
     const trailRect = new THREE.Vector4(tr.x0, tr.z0, (tr.width - 1) * tr.res, (tr.height - 1) * tr.res);
     return [
-      stripGeometry(ground, CORR, undefined, 0, stride, true, anime ? (x, z, out) => smoothNormalAt(data, sm!, x, z, out) : undefined),
+      stripGeometry(ground, corrFor(tr.res), undefined, 0, stride, true, anime ? (x, z, out) => smoothNormalAt(data, sm!, x, z, out) : undefined),
       makeTerrainMaterial(false, rect, { tex: data.trails, rect: trailRect, veg: vegTex(data) }, true),
       stripGeometry(ground, RIB, RIB_ACROSS, 0.03, stride),
       makeTrailMaterial(),

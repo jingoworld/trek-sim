@@ -452,7 +452,9 @@ def main():
     global RES
     RES = raster_res(G, 5.5)
     # 큰 지도: 화소가 굵어 구역 경계가 몇 m 어긋날 수 있으므로 구멍을 조금 좁게 (정밀 지면은 ±11 m 까지 덮음)
-    hole_w = max(8.0, 13.0 - max(0.0, RES - 5.5))
+    # v2.20: 거친 래스터는 구멍을 ±(11 + res/2) 로 넓힘 — 정밀 지면이 ±(11 + 1.6·res) 까지 덮으므로(RouteMarkers corrFor)
+    # 경계가 ±res/2 어긋나도 빈 곳이 안 생기고, 길옆 깎은 비탈(±11 m) 위로 거친 지형이 튀어나오지 않음
+    hole_w = 13.0 if RES <= 6 else 2 * (11.0 + RES / 2)
     # 길(R): 화소보다 가는 길은 옅게 그려 넓은 흙띠가 되지 않게
     def trail_fill(wm):
         return 255 if RES <= 6 else int(min(255, 255 * 1.6 * wm / RES))

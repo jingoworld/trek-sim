@@ -1,3 +1,4 @@
+import { isTouchDevice } from "./touchInput";
 import * as THREE from "three";
 
 /**
@@ -48,7 +49,8 @@ export const DEFAULT_TUNING: CamTuning = {
   dragSens: 0.005,
   zoomSens: 0.0012,
   followRate: 0.9,
-  idleDelay: 0.8,
+  // 휴대폰: 손을 뗀 뒤 2.5초 동안은 맞춘 시점을 유지 (0.8초면 걷는 중 바로 캐릭터 뒤로 돌아가 미세 조정이 안 됨, v2.20)
+  idleDelay: isTouchDevice() ? 2.5 : 0.8,
   blendIn: 1.2,
   thirds: -0.2,
   climbDist: 4.2,

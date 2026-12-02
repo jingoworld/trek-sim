@@ -71,15 +71,19 @@ export default function MobileControls() {
         } else if (look.has(t.identifier)) {
           const prev = look.get(t.identifier)!;
           if (look.size === 1) {
-            touchInput.camDx += t.clientX - prev.x;
-            touchInput.camDy += t.clientY - prev.y;
+            // v2.20 미세 조정: 손가락을 천천히 움직이면 회전이 작게(최소 30%), 빨리 밀면 그대로 → 조금씩 맞추기 쉬움
+            const ddx = t.clientX - prev.x;
+            const ddy = t.clientY - prev.y;
+            const gain = 0.75 * Math.min(1, Math.max(0.3, Math.hypot(ddx, ddy) / 14));
+            touchInput.camDx += ddx * gain;
+            touchInput.camDy += ddy * gain;
           }
           look.set(t.identifier, { x: t.clientX, y: t.clientY });
         }
       }
       if (look.size >= 2) {
         const d = pinchDist();
-        if (pinch > 0) touchInput.zoom += (pinch - d) * 4;
+        if (pinch > 0) touchInput.zoom += (pinch - d) * 2.5; // 두 손가락 줌도 덜 민감하게 (v2.20)
         pinch = d;
       }
     };

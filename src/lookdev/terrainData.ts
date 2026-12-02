@@ -94,7 +94,10 @@ function decimate(h: Float32Array, g: Grid, f: number): { h: Float32Array; grid:
 export async function loadTerrain(decimateBy = 1, withHero = false): Promise<TerrainData> {
   const BASE = terrainBase();
   const meta = await fetch(`${BASE}meta.json`).then((r) => r.json());
-  const useHero = withHero && decimateBy === 1 && !!meta.hero;
+  // v2.20: 솎기 배율은 12.5 m 격자 기준 — 25 m 격자 큰 지도를 또 3배 솎으면(75 m) 좁은 골짜기에서
+  // 그려진 지면이 실제 길보다 수십 m 높아져 카메라를 덮음(알라이·오트 루트 모바일). 솎은 간격이 약 40 m 를 넘지 않게
+  const dec = Math.max(1, Math.floor((decimateBy * 12.5) / meta.near.cell + 1e-6));
+  const useHero = withHero && dec === 1 && !!meta.hero;
   const [nearBuf, farBuf, features, trails, veg, heroBuf, ice] = await Promise.all([
     decodeHeightPng(`${BASE}near.png`),
     decodeHeightPng(`${BASE}far.png`),
@@ -111,8 +114,8 @@ export async function loadTerrain(decimateBy = 1, withHero = false): Promise<Ter
     // 식생·위성 래스터 해상도: 기본 10 m/px, 넓은 지역(v2.13 큰 지도)은 meta.veg.res (한 변 4096 px 이하)
     veg: veg && { tex: veg.tex, px: veg.px, width: veg.width, height: veg.height, res: meta.veg?.res ?? 10 },
     ice: ice?.tex ?? null,
-    near: decimate(nearBuf, meta.near, decimateBy),
-    far: decimate(farBuf, meta.far, decimateBy),
+    near: decimate(nearBuf, meta.near, dec),
+    far: decimate(farBuf, meta.far, dec),
     hero: heroBuf ? { grid: meta.hero as Grid, h: heroBuf } : null,
     landmarks: meta.landmarks,
   };

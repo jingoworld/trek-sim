@@ -104,3 +104,6 @@ SENTINEL = [
     dict(scene="https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/43/S/CD/2024/8/S2B_43SCD_20240825_0_L2A/", sun_az=150.76, sun_el=58.31, epsg="EPSG:32643"),
     dict(scene="https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/43/T/CE/2024/8/S2B_43TCE_20240825_0_L2A/", sun_az=151.31, sun_el=57.50, epsg="EPSG:32643"),
 ]
+
+# v2.20: 레닌 빙하 아래쪽(약 3,800~4,400 m)은 바위 부스러기에 덮인 회색 빙하 혀 → 이 아래 OSM 빙하는 눈으로 칠하지 않음 (위성 눈 분류만)
+ICE_OSM_MIN_H = 4500

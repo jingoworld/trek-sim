@@ -863,11 +863,13 @@ const ALAI: RegionConfig = {
   },
   // 나무 없는 고산 초원(알라이 계곡 바닥 약 2,900 m ~ 4,000 m), 붉은 사암·역암 언덕, 회색 빙퇴석, 4,300 m 위 빙하·만년설
   shader: {
-    treeLine: 2700, scrubLine: 3900, screeH: 4100, granite: false, ice: true, fogBase: 3000, peakH: 5600,
+    treeLine: 2700, scrubLine: 3600, screeH: 4100, granite: false, ice: true, fogBase: 3000, peakH: 5600,
     // 알라이: 밝은 유목 초원 초록·황록 스텝, 붉은 흙과 테라코타 사암, 회색 셰일·빙퇴석, 눈 흰색
     palette: {
-      meadow: "#8db058", meadowDry: "#bfae62", forest: "#4f6b3a", scrub: "#7d8c4c", scree: "#a29a90", dirt: "#b4714f",
-      rockA: "#a8624a", rockB: "#8c827a", band: "#6f4a3c", peak: "#d9d4cd", wall: "#5b4b48", snow: "#f4f7fb",
+      // v2.20 진우님 피드백(산·잔디 색이 이상함): 위성 사진(2024-07-26) 기준으로 — 차분한 올리브 초지, 누런 골짜기 바닥,
+      // 회갈색 바위(붉은 사암은 지층 띠로만 조금), 4,800 m 위 흰 눈. 전에는 바위 기본색이 붉어 산 전체가 빨갛고 풀이 형광 초록
+      meadow: "#8f9a5e", meadowDry: "#b8a67c", forest: "#4f6b3a", scrub: "#7f8656", scree: "#a39d93", dirt: "#a88d6c",
+      rockA: "#968c80", rockB: "#7e766c", band: "#8a5f4e", peak: "#e2dfda", wall: "#5e5753", snow: "#f4f7fb",
     },
   },
   forest: { kind: "alpine", treeLine: 2700, density: 0.1 }, // 수목한계 아래가 거의 없음 (골짜기 아래쪽 향나무 관목 정도)
