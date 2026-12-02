@@ -52,6 +52,8 @@ export const sable = {
   uAnimeSat: { value: 1.12 },
   /** 성수기 설선(m): 위성 눈 래스터가 없는 곳(원경 지형 등)은 이 고도 위를 눈으로 (v2.24) */
   uSnowLine: { value: 1e5 },
+  /** 수묵화 운해 윗면 고도(m): 골짜기 바닥(fogBase)과 정상 고도 사이 (v2.25) */
+  uMistTop: { value: 0 },
 };
 
 
@@ -88,8 +90,9 @@ export const sablePalette = {
 };
 
 /** 지역 팔레트를 uniform 에 넣음 (지역 입장 시) */
-export function setSablePalette(p: SablePaletteSpec, peakAltitude: number, rockSlope = 25, snowLine = 1e5) {
+export function setSablePalette(p: SablePaletteSpec, peakAltitude: number, rockSlope = 25, snowLine = 1e5, fogBase = 1000) {
   sable.uSnowLine.value = snowLine;
+  sable.uMistTop.value = fogBase + (peakAltitude - fogBase) * 0.42;
   const set = (u: { value: THREE.Color }, hex: string) => u.value.set(hex); // three 는 hex 를 sRGB 로 보고 선형으로 바꿈
   set(sablePalette.uColMeadow, p.meadow);
   set(sablePalette.uColMeadowDry, p.meadowDry);
@@ -137,7 +140,7 @@ float aaband(float edge, float x){
 export const SABLE_ATMO = /* glsl */ `
 uniform vec3 uSunDir; uniform vec3 uHorizon; uniform vec3 uGlow; uniform float uGlowStrength;
 uniform float uFogDensity; uniform float uFogFalloff; uniform float uFogBase;
-uniform vec3 uFogTint; uniform float uFogTintMix; uniform float uFogFlatten;
+uniform vec3 uFogTint; uniform float uFogTintMix; uniform float uFogFlatten; uniform float uMistTop;
 vec3 skyHaze(vec3 rd){
   float s = max(dot(rd, uSunDir), 0.0);
   return mix(uHorizon, uGlow, clamp(pow(s, 5.0) * uGlowStrength, 0.0, 1.0));
@@ -224,6 +227,7 @@ float terrainSlopeDeg = 0.0; // 잉크 계산에서 다시 씀
 float terrainLines = 0.0; // Sable 애니: 색 덩어리 윤곽·지층 붓선 잉크 (0~1)
 float terrainForest = 0.0; // 숲 덮임 (FOREST_STEEP: 바위 위에 다시 칠함)
 float terrainSnow = 0.0; // 눈 덮임 (안개에 덜 묻히게, v2.24)
+float terrainRock = 0.0; // 바위 덮임 (수묵화 먹 농담, v2.25)
 uniform float uSnowLine;
 // 값 x 가 e 를 지나는 자리에 화면 약 w px 굵기의 선. 먼 곳에서 경계가 화면에 촘촘해지면 저절로 옅어짐
 float inkEdge(float x, float e, float w){
@@ -305,7 +309,11 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   wallish = 0.0; // 코스 정밀 지면의 깎은 비탈에는 지층 붓선 없음 (길 옆에 빗금 띠가 생기지 않게)
 #endif
   // 바위 덩어리 윤곽: 경사가 바위 문턱을 지나는 곳 (경사가 화면에서 너무 빨리 바뀌는 먼 곳은 생략)
+#ifdef STYLE_SUMUK
+  // 수묵화: 초지·바위 경계선은 빼고(여백), 바위 결 붓선·숲 테만 남김 (v2.25)
+#else
   terrainLines = max(terrainLines, inkEdge(slopeDeg, uSlopeStops.x, 1.1) * (1.0 - smoothstep(2.5, 6.0, fwidth(slopeDeg))) * 0.7);
+#endif
   // 붓선 끊김: 칼같은 끊김 대신 끝이 가늘어지며 사라지게 (찢어진 점선 느낌 없이)
   float dash = smoothstep(0.4, 0.58, vnoise(vec3(p.x * 0.03, h * 0.012, p.z * 0.03)));
 #ifdef GRANITE
@@ -354,6 +362,7 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   rock = mix(rock, rock * 0.72, streak);
 #endif
   col = mix(col, rock, rockAmt);
+  terrainRock = rockAmt;
 
   // --- 아주 가파름 (>65°) 또는 정상 고도: 분필 흰색 / 짙은 벽
   float extreme = aastep(uSlopeStops.y, slopeDeg + (n2 - 0.5) * 8.0);

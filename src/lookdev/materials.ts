@@ -279,6 +279,25 @@ export function injectAtmosphere(
       // 안개 속에서는 그림자 띠도 흐려져 산줄기가 평평한 실루엣 층으로
       gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, diffuseColor.rgb * 0.9, 0.35), f * uFogFlatten);
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor(rd), f);
+      #ifdef STYLE_SUMUK
+      ${opts.terrain ? `{
+        // 수묵화 먹 농담(v2.25): 바위 산 덩어리는 먹, 운해 위로 솟은 윗부분일수록 짙게 (산수화의 '위는 짙고 아래는 풀어지는' 묵법).
+        // 눈은 여백으로 남김
+        float upper = smoothstep(uMistTop, uMistTop + 900.0, vWPos.y);
+        float tone = terrainRock * (0.55 + 0.45 * upper) * (1.0 - terrainSnow);
+        gl_FragColor.rgb *= mix(1.0, 0.42 + 0.25 * sableLit, tone);
+      }` : ""}
+      {
+        // 수묵화 운해(v2.25): 골짜기를 채운 구름바다 — 산은 위쪽만 짙은 먹, 아래는 여백으로 풀어짐.
+        // 가까운 곳(발밑 300 m)은 그대로, 경계는 천천히 흐르는 노이즈로 뭉게뭉게
+        float mistN = vnoise(vec3(vWPos.x * 0.0012 + uTime * 0.002, vWPos.y * 0.004, vWPos.z * 0.0012)) - 0.5;
+        // 운해 윗면: 지역 기준(골짜기~정상 사이) 또는 카메라보다 150 m 아래 중 높은 쪽 — 높은 곳에서 보면 발아래 골짜기가 구름바다
+        float mTop = max(uMistTop, cameraPosition.y - 150.0);
+        float mist = 1.0 - smoothstep(mTop - 260.0, mTop + 120.0, vWPos.y + mistN * 300.0);
+        mist *= smoothstep(300.0, 2200.0, dist);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor(rd), mist * 0.92);
+      }
+      #endif
     }`
   );
   // 시야 가림 디더링: 시선(카메라→캐릭터) 둘레 원뿔 안의 조각을 점무늬로 버림 (그림자 계산에는 영향 없음)

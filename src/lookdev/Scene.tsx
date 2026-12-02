@@ -372,7 +372,8 @@ function Atmosphere({
       // Sable 애니 평면 조명 색: 해를 받은 면 = 햇빛 색(세기 반영) + 하늘빛 조금, 그림자 = 하늘색과 그림자 색조를 섞은 차가운 중간톤
       animeLit.copy(pc.sunColor).multiplyScalar(p.sunIntensity * 0.34).add(animeTmp.copy(pc.hemiSky).multiplyScalar(p.hemiIntensity * 0.08));
       animeSh.copy(pc.hemiSky).lerp(pc.shadowTint, 0.4);
-      animeSh.multiplyScalar((lumC(animeLit) * 0.42) / Math.max(lumC(animeSh), 1e-3));
+      // 수묵화(v2.25): 그늘을 옅게 — 땅 전체가 회색 덩어리가 되지 않고 먹은 윤곽·바위 결에만 (여백)
+      animeSh.multiplyScalar((lumC(animeLit) * (style === "sumuk" ? 0.74 : 0.42)) / Math.max(lumC(animeSh), 1e-3));
       lerpC(sable.uAnimeLit.value, animeLit);
       lerpC(sable.uAnimeShadow.value, animeSh);
     }

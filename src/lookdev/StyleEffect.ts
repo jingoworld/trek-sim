@@ -25,7 +25,11 @@ float lum3(vec3 c){ return dot(c, vec3(0.299, 0.587, 0.114)); }
 vec3 toS(vec3 c){ return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
 vec3 toL(vec3 c){ return pow(max(c, 0.0), vec3(2.2)); }
 
+#ifdef POST_SUMUK
+void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth, out vec4 outputColor){
+#else
 void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor){
+#endif
   vec2 px = uv * resolution;
   float grain = paperGrain(px);
 #if defined(POST_WATERCOLOR)
@@ -54,7 +58,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   vec3 cs = toS(inputColor.rgb);
   float ref = max(uRef, 0.04);
   float ink = 1.0 - clamp(lum3(cs) / ref, 0.0, 1.0);
-  ink = smoothstep(0.04, 0.92, ink);
+  // v2.25: 옅은 먹(중간 회색 면)은 한지 여백으로 날리고 짙은 먹만 — 산수화처럼 윤곽·바위 결·그늘 깊은 곳에 먹이 모임
+  ink = smoothstep(0.2, 0.95, ink);
   // 먹 번짐: 종이 결로 흔든 이웃 네 곳의 먹을 조금 끌어옴 (경계가 붓으로 번진 듯)
   vec2 w = (vec2(vn2(px * 0.05), vn2(px * 0.05 + 9.1)) - 0.5) * 3.0 + 1.5;
   float nb = 0.0;
@@ -63,8 +68,11 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
     vec2 d = vec2(cos(a), sin(a)) * w * texelSize;
     nb = max(nb, 1.0 - clamp(lum3(toS(texture2D(inputBuffer, uv + d).rgb)) / ref, 0.0, 1.0));
   }
-  ink = max(ink, smoothstep(0.04, 0.92, nb) * 0.55);
-  // 마른 붓: 중간 농도에서 종이 결이 비침
+  ink = max(ink, smoothstep(0.2, 0.95, nb) * 0.55);
+  // 마른 붓(갈필, v2.25): 가로로 긴 붓 자국 결 — 중간 농도의 먹에서 종이가 긁힌 듯 비침
+  float brush = vn2(px * vec2(0.012, 0.22)) * 0.6 + vn2(px * vec2(0.03, 0.5)) * 0.4;
+  float mid = smoothstep(0.08, 0.35, ink) * (1.0 - smoothstep(0.7, 0.95, ink));
+  ink *= mix(1.0, mix(0.78, 1.05, brush), mid);
   ink *= mix(0.82, 1.06, grain);
   ink = clamp(pow(ink, 0.78), 0.0, 1.0);
   vec3 paper = vec3(0.93, 0.905, 0.835) * (0.975 + 0.035 * grain);
@@ -72,7 +80,7 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   vec3 o = mix(paper, sumi, ink);
   // 붉은 해 (하늘 셰이더가 그린 진한 빨강만 색을 남김)
   vec3 lc = inputColor.rgb;
-  float red = smoothstep(0.25, 0.4, lc.r) * (1.0 - smoothstep(0.03, 0.07, max(lc.g, lc.b)));
+  float red = smoothstep(0.25, 0.4, lc.r) * (1.0 - smoothstep(0.03, 0.07, max(lc.g, lc.b))) * step(0.9999, depth); // 하늘(해)만 — 옷 등 붉은 물체는 먹으로
   o = mix(o, vec3(0.74, 0.16, 0.1) * (0.94 + 0.08 * grain), red);
   outputColor = vec4(toL(o), inputColor.a);
 #elif defined(POST_POSTER)
@@ -102,7 +110,7 @@ export const styleFx = { uRef: new THREE.Uniform(0.8) };
 export class StyleEffect extends Effect {
   constructor(mode: Exclude<StylePost, null>) {
     super("StyleEffect", fragment, {
-      attributes: mode === "poster" ? EffectAttribute.NONE : EffectAttribute.CONVOLUTION,
+      attributes: mode === "poster" ? EffectAttribute.NONE : mode === "sumuk" ? EffectAttribute.CONVOLUTION | EffectAttribute.DEPTH : EffectAttribute.CONVOLUTION,
       blendFunction: BlendFunction.NORMAL,
       defines: new Map([[`POST_${mode.toUpperCase()}`, "1"]]),
       uniforms: new Map<string, THREE.Uniform>([["uRef", styleFx.uRef]]),

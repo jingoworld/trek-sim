@@ -114,7 +114,7 @@ export default function LookDev() {
     toonChar.uHullOn.value = ss.charInk > 0 ? 1 : 0;
     toonChar.uInkColorC.value.set(ss.ink);
     atmo.uFogBase.value = getRegion().shader.fogBase;
-    setSablePalette(getRegion().shader.palette, getRegion().shader.peakH, getRegion().shader.rockSlope, getRegion().shader.snowLine);
+    setSablePalette(getRegion().shader.palette, getRegion().shader.peakH, getRegion().shader.rockSlope, getRegion().shader.snowLine, getRegion().shader.fogBase);
     // 실사: 위성 색·디테일·구름 텍스처를 재질보다 먼저 준비
     Promise.all([loadTerrain(spec.decimate, spec.heroTerrain), ss.satellite ? loadSatellite() : Promise.resolve(null)]).then(([d, sat]) => {
       if (!alive) return;
@@ -179,6 +179,13 @@ export default function LookDev() {
         </>
       )}
       <GainsFeed />
+      {style === "sumuk" && (
+        // 수묵화 낙관 (붉은 도장, v2.25)
+        <div className="seal" aria-hidden>
+          <span>진고</span>
+          <span>월드</span>
+        </div>
+      )}
       <LevelUpBanner />
       <StampBanner />
       {s.panel === "gear" && <GearPanel onClose={() => s.setPanel(null)} />}
