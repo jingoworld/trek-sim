@@ -97,6 +97,22 @@ export const COURSES: Course[] = [
   { id: "conical", name: "해리스 새들 → 코니컬 힐 왕복", nameLocal: "Conical Hill", region: "피오르드랜드", regionId: "fiordland", cai: "EE",
     km: 2.7, ascent: 300, hours: "왕복 1~1.5시간", level: 6, tags: ["boots"], playable: true,
     desc: "해리스 새들 셸터에 배낭을 두고 바위 능선을 올라 코니컬 힐(1,515 m)로. 맑은 날엔 홀리퍼드 계곡 끝 태즈먼해까지 보인다." },
+  // ---- 페루 잉카 트레일 (문화부 허가·등록 여행사 동반 필수, 하루 500명 포터 포함, 매년 2월 폐쇄). km·상승은 OSM 길 + DEM 실측, 운영사 안내와 대조 ----
+  { id: "inca1", name: "잉카 트레일 1일차: Km 82 피스카쿠초 → 와이야밤바", nameLocal: "Camino Inka · Km 82 Piscacucho - Wayllabamba", region: "잉카 트레일", regionId: "inca", cai: "E",
+    km: 12.0, ascent: 640, hours: "5~6시간", level: 2, tags: [], playable: true,
+    desc: "쿠스코–마추픽추 철도 Km 82(피스카쿠초, 약 2,700 m) 검문소에서 여권·허가를 확인하고 출렁다리로 우루밤바강을 건너 시작. 강 남쪽 기슭을 따라 걷다 파타약타(야크타파타) 유적을 내려다보고, 쿠시차카 골짜기를 거슬러 와이야밤바 마을 야영지(약 3,000 m)까지. 비교적 완만한 적응의 날. 운영사 안내 약 12 km." },
+  { id: "inca2", name: "잉카 트레일 2일차: 와이야밤바 → 와르미와뉴스카 고개 → 파카이마요", nameLocal: "Camino Inka · Wayllabamba - Warmiwañusca - Pacaymayo", region: "잉카 트레일", regionId: "inca", cai: "E",
+    km: 6.8, ascent: 1090, hours: "6~7시간", level: 5, tags: ["boots"], playable: true,
+    desc: "가장 힘든 날. 운무림 속 돌계단을 올라 아야파타(약 3,300 m), 율루차팜파 초원(약 3,800 m)을 지나 트레일 최고점 와르미와뉴스카 고개('죽은 여인의 고개', 4,215 m)까지 하루에 약 1,200 m를 오른다. 고개에서 가파른 돌계단으로 약 600 m 내려가 파카이마요 야영지(약 3,600 m). 고산병·추위에 주의. 운영사 안내 약 11 km (OSM 길 실측은 더 짧음)." },
+  { id: "inca3", name: "잉카 트레일 3일차: 파카이마요 → 룬쿠라카이 → 푸유파타마르카 → 위냐이와이나", nameLocal: "Camino Inka · Pacaymayo - Runkurakay - Phuyupatamarca - Wiñay Wayna", region: "잉카 트레일", regionId: "inca", cai: "E",
+    km: 11.1, ascent: 610, hours: "8~10시간 (유적 관람 포함)", level: 4, tags: ["boots"], playable: true,
+    desc: "유적이 가장 많은 날. 둥근 룬쿠라카이 유적을 지나 두 번째 고개(룬쿠라카이 고개, 약 3,950~4,000 m)를 넘고, 절벽 위 요새 사야크마르카, 차키코차를 거쳐 잉카 돌길·터널을 따라 '구름 위 마을' 푸유파타마르카(약 3,650 m)에. 이어 수천 개의 돌계단으로 약 1,000 m 내려가 계단식 밭 유적 위냐이와이나(약 2,650 m) 옆 야영지까지. 무릎 부담이 큰 날. 운영사 안내 약 16 km (OSM 길 실측은 더 짧음)." },
+  { id: "inca4", name: "잉카 트레일 4일차: 위냐이와이나 → 인티푼쿠 → 마추픽추", nameLocal: "Camino Inka · Wiñay Wayna - Inti Punku - Machu Picchu", region: "잉카 트레일", regionId: "inca", cai: "E",
+    km: 5.8, ascent: 380, hours: "2~3시간 (새벽 출발)", level: 2, tags: ["lamp"], playable: true,
+    desc: "새벽 4시쯤 일어나 검문소가 열리는 5시 30분에 출발. 산허리 길을 따라 걷다 '원숭이 계단'(가파른 돌계단 50여 개)을 올라 태양의 문 인티푼쿠(약 2,720 m)에서 해 뜨는 마추픽추와 와이나픽추를 처음 내려다본다. 이어 내려가 마추픽추 유적(약 2,430 m) 관람 후 버스로 아과스칼리엔테스. 운영사 안내 약 6 km." },
+  { id: "incashort", name: "짧은 잉카 트레일: Km 104 차차밤바 → 위냐이와이나 → 마추픽추", nameLocal: "Camino Inka corto · Km 104 Chachabamba - Wiñay Wayna - Inti Punku - Machu Picchu", region: "잉카 트레일", regionId: "inca", cai: "E",
+    km: 9.8, ascent: 890, hours: "6~7시간", level: 3, tags: [], playable: true,
+    desc: "철도 Km 104(약 2,150 m)에서 내려 다리를 건너 차차밤바 유적에서 시작하는 하루 코스(1박 2일 상품의 첫날). 우루밤바 골짜기 위로 산허리를 거슬러 올라 위냐이와이나 유적에서 클래식 트레일과 만나고, 인티푼쿠를 거쳐 오후에 마추픽추에 닿는다. 운영사 안내 약 11~13 km." },
 ];
 
 /** 이 지역에서 걸을 수 있는 코스 목록 */
