@@ -86,7 +86,7 @@ export const sablePalette = {
 };
 
 /** 지역 팔레트를 uniform 에 넣음 (지역 입장 시) */
-export function setSablePalette(p: SablePaletteSpec, peakAltitude: number) {
+export function setSablePalette(p: SablePaletteSpec, peakAltitude: number, rockSlope = 25) {
   const set = (u: { value: THREE.Color }, hex: string) => u.value.set(hex); // three 는 hex 를 sRGB 로 보고 선형으로 바꿈
   set(sablePalette.uColMeadow, p.meadow);
   set(sablePalette.uColMeadowDry, p.meadowDry);
@@ -101,6 +101,7 @@ export function setSablePalette(p: SablePaletteSpec, peakAltitude: number) {
   set(sablePalette.uColSnow, p.snow);
   set(sablePalette.uColDirt, p.dirt);
   sable.uSlopeStops.value.w = peakAltitude;
+  sable.uSlopeStops.value.x = rockSlope; // 풀이 덮는 최대 경사 → 그 위는 바위 (기본 25°, 안데스 푸나는 가파른 풀 비탈)
 }
 
 // ---------------------------------------------------------------- GLSL

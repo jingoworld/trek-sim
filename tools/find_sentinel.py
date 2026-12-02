@@ -45,6 +45,10 @@ def main():
     for t in tiles():
         zone, band, sq = t[:2].lstrip("0"), t[2], t[3:5]
         rows = []
+        if not ls(f"sentinel-s2-l2a-cogs/{zone}/{band}/{sq}/"):
+            # 위도 띠 경계(예: 40°N) 근처 타일은 Sentinel-2 이름이 다음 띠 글자 (43SCE → 43TCE)
+            band = chr(ord(band) + 1)
+            t = f"{t[:2]}{band}{sq}"
         for mo in months:
             for p in ls(f"sentinel-s2-l2a-cogs/{zone}/{band}/{sq}/{year}/{mo}/"):
                 sid = p.rstrip("/").rsplit("/", 1)[-1]
