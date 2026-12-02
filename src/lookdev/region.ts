@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca" | "everest";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca" | "everest" | "tmb";
 
 export interface ViewSpec {
   label: string;
@@ -364,6 +364,166 @@ const FIORDLAND: RegionConfig = {
     "The Divide": "더 디바이드",
     "Key Summit": "키 서밋",
     "Conical Hill": "코니컬 힐",
+  },
+};
+
+const TMB: RegionConfig = {
+  id: "tmb",
+  title: "투르 드 몽블랑 (TMB)",
+  subtitle: "레 우슈 · 레 콩타민 · 본옴 · 세뉴 · 쿠르마예 · 페레 · 샹페 · 트리앙 · 락 블랑",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA, 화강암 첨봉 정상 고도 보정) · 25 m 큰 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2023-08-22)",
+  // 몽블랑 45.8°N, 7월 해 적위 약 +21°: 해가 남쪽 하늘, 낮이 약 15시간 반
+  lat: 45.9,
+  sunDecl: 21,
+  moonDecl: -12,
+  seasonNote: "7월 몽블랑 기준 해·달",
+  defaultCourse: "tmb3",
+  defaultView: "brevent",
+  timeJumps: [
+    { id: "morning", label: "아침", hour: 7 },
+    { id: "noon", label: "한낮", hour: 12.5 },
+    // 해 진 직후 몽블랑 만년설이 분홍·주황으로 물드는 알펜글로
+    { id: "alpenglow", label: "몽블랑 알펜글로", hour: 19.6 },
+    { id: "night", label: "밤", hour: 23 },
+  ],
+  views: (L, eye) => {
+    const mb = L["Mont Blanc"];
+    const se = L["Col de la Seigne"];
+    const gl = L["Aiguille des Glaciers"];
+    const lb = L["Refuge du Lac Blanc"];
+    const av = L["Aiguille Verte"];
+    const bo = L["Rifugio Bonatti"];
+    const gj = L["Grandes Jorasses"];
+    const br = L["Le Brevent"];
+    const gf = L["Grand Col Ferret"];
+    const dl = L["Mont Dolent"];
+    return {
+      seigne: { label: "세뉴 고개 (베니 계곡·몽블랑 남면)", pos: eye(se.x + 260, se.z - 220, 12), target: new THREE.Vector3(mb.x, mb.y - 1300, mb.z) },
+      lacblanc: { label: "락 블랑 (몽블랑·에귀 베르트)", pos: eye(lb.x + 20, lb.z - 30, 6), target: new THREE.Vector3(mb.x + 3000, mb.y - 1600, mb.z) },
+      bonatti: { label: "보나티 산장 (그랑드 조라스)", pos: eye(bo.x + 30, bo.z + 30, 6), target: new THREE.Vector3(gj.x, gj.y - 1400, gj.z) },
+      brevent: { label: "르 브레방 (몽블랑 정면)", pos: eye(br.x + 120, br.z + 80, 8), target: new THREE.Vector3(mb.x, mb.y - 1500, mb.z) },
+      ferret: { label: "그랑 콜 페레 (몽 돌랑)", pos: eye(gf.x + 30, gf.z + 30, 6), target: new THREE.Vector3(dl.x, dl.y - 900, dl.z) },
+      glaciers: { label: "에귀 데 글라시에 (본옴 쪽)", pos: eye(gl.x - 5000, gl.z + 4000, 300), target: new THREE.Vector3(gl.x, gl.y - 600, gl.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(mb.x - 16000, 7500, mb.z + 15000), target: new THREE.Vector3(av.x - 1000, 2400, av.z) },
+    };
+  },
+  // 수목한계: 샤모니·콩타민(북·서, 습함) 약 2,000~2,100 m, 이탈리아 베니·페레 계곡 2,200 m 안팎
+  shader: {
+    treeLine: 2100, scrubLine: 2350, screeH: 2450, granite: true, ice: true, fogBase: 1100, peakH: 3300,
+    // 몽블랑: 짙은 가문비·낙엽송 숲, 7월 초록 고산 초지, 회색 화강암(층리 없음)·편암, 흰 빙하. 돌로미티의 크림색 석회암과 구별
+    palette: {
+      meadow: "#7f9a52", meadowDry: "#a9a462", forest: "#2c4a32", scrub: "#4f6a3c", scree: "#a3a19c", dirt: "#9e8a6c",
+      rockA: "#8d8b88", rockB: "#76736f", band: "#5c5a58", peak: "#d6d4cf", wall: "#57565b", snow: "#f3f6f9",
+    },
+  },
+  forest: { kind: "alpine", treeLine: 2100 },
+  wind: 4,
+  // 프랑스 GR 표지(빨강·흰색): 11단계 중 7단계가 프랑스·이탈리아(CAI 빨강·흰색) 구간, 스위스 산악로도 흰·빨강·흰
+  trailMark: ["#c8322b", "#f4f1ea"],
+  labelsKo: {
+    "Les Houches": "레 우슈 1,008m (출발·도착)",
+    "Col de Voza": "보자 고개 1,653m",
+    Bionnassay: "비오나세 1,320m",
+    "Les Contamines": "레 콩타민 몽주아 1,164m",
+    "Refuge de Nant Borrant": "낭 보랑 산장 1,459m",
+    "Refuge de la Balme": "라 발름 산장 1,706m",
+    "Col du Bonhomme": "본옴 고개 2,329m",
+    "Col de la Croix du Bonhomme": "크루아 뒤 본옴 고개 2,479m",
+    "Refuge de la Croix du Bonhomme": "크루아 뒤 본옴 산장 2,433m (공사로 닫힘)",
+    "Les Chapieux": "레 샤퓌 1,549m",
+    "Ville des Glaciers": "빌 데 글라시에 1,789m",
+    "Refuge des Mottets": "모테 산장 1,870m",
+    "Col de la Seigne": "세뉴 고개 2,516m (프랑스·이탈리아 국경)",
+    "Rifugio Elisabetta": "엘리자베타 산장 2,195m",
+    "Lac Combal": "콩발 호수 1,940m",
+    "Arete du Mont Favre": "몽 파브르 능선 2,435m",
+    "Col Checrouit": "셰크루이 고개 · 메종 비에유 1,956m",
+    Courmayeur: "쿠르마예 1,224m",
+    "Rifugio Bertone": "베르토네 산장 1,989m",
+    "Rifugio Bonatti": "보나티 산장 2,025m",
+    Arnouvaz: "아르누바 1,769m",
+    "Rifugio Elena": "엘레나 산장 2,062m",
+    "Grand Col Ferret": "그랑 콜 페레 2,537m (이탈리아·스위스 국경)",
+    "La Fouly": "라 풀리 1,593m",
+    "Praz-de-Fort": "프라 드 포르 1,151m",
+    Champex: "샹페 락 1,466m",
+    "Relais d'Arpette": "를레 다르페트 1,627m",
+    "Fenetre d'Arpette": "페네트르 다르페트 2,665m",
+    "Alp Bovine": "보빈 목장 1,987m",
+    "Col de la Forclaz": "포르클라 고개 1,526m",
+    Trient: "트리앙 1,279m",
+    "Col de Balme": "발름 고개 2,191m (스위스·프랑스 국경)",
+    "Aiguillette des Posettes": "에귀예트 데 포제트 2,201m",
+    "Tre-le-Champ": "트레르샹 1,417m",
+    "Refuge du Lac Blanc": "락 블랑 산장 2,352m",
+    "La Flegere": "라 플레제르 1,877m",
+    "Col du Brevent": "브레방 고개 2,368m",
+    "Le Brevent": "르 브레방 2,525m",
+    "Col de Bellachat": "벨라샤 고개 2,130m",
+    "Mont Blanc": "몽블랑 4,806m (공식 4,808m)",
+    "Mont Blanc du Tacul": "몽블랑 뒤 타퀼 4,248m",
+    "Mont Maudit": "몽 모디 4,465m",
+    "Dome du Gouter": "돔 뒤 구테 4,304m",
+    "Aiguille de Bionnassay": "에귀 드 비오나세 4,052m",
+    "Grandes Jorasses": "그랑드 조라스 4,208m",
+    "Aiguille Verte": "에귀 베르트 4,122m",
+    "Aiguille d'Argentiere": "에귀 다르장티에르 3,901m",
+    "Mont Dolent": "몽 돌랑 3,820m",
+    "Aiguille Blanche de Peuterey": "에귀 블랑슈 드 푀트레 4,112m",
+    "Pointe Helbronner": "푼타 엘브로너 3,462m",
+    "Mont Joly": "몽 졸리 2,524m",
+    "Aiguille du Midi": "에귀 뒤 미디 3,842m",
+    "Dent du Geant": "당 뒤 제앙 4,013m",
+    "Grand Dru": "드뤼 3,754m",
+    "Aiguille Noire de Peuterey": "에귀 누아르 드 푀트레 3,772m",
+    "Aiguille de Blaitiere": "에귀 드 블레티에르 3,522m",
+    "Aiguille des Glaciers": "에귀 데 글라시에 3,815m",
+    "Tour Noir": "투르 누아르 3,836m",
+    "Aiguille de Triolet": "에귀 드 트리올레 3,870m",
+    "Aiguille du Tour": "에귀 뒤 투르 3,542m",
+  },
+  shortKo: {
+    "Les Houches": "레 우슈",
+    "Col de Voza": "보자 고개",
+    Bionnassay: "비오나세",
+    "Les Contamines": "레 콩타민",
+    "Refuge de Nant Borrant": "낭 보랑",
+    "Refuge de la Balme": "라 발름",
+    "Col du Bonhomme": "본옴 고개",
+    "Col de la Croix du Bonhomme": "크루아 뒤 본옴",
+    "Refuge de la Croix du Bonhomme": "본옴 산장",
+    "Les Chapieux": "레 샤퓌",
+    "Ville des Glaciers": "빌 데 글라시에",
+    "Refuge des Mottets": "모테 산장",
+    "Col de la Seigne": "세뉴 고개",
+    "Rifugio Elisabetta": "엘리자베타",
+    "Lac Combal": "콩발 호수",
+    "Arete du Mont Favre": "몽 파브르 능선",
+    "Col Checrouit": "셰크루이",
+    Courmayeur: "쿠르마예",
+    "Rifugio Bertone": "베르토네",
+    "Rifugio Bonatti": "보나티",
+    Arnouvaz: "아르누바",
+    "Rifugio Elena": "엘레나",
+    "Grand Col Ferret": "그랑 콜 페레",
+    "La Fouly": "라 풀리",
+    "Praz-de-Fort": "프라 드 포르",
+    Champex: "샹페",
+    "Relais d'Arpette": "아르페트",
+    "Fenetre d'Arpette": "페네트르 다르페트",
+    "Alp Bovine": "보빈",
+    "Col de la Forclaz": "포르클라",
+    Trient: "트리앙",
+    "Col de Balme": "발름 고개",
+    "Aiguillette des Posettes": "포제트",
+    "Tre-le-Champ": "트레르샹",
+    "Refuge du Lac Blanc": "락 블랑",
+    "La Flegere": "라 플레제르",
+    "Col du Brevent": "브레방 고개",
+    "Le Brevent": "르 브레방",
+    "Col de Bellachat": "벨라샤 고개",
   },
 };
 
@@ -823,7 +983,7 @@ const EVEREST: RegionConfig = {
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA, everest: EVEREST };
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA, everest: EVEREST, tmb: TMB };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;
