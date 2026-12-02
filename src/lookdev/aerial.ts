@@ -5,7 +5,7 @@ import { terrainBase } from "./region";
  * v2.28 항공사진(정사영상) 고해상도 타일 — 실사 스타일 전용.
  *
  * tools/build_aerial.py 가 코스 둘레(±400 m)만 1 m/px 타일(512 px = 512 m)로 잘라 public/terrain/<지역>/aerial/ 에 둔다.
- * 타일 JPEG 들은 8×8 칸씩 묶음 파일(p_<ci>_<cj>.bin)에 이어 붙여 있고 index.json 이 위치(오프셋·길이)를 알려 준다.
+ * 타일 JPEG 들은 8×8 칸씩 묶음 파일(p_<ci>_<cj>.jpg)에 이어 붙여 있고 index.json 이 위치(오프셋·길이)를 알려 준다.
  *
  * 카메라 둘레 몇 장만 텍스처 배열(SLOTS 층)에 올려 두고, 지형 셰이더는 칸 번호 텍스처(uAerIdx, 칸마다 층 번호+1)로
  * 어느 층을 읽을지 찾는다. 올라온 타일이 없는 곳·멀리는 기존 sat.jpg (Sentinel-2 10 m).

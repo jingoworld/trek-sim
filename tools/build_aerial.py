@@ -1,7 +1,7 @@
 """
 v2.28 항공사진(정사영상) 고해상도 타일 — 실사(STYLE_REAL) 스타일에서 코스 둘레만 sat.jpg(Sentinel-2 10 m) 대신 씀.
 
-출력: public/terrain/<지역>/aerial/index.json + p_<ci>_<cj>.bin (타일 JPEG 들을 이어 붙인 묶음 파일)
+출력: public/terrain/<지역>/aerial/index.json + p_<ci>_<cj>.jpg (타일 JPEG 들을 이어 붙인 묶음 파일)
   - 타일: 한 변 TILE_PX 화소, RES m/px, 근경 격자 원점(near.x0, z0)에 맞춘 정사각 격자 (1행 = 북쪽, sRGB)
   - 코스(features.json courses) 에서 CORRIDOR m 안에 걸치는 타일만
   - 묶음: 8×8 타일(4 km)씩 한 파일 (배포 파일 수 제한 — 아티팩트 한 판 511 파일)
@@ -496,7 +496,7 @@ def main():
     index = []
     total = 0
     for (ci, cj), ds in sorted(packs.items()):
-        name = f"p_{ci}_{cj}.bin"
+        name = f"p_{ci}_{cj}.jpg"  # JPEG 를 이어 붙인 묶음 (첫 타일만 그림으로 보임). .jpg 라야 아티팩트가 배포함
         off = 0
         with open(os.path.join(OUT, name), "wb") as fo:
             for d in sorted(ds, key=lambda d: (d["j"], d["i"])):
