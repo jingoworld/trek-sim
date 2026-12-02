@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { aerialUniforms } from "./aerial";
 
 /**
  * '실사' 스타일(style.ts)의 공용 자원 — v1.3 의 최상급 사실적 렌더링(e6da16c)에서 되살림.
@@ -211,6 +212,8 @@ export const real = {
   uCloudTex: { value: null as THREE.Data3DTexture | null },
   uSat: { value: null as THREE.Texture | null },
   uCloudCov: { value: 0.35 },
+  // v2.28 항공사진 고해상도 타일 (코스 둘레, aerial.ts)
+  ...aerialUniforms,
 };
 
 export function initRealism(sat: THREE.Texture | null) {

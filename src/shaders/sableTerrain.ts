@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import type { RenderStyle } from "../lookdev/style";
 import { STYLE_SPEC } from "../lookdev/style";
+import { AERIAL_GLSL } from "../lookdev/aerial";
 
 /**
  * Sable / Ligne claire 풍 지형·풍경 셰이더 (CLAUDE.md 3·7번).
@@ -218,7 +219,9 @@ uniform sampler2D uIce; // 눈·빙하 (Sentinel-2 눈 분류 + OSM 빙하)
 #endif
 #if defined(STYLE_REAL) && defined(TERRAIN_VEG)
 uniform sampler2D uSat; // 위성 알베도 (Sentinel-2, 식생 래스터와 같은 격자)
+${AERIAL_GLSL}
 #endif
+float terrainAer = 0.0; // v2.28 항공사진 비중 (0~1)
 uniform vec3 uColMeadow; uniform vec3 uColMeadowDry; uniform vec3 uColForest; uniform vec3 uColScrub;
 uniform vec3 uColScree; uniform vec3 uColRockA; uniform vec3 uColRockB; uniform vec3 uColBand;
 uniform vec3 uColPeak; uniform vec3 uColWall; uniform vec3 uColSnow; uniform vec3 uColDirt;
@@ -426,6 +429,10 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 #ifdef TERRAIN_VEG
   {
     vec3 sat = texture2D(uSat, vuv).rgb;
+    // v2.28: 코스 둘레는 항공사진(1 m/px, 색은 빌드 때 Sentinel 에 맞춤). 없는 곳은 Sentinel 그대로
+    vec4 aer = aerialSample(p);
+    sat = mix(sat, aer.rgb, aer.a);
+    terrainAer = aer.a;
     sat = max(mix(vec3(dot(sat, vec3(0.3, 0.59, 0.11))), sat, 1.3), 0.0); // 톤매핑이 빼는 채도 보정
     sat *= mix(1.0, 0.8, smoothstep(0.15, 0.45, dot(sat, vec3(0.3, 0.59, 0.11)))); // 밝은 너덜이 눈처럼 뜨지 않게
     float sl = dot(sat, vec3(0.3, 0.59, 0.11));
@@ -440,7 +447,7 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     rockR *= mix(0.72, 1.12, detailTri(p, n, 47.0).b) * mix(vec3(1.0), vec3(1.05, 0.98, 0.86), smoothstep(0.5, 0.8, n1));
     bool inSat = vuv.x > 0.0 && vuv.x < 1.0 && vuv.y > 0.0 && vuv.y < 1.0;
     // v2.27: 위성 색을 주로 쓰고(구글 어스처럼 사진 그대로), 위성에 잘 안 찍히는 가파른 벽(55°+)만 바위색을 조금 섞음
-    float wallMix = smoothstep(50.0, 70.0, slopeDeg) * 0.45;
+    float wallMix = smoothstep(50.0, 70.0, slopeDeg) * 0.45 * (1.0 - 0.7 * terrainAer); // 항공사진은 벽도 잘 찍힘
     col = inSat ? mix(sat * 0.92, mix(sat * 0.92, rockR, 0.5), wallMix) : col * 0.6;
   }
 #else
@@ -452,11 +459,13 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     vec4 d2 = detailTri(p, n, 21.0);
     // v2.27: 디테일 무늬는 가까이서만(위성 사진을 덮어 흙탕물처럼 보이던 것) — 300 m 부터 옅어져 1.5 km 밖은 사진 그대로
     float dNear = 1.0 - smoothstep(300.0, 1500.0, length(cameraPosition - p));
+    // v2.28: 항공사진이 있는 곳은 사진에 이미 잔무늬가 있으므로 아주 가까이(150 m)서만, 약하게
+    dNear *= mix(1.0, 0.35 * (1.0 - smoothstep(30.0, 150.0, length(cameraPosition - p))), terrainAer);
     float cav = mix(0.72, 1.1, smoothstep(0.15, 0.75, d1.b));
-    col *= mix(1.0, mix(1.0, cav, mix(0.6, 1.0, rockAmt)) * mix(0.86, 1.1, d2.a), dNear) * mix(0.93, 1.05, detailTri(p, n, 140.0).b);
-    col *= mix(1.0, mix(0.6, 1.05, smoothstep(0.2, 0.7, d1.b) * smoothstep(0.1, 0.6, d2.b)), screeAmt * (1.0 - rockAmt));
+    col *= mix(1.0, mix(1.0, cav, mix(0.6, 1.0, rockAmt)) * mix(0.86, 1.1, d2.a), dNear) * mix(1.0, mix(0.93, 1.05, detailTri(p, n, 140.0).b), 1.0 - terrainAer);
+    col *= mix(1.0, mix(0.6, 1.05, smoothstep(0.2, 0.7, d1.b) * smoothstep(0.1, 0.6, d2.b)), screeAmt * (1.0 - rockAmt) * (1.0 - 0.8 * terrainAer));
     float grassy = (1.0 - rockAmt) * (1.0 - screeAmt) * smoothstep(0.03, 0.08, col.g - col.b);
-    col = mix(col, col * vec3(1.18, 1.05, 0.7), grassy * smoothstep(0.55, 0.8, d1.a) * 0.6);
+    col = mix(col, col * vec3(1.18, 1.05, 0.7), grassy * smoothstep(0.55, 0.8, d1.a) * 0.6 * (1.0 - 0.8 * terrainAer));
   }
 #endif
 
@@ -476,7 +485,7 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     vec3 dirt = mix(uColDirt, uColDirt * 1.1, aastep(0.5, n3));
 #endif
 #ifdef STYLE_REAL
-    path *= 0.45; // 실사: 위성 사진에 길이 이미 보이므로 옅게
+    path *= mix(0.45, 0.18, terrainAer); // 실사: 위성 사진에 길이 이미 보이므로 옅게 (항공사진은 더 옅게)
 #endif
     col = mix(col, dirt, path * (1.0 - rockAmt * 0.6));
   }

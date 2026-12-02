@@ -19,6 +19,7 @@ import MobileControls from "./MobileControls";
 import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
 import { loadSatellite, loadTerrain, type TerrainData } from "./terrainData";
+import { loadAerialIndex } from "./aerial";
 import { atmo, setRenderStyle, setShaderOctaves } from "./materials";
 import { initRealism } from "./realism";
 import { initialStyle, saveStyle, STYLE_LABEL, STYLE_ORDER, STYLE_SPEC, type RenderStyle } from "./style";
@@ -68,6 +69,7 @@ export default function LookDev() {
     setQuality(nq);
   };
   const [style, setStyle] = useState<RenderStyle>(initialStyle);
+  const [aerialCredit, setAerialCredit] = useState<string | null>(null);
   const changeStyle = (ns: RenderStyle) => {
     saveStyle(ns);
     setData(null);
@@ -116,7 +118,8 @@ export default function LookDev() {
     atmo.uFogBase.value = getRegion().shader.fogBase;
     setSablePalette(getRegion().shader.palette, getRegion().shader.peakH, getRegion().shader.rockSlope, getRegion().shader.snowLine, getRegion().shader.fogBase);
     // 실사: 위성 색·디테일·구름 텍스처를 재질보다 먼저 준비
-    Promise.all([loadTerrain(spec.decimate, spec.heroTerrain), ss.satellite ? loadSatellite() : Promise.resolve(null)]).then(([d, sat]) => {
+    Promise.all([loadTerrain(spec.decimate, spec.heroTerrain), ss.satellite ? loadSatellite() : Promise.resolve(null), ss.satellite ? loadAerialIndex() : Promise.resolve(null)]).then(([d, sat, aer]) => {
+      setAerialCredit(aer?.credit ?? null);
       if (!alive) return;
       if (ss.satellite) initRealism(sat);
       setData(d);
@@ -266,7 +269,7 @@ export default function LookDev() {
           )}
 
           <footer className="hud-credit">
-            지형: {region.terrainCredit}{STYLE_SPEC[style].satellite ? " · 위성: Contains modified Copernicus Sentinel data 2023/2024" : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 캐릭터 동작: Quaternius UAL (CC0) · 드래그로 회전, 휠로 확대
+            지형: {region.terrainCredit}{STYLE_SPEC[style].satellite ? " · 위성: Contains modified Copernicus Sentinel data 2023/2024" : ""}{STYLE_SPEC[style].satellite && aerialCredit ? ` · 항공사진: ${aerialCredit}` : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 캐릭터 동작: Quaternius UAL (CC0) · 드래그로 회전, 휠로 확대
           </footer>
         </>
       )}

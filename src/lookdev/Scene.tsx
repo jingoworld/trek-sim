@@ -29,6 +29,8 @@ import { Caves, PhotoCamera, PhotoMarkers } from "./PhotoSpots3D";
 import { regionSpots } from "./photoSpots";
 import { OutlineEffect } from "./OutlineEffect";
 import type { QualitySpec } from "./quality";
+import { AerialStream, aerialIndex, aerialUniforms } from "./aerial";
+import { isTouchDevice } from "./touchInput";
 import { getRegion } from "./region";
 import { moonAt, newBlended, paletteAt, sunAt, worldHour } from "./worldClock";
 import { useLookDev } from "./store";
@@ -597,6 +599,23 @@ function DevHook() {
   return null;
 }
 
+/** v2.28 실사: 카메라 둘레 항공사진 타일을 텍스처 배열에 올림 (aerial.ts) */
+function AerialStreamer({ slots }: { slots: number }) {
+  const stream = useMemo(() => {
+    const idx = aerialIndex();
+    return idx ? new AerialStream(idx, slots) : null;
+  }, [slots]);
+  useEffect(() => {
+    // 확인용: __aerial(올라온 타일 수 등), __aerialOn(false) 로 Sentinel 만 보기 (전후 비교)
+    const g = globalThis as { __aerial?: AerialStream | null; __aerialOn?: (on: boolean) => void };
+    g.__aerial = stream;
+    g.__aerialOn = (on) => (aerialUniforms.uAerGrid.value.w = on && stream ? 1 : 0);
+    return () => stream?.dispose();
+  }, [stream]);
+  useFrame(({ gl, camera }) => stream?.update(gl, camera.position));
+  return null;
+}
+
 export default function Scene({ data, q, style }: { data: TerrainData; q: QualitySpec; style: RenderStyle }) {
   const spec = STYLE_SPEC[style];
   const anime = style === "sable";
@@ -616,6 +635,8 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
     <>
       <DevHook />
       <Sky octaves={q.fbmOctaves} cloudSteps={cloudSteps} />
+      {/* 512 px 층 하나 ≈ 1.4 MB (밉맵 포함): 최상급 PC 40장(약 56 MB), 상급 24장, 휴대폰·중급 이하 12장 */}
+      {style === "real" && <AerialStreamer slots={q.decimate === 1 && !isTouchDevice() ? (q.dprMin > 1 ? 40 : 24) : 12} />}
       <Atmosphere outline={outline} shadowMap={q.shadowMap} fogMul={q.fogMul} style={style} />
       <Terrain data={data} lod={q.lod} smooth={spec.smoothNormals} />
       <Boulders data={data} count={q.boulders} />

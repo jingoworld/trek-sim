@@ -49,3 +49,6 @@ __pycache__/
 
 # 하위 에이전트 작업 폴더 (git worktree)
 /.claude/worktrees/
+
+# 데이터 빌드 캐시 (항공사진 타일 등)
+/tools/.cache/
