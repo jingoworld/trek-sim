@@ -388,10 +388,12 @@ def height_at(H, m, x, z):
 
 def save_png(H, path):
     from PIL import Image
-    v = np.clip(np.round((H.astype(np.float64) + 100.0) * 10.0), 0, 65535).astype(np.uint32)
+    # h = (B*65536 + R*256 + G) / 10 - 100 (m). B 는 6,453.5 m 넘는 고봉(레닌봉 등)만 1 — 기존 지역은 B=0 이라 같은 값
+    v = np.clip(np.round((H.astype(np.float64) + 100.0) * 10.0), 0, 16777215).astype(np.uint32)
     rgba = np.zeros(H.shape + (4,), np.uint8)
-    rgba[..., 0] = v >> 8
+    rgba[..., 0] = (v >> 8) & 255
     rgba[..., 1] = v & 255
+    rgba[..., 2] = v >> 16
     rgba[..., 3] = 255
     Image.fromarray(rgba, "RGBA").save(path, optimize=True)
 

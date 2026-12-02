@@ -1,0 +1,243 @@
+{
+ "origin": {
+  "lat": 39.48265,
+  "lon": 72.91248,
+  "name": "Lenin Peak Base Camp (Achik-Tash)"
+ },
+ "source": "Copernicus GLO-30 DEM (ESA) - towers re-sculpted to real summit heights",
+ "near": {
+  "width": 1033,
+  "height": 2532,
+  "x0": -18280.691649955934,
+  "z0": -44671.23148733773,
+  "cell": 25.0
+ },
+ "far": {
+  "width": 624,
+  "height": 640,
+  "x0": -87108.59695852494,
+  "z0": -79644.35915854851,
+  "cell": 234.56155379752033
+ },
+ "landmarks": [
+  {
+   "name": "Sary-Mogol",
+   "kind": "poi",
+   "lat": 39.67375,
+   "lon": 72.88417,
+   "x": -2435.6,
+   "z": -21217.0,
+   "y": 2974.5
+  },
+  {
+   "name": "Apish Yurt Camp",
+   "kind": "hut",
+   "lat": 39.77374,
+   "lon": 72.83376,
+   "x": -6772.7,
+   "z": -32318.5,
+   "y": 3324.0
+  },
+  {
+   "name": "Besh-Kol Lakes",
+   "kind": "poi",
+   "lat": 39.82213,
+   "lon": 72.78558,
+   "x": -10917.8,
+   "z": -37691.0,
+   "y": 4143.6
+  },
+  {
+   "name": "Besh-Kol Trail",
+   "kind": "poi",
+   "lat": 39.8254,
+   "lon": 72.80823,
+   "x": -8969.1,
+   "z": -38054.1,
+   "y": 4137.3
+  },
+  {
+   "name": "Sary-Mogol Pass",
+   "kind": "pass",
+   "lat": 39.83234,
+   "lon": 72.801,
+   "x": -9591.2,
+   "z": -38824.6,
+   "y": 4323.3
+  },
+  {
+   "name": "Visit Alay Yurt Camp",
+   "kind": "hut",
+   "lat": 39.8729,
+   "lon": 72.80397,
+   "x": -9335.6,
+   "z": -43327.8,
+   "y": 3457.8
+  },
+  {
+   "name": "Jiptik Yurt Camp",
+   "kind": "hut",
+   "lat": 39.84238,
+   "lon": 72.95366,
+   "x": 3542.9,
+   "z": -39939.3,
+   "y": 3328.5
+  },
+  {
+   "name": "Jiptik Pass",
+   "kind": "pass",
+   "lat": 39.80697,
+   "lon": 72.93419,
+   "x": 1867.8,
+   "z": -36007.9,
+   "y": 4184.6
+  },
+  {
+   "name": "Darvaza-Tash Yurt Camp",
+   "kind": "hut",
+   "lat": 39.7586,
+   "lon": 72.9259,
+   "x": 1154.6,
+   "z": -30637.6,
+   "y": 3224.2
+  },
+  {
+   "name": "Tulpar-Kol Yurt Camps",
+   "kind": "hut",
+   "lat": 39.50135,
+   "lon": 72.92992,
+   "x": 1500.4,
+   "z": -2076.2,
+   "y": 3502.8
+  },
+  {
+   "name": "Tulpar-Kol",
+   "kind": "poi",
+   "lat": 39.50715,
+   "lon": 72.93673,
+   "x": 2086.3,
+   "z": -2720.1,
+   "y": 3494.2
+  },
+  {
+   "name": "Lenin Peak Base Camp",
+   "kind": "hut",
+   "lat": 39.48265,
+   "lon": 72.91248,
+   "x": 0.0,
+   "z": -0.0,
+   "y": 3616.7
+  },
+  {
+   "name": "Traveller's Pass",
+   "kind": "pass",
+   "lat": 39.4372,
+   "lon": 72.89935,
+   "x": -1129.6,
+   "z": 5046.1,
+   "y": 4142.0
+  },
+  {
+   "name": "Traveller's Pass Viewpoint",
+   "kind": "poi",
+   "lat": 39.4387,
+   "lon": 72.90252,
+   "x": -856.9,
+   "z": 4879.6,
+   "y": 4230.8
+  },
+  {
+   "name": "Lenin Camp 1",
+   "kind": "hut",
+   "lat": 39.4057,
+   "lon": 72.86602,
+   "x": -3997.2,
+   "z": 8543.4,
+   "y": 4405.6
+  },
+  {
+   "name": "Lenin Glacier",
+   "kind": "poi",
+   "lat": 39.40525,
+   "lon": 72.87912,
+   "x": -2870.1,
+   "z": 8593.4,
+   "y": 4344.0
+  },
+  {
+   "name": "Lenin Peak",
+   "kind": "peak",
+   "lat": 39.34698,
+   "lon": 72.87918,
+   "x": -2865.0,
+   "z": 15062.9,
+   "y": 7135.1
+  },
+  {
+   "name": "Razdelnaya",
+   "kind": "peak",
+   "lat": 39.36279,
+   "lon": 72.82764,
+   "x": -7299.2,
+   "z": 13307.6,
+   "y": 6157.4
+  },
+  {
+   "name": "Dzerzhinsky Peak",
+   "kind": "peak",
+   "lat": 39.34649,
+   "lon": 72.7838,
+   "x": -11071.0,
+   "z": 15117.3,
+   "y": 6705.4
+  },
+  {
+   "name": "Oktyabrsky Peak",
+   "kind": "peak",
+   "lat": 39.32956,
+   "lon": 72.97042,
+   "x": 4984.9,
+   "z": 16996.9,
+   "y": 6776.4
+  },
+  {
+   "name": "Pik Yedinstva",
+   "kind": "peak",
+   "lat": 39.34922,
+   "lon": 72.95671,
+   "x": 3805.3,
+   "z": 14814.2,
+   "y": 6603.9
+  },
+  {
+   "name": "Petrovsky Peak",
+   "kind": "peak",
+   "lat": 39.45854,
+   "lon": 72.88402,
+   "x": -2448.6,
+   "z": 2676.8,
+   "y": 4773.9
+  },
+  {
+   "name": "Pik Dzhipak",
+   "kind": "peak",
+   "lat": 39.47058,
+   "lon": 72.88384,
+   "x": -2464.0,
+   "z": 1340.1,
+   "y": 4478.7
+  },
+  {
+   "name": "Pik Spartak",
+   "kind": "peak",
+   "lat": 39.37078,
+   "lon": 72.9393,
+   "x": 2307.5,
+   "z": 12420.5,
+   "y": 6161.2
+  }
+ ],
+ "veg": {
+  "res": 15.5
+ }
+}

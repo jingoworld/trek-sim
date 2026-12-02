@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy" | "fiordland";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "alai";
 
 export interface ViewSpec {
   label: string;
@@ -365,7 +365,102 @@ const FIORDLAND: RegionConfig = {
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND };
+const ALAI: RegionConfig = {
+  id: "alai",
+  title: "알라이 · 레닌봉",
+  subtitle: "사리모굴 · 툴파르콜 · 레닌봉 베이스캠프 · 트래블러스 패스 · 집틱 패스",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA) · 25 m 큰 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2024-07-26)",
+  // 툴파르콜 39.5°N, 7월 하순(성수기 7~8월) 해 적위 약 +20°: 해가 남쪽 하늘, 레닌봉(남쪽)은 낮 동안 역광 쪽
+  lat: 39.5,
+  sunDecl: 20,
+  moonDecl: -15,
+  seasonNote: "7월 하순 알라이 기준 해·달",
+  defaultCourse: "lenintrav",
+  defaultView: "travellers",
+  timeJumps: [
+    { id: "morning", label: "아침", hour: 6.5 },
+    { id: "noon", label: "한낮", hour: 12.5 },
+    { id: "evening", label: "레닌봉 노을", hour: 19.0 },
+    { id: "night", label: "밤", hour: 23 },
+  ],
+  views: (L, eye) => {
+    const len = L["Lenin Peak"];
+    const tv = L["Traveller's Pass Viewpoint"];
+    const bc = L["Lenin Peak Base Camp"];
+    const tk = L["Tulpar-Kol"];
+    const jp = L["Jiptik Pass"];
+    const smp = L["Sary-Mogol Pass"];
+    const sm = L["Sary-Mogol"];
+    const bk = L["Besh-Kol Lakes"];
+    const toLenin = (dy: number) => new THREE.Vector3(len.x, len.y - dy, len.z);
+    return {
+      travellers: { label: "트래블러스 패스 (레닌봉 북벽)", pos: eye(tv.x - 20, tv.z + 60, 3), target: toLenin(2600) },
+      basecamp: { label: "레닌봉 베이스캠프 (아치크타시)", pos: eye(bc.x + 120, bc.z - 200, 4), target: toLenin(2600) },
+      tulpar: { label: "툴파르콜 호수", pos: eye(tk.x + 50, tk.z - 320, 12), target: toLenin(3000) },
+      village: { label: "사리모굴 (알라이 계곡)", pos: eye(sm.x, sm.z, 40), target: toLenin(3600) },
+      jiptik: { label: "집틱 패스 (알라이 계곡 너머 자알라이 산맥)", pos: eye(jp.x + 30, jp.z + 60, 5), target: toLenin(3800) },
+      sarymogol: { label: "사리모굴 패스 · 베시콜 호수", pos: eye(smp.x + 40, smp.z + 50, 5), target: new THREE.Vector3(bk.x, bk.y - 150, bk.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(bc.x + 16000, 9500, bc.z - 14000), target: new THREE.Vector3(len.x, 4200, len.z - 7000) },
+    };
+  },
+  // 나무 없는 고산 초원(알라이 계곡 바닥 약 2,900 m ~ 4,000 m), 붉은 사암·역암 언덕, 회색 빙퇴석, 4,300 m 위 빙하·만년설
+  shader: {
+    treeLine: 2700, scrubLine: 3900, screeH: 4100, granite: false, ice: true, fogBase: 3000, peakH: 5600,
+    // 알라이: 밝은 유목 초원 초록·황록 스텝, 붉은 흙과 테라코타 사암, 회색 셰일·빙퇴석, 눈 흰색
+    palette: {
+      meadow: "#8db058", meadowDry: "#bfae62", forest: "#4f6b3a", scrub: "#7d8c4c", scree: "#a29a90", dirt: "#b4714f",
+      rockA: "#a8624a", rockB: "#8c827a", band: "#6f4a3c", peak: "#d9d4cd", wall: "#5b4b48", snow: "#f4f7fb",
+    },
+  },
+  forest: { kind: "alpine", treeLine: 2700, density: 0.1 }, // 수목한계 아래가 거의 없음 (골짜기 아래쪽 향나무 관목 정도)
+  wind: 6, // 오후마다 부는 알라이 계곡 바람
+  // 길 표지 거의 없음 → 돌탑(케른) 색
+  trailMark: ["#8a8178", "#aaa196"],
+  labelsKo: {
+    "Sary-Mogol": "사리모굴 마을 2,980m",
+    "Apish Yurt Camp": "아피시 유르트 캠프",
+    "Besh-Kol Lakes": "베시콜 호수",
+    "Besh-Kol Trail": "베시콜 갈림",
+    "Sary-Mogol Pass": "사리모굴 패스 4,300m",
+    "Visit Alay Yurt Camp": "북쪽 유르트 캠프 (아이굴)",
+    "Jiptik Yurt Camp": "집틱 유르트 캠프 (CBT)",
+    "Jiptik Pass": "집틱 패스 4,185m",
+    "Darvaza-Tash Yurt Camp": "다르바자타시 유르트 캠프",
+    "Tulpar-Kol Yurt Camps": "툴파르콜 유르트 캠프",
+    "Tulpar-Kol": "툴파르콜 호수 3,500m",
+    "Lenin Peak Base Camp": "레닌봉 베이스캠프 (아치크타시) 3,600m",
+    "Traveller's Pass": "트래블러스 패스 4,130m",
+    "Traveller's Pass Viewpoint": "레닌봉 전망 둔덕 4,200m",
+    "Lenin Camp 1": "레닌봉 캠프 1 (원정대) 4,400m",
+    "Lenin Glacier": "레닌 빙하",
+    "Lenin Peak": "레닌봉 7,134m",
+    "Razdelnaya": "라즈델나야봉 6,148m",
+    "Dzerzhinsky Peak": "제르진스키봉 6,717m",
+    "Oktyabrsky Peak": "옥탸브르스키봉 6,780m",
+    "Pik Yedinstva": "예딘스트바봉 6,690m",
+    "Petrovsky Peak": "페트롭스키봉 4,825m",
+    "Pik Dzhipak": "지팍봉 4,472m",
+    "Pik Spartak": "스파르타크봉 6,183m",
+  },
+  shortKo: {
+    "Sary-Mogol": "사리모굴",
+    "Apish Yurt Camp": "아피시 캠프",
+    "Besh-Kol Trail": "베시콜",
+    "Sary-Mogol Pass": "사리모굴 패스",
+    "Visit Alay Yurt Camp": "북쪽 캠프",
+    "Jiptik Yurt Camp": "집틱 캠프",
+    "Jiptik Pass": "집틱 패스",
+    "Darvaza-Tash Yurt Camp": "다르바자타시",
+    "Tulpar-Kol Yurt Camps": "툴파르콜",
+    "Lenin Peak Base Camp": "레닌 BC",
+    "Traveller's Pass": "트래블러스 패스",
+    "Lenin Camp 1": "캠프 1",
+  },
+};
+
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, alai: ALAI };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;

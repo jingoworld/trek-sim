@@ -164,7 +164,7 @@ M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
 M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
 G = meta["near"]
 rgba = np.array(Image.open(os.path.join(TERRAIN, "near.png"))).astype(np.float64)
-H = (rgba[..., 0] * 256 + rgba[..., 1]) / 10 - 100
+H = (rgba[..., 2] * 65536 + rgba[..., 0] * 256 + rgba[..., 1]) / 10 - 100
 
 
 def loc(lon, lat):
@@ -175,7 +175,7 @@ def loc(lon, lat):
 HG = meta.get("hero")
 if HG:
     _h = np.array(Image.open(os.path.join(TERRAIN, "hero.png"))).astype(np.float64)
-    HH = (_h[..., 0] * 256 + _h[..., 1]) / 10 - 100
+    HH = (_h[..., 2] * 65536 + _h[..., 0] * 256 + _h[..., 1]) / 10 - 100
 
 
 def elev(x, z):
