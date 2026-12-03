@@ -434,8 +434,17 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     sat = mix(sat, aer.rgb, aer.a);
     if (uAerGrid.w > 1.5) sat = mix(vec3(1.0, 0.0, 1.0), aer.rgb, aer.a); // 확인용(__aerialOn(2)): 항공사진 없는 곳은 자홍 // 확인용(__aerialOn(2)): 항공사진 없는 곳은 자홍
     terrainAer = aer.a;
-    sat = max(mix(vec3(dot(sat, vec3(0.3, 0.59, 0.11))), sat, 1.3), 0.0); // 톤매핑이 빼는 채도 보정
-    sat *= mix(1.0, 0.8, smoothstep(0.15, 0.45, dot(sat, vec3(0.3, 0.59, 0.11)))); // 밝은 너덜이 눈처럼 뜨지 않게
+    // v2.29: 잔대비 살리기 — 10 m 위성은 밉맵으로 더 흐려져 넓은 비탈이 한 가지 색으로 뭉개졌음.
+    // 흐린 판(밉맵 +2.5 단계)과의 차이를 키워(언샤프 마스크) 바위·풀·자갈 얼룩을 또렷하게 (항공사진 쪽은 약하게)
+    {
+      vec3 satB = texture2D(uSat, vuv, 2.5).rgb;
+      satB = mix(satB, aer.rgb, aer.a);
+      sat = max(sat + (sat - satB) * mix(0.9, 0.35, aer.a), 0.0);
+    }
+    // 채도: 중립 톤매핑(v2.29)은 채도를 덜 빼므로 1.3 → 1.22
+    sat = max(mix(vec3(dot(sat, vec3(0.3, 0.59, 0.11))), sat, 1.22), 0.0);
+    // 밝은 너덜이 눈처럼 뜨지 않게 누르던 것(0.8배)이 석회암·자갈 전체를 회색으로 만들었음 → 아주 밝은 곳만 0.9배
+    sat *= mix(1.0, 0.9, smoothstep(0.3, 0.6, dot(sat, vec3(0.3, 0.59, 0.11))));
     float sl = dot(sat, vec3(0.3, 0.59, 0.11));
     // 층리는 바위벽(46° 이상)에만, 불규칙한 두께로 (너덜·길옆 깎은 면 제외)
     float bed = (smoothstep(0.84, 0.95, fract(h / 11.0 + n2 * 0.9 + n1 * 1.5)) * mix(0.3, 1.0, n3) + 0.6 * smoothstep(0.88, 0.97, fract(h / 35.0 + n1 * 1.3))) * smoothstep(46.0, 56.0, slopeDeg);

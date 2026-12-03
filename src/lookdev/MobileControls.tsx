@@ -83,7 +83,8 @@ export default function MobileControls() {
       }
       if (look.size >= 2) {
         const d = pinchDist();
-        if (pinch > 0) touchInput.zoom += (pinch - d) * 2.5; // 두 손가락 줌도 덜 민감하게 (v2.20)
+        // v2.29: 손가락 사이 거리 비율 그대로 (벌린 만큼 가까이) — 예전 픽셀×상수 방식은 느리고 화면 크기마다 달랐음
+        if (pinch > 0 && d > 0) touchInput.zoomMul *= Math.pow(pinch / d, 1.25);
         pinch = d;
       }
     };

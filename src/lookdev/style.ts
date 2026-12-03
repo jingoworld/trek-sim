@@ -58,7 +58,7 @@ export const STYLE_SPEC: Record<RenderStyle, StyleSpec> = {
     satellite: false,
   },
   lite: { defines: [], smoothNormals: false, outline: null, ink: INK, fogMul: 1, charInk: 0.0026, post: null, satellite: false },
-  real: { defines: ["STYLE_REAL"], smoothNormals: false, outline: null, ink: INK, fogMul: 0.8, charInk: 0, post: null, satellite: true },
+  real: { defines: ["STYLE_REAL"], smoothNormals: false, outline: null, ink: INK, fogMul: 0.62, charInk: 0, post: null, satellite: true },
   watercolor: {
     defines: ["STYLE_SOFT", "STYLE_WATERCOLOR"],
     smoothNormals: true,

@@ -505,3 +505,39 @@ export function smoothNormalAt(d: TerrainData, s: SmoothTerrain, x: number, z: n
   const dz = (heightAt(h, g, x, z + e) - heightAt(h, g, x, z - e)) / (2 * e);
   return out.set(-dx, 1, -dz).normalize();
 }
+
+/**
+ * LOD 조각(buildChunk)이 step 간격으로 그렸을 때의 지면 높이 (v2.29 건물 바닥용).
+ * chunk: 조각 크기(칸). 조각 시작 칸에서 step 마다 정점, 마지막은 조각 끝 칸 — buildChunk 와 같은 삼각형 분할
+ */
+export function lodHeight(h: Float32Array, g: Grid, x: number, z: number, step: number, chunk: number): number {
+  const c = THREE.MathUtils.clamp((x - g.x0) / g.cell, 0, g.width - 1.001);
+  const r = THREE.MathUtils.clamp((z - g.z0) / g.cell, 0, g.height - 1.001);
+  const span = (v: number, n: number) => {
+    const s0 = Math.floor(v / chunk) * chunk;
+    const s1 = Math.min(n - 1, s0 + chunk);
+    const a = Math.min(s1, s0 + Math.floor((v - s0) / step) * step);
+    const b = Math.min(s1, a + step);
+    return [a, b, b > a ? (v - a) / (b - a) : 0] as const;
+  };
+  const [ca, cb, fc] = span(c, g.width);
+  const [ra, rb, fr] = span(r, g.height);
+  const at = (cc: number, rr: number) => h[rr * g.width + cc];
+  const a = at(ca, ra), b = at(cb, ra), d = at(ca, rb), e = at(cb, rb);
+  if (fc + fr < 1) return a + (b - a) * fc + (d - a) * fr;
+  return e + (d - e) * (1 - fc) + (b - e) * (1 - fr);
+}
+
+/** Scene.tsx 지형 LOD 계획과 같은 값: 단계별 (격자 간격 step, 전환 거리), 조각 크기 */
+export function terrainLodPlan(d: TerrainData, lod: number[], inHeroArea: boolean) {
+  if (inHeroArea && d.hero) {
+    const dists = [0, 800, 1800, Math.max(1900, lod[1]), lod[2]];
+    return { h: d.hero.h, g: d.hero.grid, chunk: 320, levels: [1, 2, 5, 10, 20].map((step, k) => ({ step, dist: dists[k] })) };
+  }
+  const g = d.near.grid;
+  const big = g.cell * Math.max(g.width, g.height) > 30000;
+  const ck = Math.max(32, Math.min(256, Math.round((big ? 4800 : 192 * 12.5) / g.cell)));
+  const steps = (big ? [1, 2, 4, 8] : [1, 2, 4]).filter((st, k) => k === 0 || st * g.cell <= 200);
+  const ldist = (big ? [...lod, Math.max(lod[2] * 2.2, 12000)] : lod).slice(0, steps.length);
+  return { h: d.near.h, g, chunk: ck, levels: steps.map((step, k) => ({ step, dist: ldist[k] })) };
+}

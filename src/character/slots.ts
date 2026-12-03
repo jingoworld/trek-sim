@@ -124,6 +124,26 @@ export class PartBuilder {
     geo.dispose();
   }
 
+  /** 지금까지 넣은 정점 수 (tintSince 표시용) */
+  get mark() {
+    return this.col.length / 3;
+  }
+
+  /**
+   * start 이후 넣은 정점의 색에 배율을 곱함 (fn: 모델 공간 위치 → 밝기 배율, 1 = 그대로).
+   * 삼각형을 늘리지 않고 정점 색만으로 헤어 하이라이트 띠·앞머리 그림자를 그림 (v2.29, 원신 헤어 스터디 응용)
+   */
+  tintSince(start: number, fn: (p: THREE.Vector3) => number | [number, number, number, number?]) {
+    for (let i = start; i < this.col.length / 3; i++) {
+      _v.set(this.pos[i * 3], this.pos[i * 3 + 1], this.pos[i * 3 + 2]);
+      const f = fn(_v);
+      const [r, g, bl, add = 0] = typeof f === "number" ? [f, f, f, 0] : f; // add: 어두운 머리색도 보이게 더하는 밝기
+      this.col[i * 3] = Math.min(1, this.col[i * 3] * r + add);
+      this.col[i * 3 + 1] = Math.min(1, this.col[i * 3 + 1] * g + add);
+      this.col[i * 3 + 2] = Math.min(1, this.col[i * 3 + 2] * bl + add * 1.05);
+    }
+  }
+
   /** 두 점 사이 캡슐 (팔다리) */
   seg(bone: BoneName, a: THREE.Vector3, b: THREE.Vector3, r: number, color: string, radial = 6, sx = 1, sz = 1) {
     const d = _v.subVectors(b, a);
@@ -365,14 +385,44 @@ function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
 
   // 목 · 두상 · 귀
   b.seg("neck", J.neck.clone().add(V(0, -0.04, -0.006)), J.head.clone().add(V(0, 0.06, -0.012)), 0.036 * S.shape.neck, skin, 8);
+  const skinStart = b.mark;
   b.put(headShell(h, 0), skin, "head", h.c);
+  // 앞머리·모자 챙 그림자 (v2.29): 이마의 머리카락 선(모자면 챙 선) 바로 아래 좁은 띠를 살짝 어둡게 —
+  // 원신식 '앞머리 그림자'를 조명 계산 없이 정점 색으로. 단색 평면 색 원칙(Sable)을 깨지 않게 한 단계만
+  {
+    const hasHair = look.hair !== "bald";
+    b.tintSince(skinStart, (p) => {
+      const ux = (p.x - h.c.x) / h.a, uy = (p.y - h.c.y) / h.b, uz = (p.z - h.c.z) / h.d;
+      if (uz < 0.2) return 1;
+      const line = covering !== "none" ? capLine(uz) : hasHair ? hairLine(ux, uz) : -9;
+      const d = line - uy; // 선 아래로 얼마나
+      const band = ss(-0.02, 0.03, d) * (1 - ss(0.1, 0.2, d)) * ss(0.2, 0.5, uz);
+      return 1 - 0.16 * band;
+    });
+  }
   for (const sx of [-1, 1]) b.put(new THREE.SphereGeometry(1, 6, 5), skin, "head", at(sx * 0.97, -0.08, -0.08), new THREE.Euler(0, sx * 0.25, 0), V(0.012, 0.03, 0.02));
 
   // 머리카락: 두상을 부풀린 껍질을 머리카락 선 위만
   const st = look.hair;
   if (st !== "bald") {
     const inf = st === "crew" ? 0.004 : st === "curly" ? 0.016 : 0.01;
-    if (covering === "none") b.put(headShell(h, inf, (x, y, z) => ss(hairLine(x, z) - 0.04, hairLine(x, z) + 0.04, y)), hair, "head", h.c);
+    if (covering === "none") {
+      const hs = b.mark;
+      b.put(headShell(h, inf, (x, y, z) => ss(hairLine(x, z) - 0.04, hairLine(x, z) + 0.04, y)), hair, "head", h.c);
+      // 헤어 디테일 (v2.29, 원신 헤어 응용 — 정점 색만, 삼각형 그대로):
+      //  ① 정수리 둘레 '천사 고리' 하이라이트 띠(밝게, 살짝 따뜻하게) ② 가닥 덩어리처럼 보이게 세로 줄 명암
+      //  ③ 머리카락 선 가장자리는 조금 어둡게(숱이 얇아지는 끝)
+      b.tintSince(hs, (p) => {
+        const ux = (p.x - h.c.x) / h.a, uy = (p.y - h.c.y) / h.b, uz = (p.z - h.c.z) / h.d;
+        const az = Math.atan2(ux, uz);
+        const ringY = 0.62 - 0.12 * Math.max(0, -uz); // 뒤로 갈수록 조금 낮게
+        const ring = Math.exp(-(((uy - ringY) / 0.07) ** 2)) * (0.55 + 0.45 * Math.abs(Math.sin(az * 3.5 + 0.6)));
+        const clump = 0.9 + 0.1 * Math.cos(az * 9 + uy * 2.2); // 가닥 덩어리 사이 골
+        const edge = 1 - 0.12 * (1 - ss(0.02, 0.14, uy - hairLine(ux, uz)));
+        const lum = (1 + 0.42 * ring) * clump * edge;
+        return [lum * (1 + 0.05 * ring), lum, lum * (1 - 0.04 * ring), 0.05 * ring];
+      });
+    }
     else b.put(headShell(h, 0.008, (x, y, z) => ss(hairLine(x, z) - 0.04, hairLine(x, z) + 0.04, y) * (1 - ss(capLine(z) - 0.06, capLine(z), y)) * (1 - ss(0.1, 0.3, z))), hair, "head", h.c); // 모자·헬멧 아래 뒷머리
     if (st === "curly" && covering === "none")
       for (let i = 0; i < 10; i++) {
@@ -630,8 +680,8 @@ function slotTorso(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
     false,
     false
   );
-  b.seg("scarf_1", J.scarf_1, J.scarf_2, 0.015, scarf, 4, 2.4, 0.5);
-  b.seg("scarf_2", J.scarf_2, J.scarf_2.clone().add(V(0, -0.12, -0.04)), 0.013, scarf, 4, 2.1, 0.5);
+  // v2.29: 뒤로 날리던 스카프 꼬리 두 마디(가는 캡슐)는 지움 — 바람·걷기 스프링에 최대 70° 들려 등 뒤로 뼈처럼 튀어나와 보였음
+  // (진우님 피드백 2026-12-03). 실제 버프(넥 게이터)에는 꼬리가 없음. scarf_1·2 뼈는 뼈대 호환을 위해 남김(정점 가중치 없음)
 }
 
 // ------------------------------------------------------------------ slot_legs

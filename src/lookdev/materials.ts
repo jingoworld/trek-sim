@@ -57,6 +57,8 @@ export const seeThrough = {
   uSeeOn: { value: 0 },
   /** 비우는 원뿔 반경 배율 (클라이밍 때 크게: 바위 틈의 캐릭터가 보이게) */
   uSeeR: { value: 1 },
+  /** 지형도 비울지 (v2.29: 평소 0 — 지형 가림은 카메라를 올리거나 당겨서 해결, 터널·클라이밍 때만 1) */
+  uSeeTerrain: { value: 0 },
 };
 
 /**
@@ -303,9 +305,9 @@ export function injectAtmosphere(
   // 시야 가림 디더링: 시선(카메라→캐릭터) 둘레 원뿔 안의 조각을 점무늬로 버림 (그림자 계산에는 영향 없음)
   if (!opts.noSeeThrough) frag = frag.replace(
     "void main() {",
-    `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn; uniform float uSeeR;
+    `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn; uniform float uSeeR; uniform float uSeeTerrain;
     void main() {
-      if (uSeeOn > 0.5) {
+      if (uSeeOn > 0.5${opts.terrain ? " && uSeeTerrain > 0.5" : ""}) {
         vec3 ab = uSeeB - uSeeA;
         float L2 = max(dot(ab, ab), 1e-4);
         float t = clamp(dot(vWPos - uSeeA, ab) / L2, 0.0, 1.0);

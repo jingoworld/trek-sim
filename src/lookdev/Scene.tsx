@@ -287,9 +287,10 @@ const animeSh = new THREE.Color();
 const animeTmp = new THREE.Color();
 const fogTmp = new THREE.Color();
 const lumC = (c: THREE.Color) => c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
-// 실사 빛 세기 배율 (램버트 + ACES 톤매핑 기준 노출)
-const REAL_SUN = 2.0;
-const REAL_SKY = 1.25;
+// 실사 빛 세기 배율 (램버트 + 중립 톤매핑 기준 노출)
+// v2.29: 하늘빛(그늘을 채우는 빛)이 해의 절반 가까이라 비탈 명암이 평평했음 → 해 1.6·하늘 0.85 로 입체감 (밝은 석회암·너덜이 하얗게 날아가지 않게 전체 노출도 조금 낮춤)
+const REAL_SUN = 1.6;
+const REAL_SKY = 0.85;
 // 그림자 범위(±4.6 km)의 중심: 지도가 넓어져 플레이어(또는 카메라가 보는 곳) 근처로 1 km 단위로 따라감
 const SHADOW_CENTER = new THREE.Vector3(0, 2500, -700);
 const shadowWant = new THREE.Vector3();
@@ -325,6 +326,10 @@ function Atmosphere({
     return o;
   }, []);
   const cur = useRef<{ az: number; el: number; inited: boolean }>({ az: 0, el: 0, inited: false });
+  // 하급 실사(후처리 없음)는 렌더러가 톤매핑 — 후처리와 같은 중립 톤매핑으로 (v2.29)
+  useEffect(() => {
+    if (realistic && gl.toneMapping === THREE.ACESFilmicToneMapping) gl.toneMapping = THREE.NeutralToneMapping;
+  }, [gl, realistic]);
   // 그림자를 만드는 지형·산장·바위는 움직이지 않으므로 그림자는 해가 움직일 때만 다시 그린다
   const lastSun = useRef(new THREE.Vector3());
   const warmup = useRef(30); // 처음 몇 프레임은 (모든 물체가 올라올 때까지) 갱신
@@ -462,6 +467,30 @@ function CameraRig({ data }: { data: TerrainData }) {
   const { camera } = useThree();
   const anim = useRef<{ t: number; fromP: THREE.Vector3; fromT: THREE.Vector3 } | null>(null);
   const first = useRef(true);
+  const { gl } = useThree();
+  /** 휠 줌 목표 거리 (v2.29): OrbitControls 의 휠 줌은 한 칸 4% 라 수 km 를 가려면 수십 칸 → 한 칸 ×1.45, 부드럽게 감속 */
+  const zoomGoal = useRef<number | null>(null);
+
+  useEffect(() => {
+    const host = gl.domElement.parentElement;
+    if (!host || mode === "walk") return;
+    const onWheel = (e: WheelEvent) => {
+      if (e.target !== gl.domElement || !controls.current) return;
+      e.preventDefault();
+      e.stopPropagation(); // OrbitControls 의 휠 줌 대신 (핀치는 그대로 OrbitControls)
+      const cur = zoomGoal.current ?? camera.position.distanceTo(controls.current.target);
+      const notch = e.deltaMode !== 0 || Math.abs(e.deltaY) >= 48;
+      const mul = e.ctrlKey
+        ? Math.exp(THREE.MathUtils.clamp(e.deltaY, -50, 50) * 0.015)
+        : notch
+          ? Math.pow(1.45, Math.sign(e.deltaY))
+          : Math.exp(e.deltaY * 0.004);
+      zoomGoal.current = THREE.MathUtils.clamp(cur * mul, 30, 25000);
+      anim.current = null;
+    };
+    host.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => host.removeEventListener("wheel", onWheel, { capture: true });
+  }, [gl, camera, mode]);
 
   useEffect(() => {
     const v = views[view] ?? Object.values(views)[0];
@@ -477,6 +506,14 @@ function CameraRig({ data }: { data: TerrainData }) {
   }, [view, viewToken, views, camera]);
 
   useFrame((_, dt) => {
+    // 휠 줌: 목표 거리로 약 0.25초에 감속하며 (바라보는 점 쪽으로)
+    if (mode !== "walk" && zoomGoal.current !== null && controls.current) {
+      const tg = controls.current.target;
+      const cur = camera.position.distanceTo(tg);
+      const next = cur + (zoomGoal.current - cur) * (1 - Math.exp(-12 * Math.min(dt, 0.1)));
+      camera.position.sub(tg).multiplyScalar(next / Math.max(cur, 1e-3)).add(tg);
+      if (Math.abs(next - zoomGoal.current) < zoomGoal.current * 0.002) zoomGoal.current = null;
+    }
     // 자유 시점에서도 카메라가 땅속으로 들어가지 않게 (지면 + 3 m)
     if (mode !== "walk") {
       const g = terrainHeight(data, camera.position.x, camera.position.z) + 3;
@@ -501,7 +538,7 @@ function CameraRig({ data }: { data: TerrainData }) {
       enableDamping
       dampingFactor={0.08}
       rotateSpeed={0.5}
-      zoomSpeed={0.8}
+      zoomSpeed={1}
       minDistance={mode === "walk" ? 4 : 30}
       maxDistance={25000}
     />
@@ -578,13 +615,18 @@ function Effects({ outline, style, light = false }: { outline: OutlineEffect | n
   );
 }
 
-/** 실사 후처리: 앰비언트 오클루전(상급 이상) → 블룸(해·반사광 번짐) → ACES 톤매핑 → SMAA */
+/**
+ * 실사 후처리: 앰비언트 오클루전(상급 이상) → 블룸(해·반사광 번짐) → 톤매핑 → SMAA
+ * v2.29: ACES → Khronos 중립(NEUTRAL) 톤매핑. ACES 는 밝은 색을 누르며 채도를 빼고 색상을 틀어(초록 → 누런 회색)
+ * 위성·항공사진 색이 희뿌연 단색처럼 보였음. 중립은 사진 색을 거의 그대로 두고 아주 밝은 곳만 부드럽게 누름.
+ * AO 도 세기 2.2 → 1.3 (골마다 진흙처럼 어둡게 뭉개던 것)
+ */
 function RealEffects({ ao }: { ao: boolean }) {
   return (
     <EffectComposer multisampling={0} frameBufferType={THREE.HalfFloatType}>
-      {ao ? <N8AO aoRadius={3.5} distanceFalloff={1.5} intensity={2.2} quality="medium" halfRes depthAwareUpsampling /> : <></>}
+      {ao ? <N8AO aoRadius={3.5} distanceFalloff={1.5} intensity={1.3} quality="medium" halfRes depthAwareUpsampling /> : <></>}
       <Bloom intensity={0.35} luminanceThreshold={1.0} luminanceSmoothing={0.3} mipmapBlur />
-      <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
+      <ToneMapping mode={ToneMappingMode.NEUTRAL} />
       <Vignette offset={0.3} darkness={0.28} />
       <SMAA />
     </EffectComposer>
@@ -648,7 +690,7 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
       {grass > 0 && <Grass data={data} radius={grass} />}
       <TrailProps data={data} density={q.props} />
       <Animals data={data} density={q.decimate === 1 ? 1 : 0.6} />
-      <Huts buildings={data.features.buildings} viewDist={q.buildingDist} />
+      <Huts buildings={data.features.buildings} viewDist={q.buildingDist} data={data} lod={q.lod} />
       <Lakes data={data} />
       {data.sea && <Sea data={data} />}
       <RouteMarkers data={data} stride={q.corridorStride} />

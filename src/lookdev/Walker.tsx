@@ -108,6 +108,8 @@ export default function Walker({ data }: { data: TerrainData }) {
   const finished = useRef(false);
   const offRoute = useRef(0);
   const stamina = useRef(100);
+  /** 마지막으로 체력을 쓴 뒤 지난 시간 (s) — 원신처럼 쓰고 나서 잠깐(1.2초) 뒤에 회복 시작 (v2.29) */
+  const sinceDrain = useRef(10);
   const restAmt = useRef(0);
   const climbAmt = useRef(0);
   // 클라이밍 IK·보조 물리 상태 (src/animation)
@@ -377,6 +379,12 @@ export default function Walker({ data }: { data: TerrainData }) {
     const locked = () => document.pointerLockElement === el;
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === "touch") return; // 터치는 MobileControls 가 처리
+      // 휠 클릭 = 카메라를 캐릭터 뒤로 (원신 PC 방식, C 키와 같음) (v2.29)
+      if (e.button === 1) {
+        e.preventDefault();
+        follow.recenter(walkState.heading);
+        return;
+      }
       if (e.button !== 0 && e.button !== 2) return;
       dragging = true;
       if (!locked()) {
@@ -398,7 +406,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     };
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      follow.zoom(e.deltaY);
+      follow.wheel(e); // v2.29: 마우스 휠 = 단계, 트랙패드 = 연속
     };
     const onLock = () => useLookDev.getState().setPointerLocked(locked());
     const noMenu = (e: Event) => e.preventDefault();
@@ -475,6 +483,10 @@ export default function Walker({ data }: { data: TerrainData }) {
     if (touchInput.zoom) {
       follow.zoom(touchInput.zoom);
       touchInput.zoom = 0;
+    }
+    if (touchInput.zoomMul !== 1) {
+      follow.zoomBy(touchInput.zoomMul);
+      touchInput.zoomMul = 1;
     }
     const stats = currentStats();
     const sprint = st.run && !exhausted.current ? SPRINT : 1;
@@ -589,8 +601,10 @@ export default function Walker({ data }: { data: TerrainData }) {
     const thin = 1 + THREE.MathUtils.clamp((ws.pos.y - 3000) / 2500, 0, 1) * 0.6 * (1 - stats.acclim);
     if (ws.moving && drainSlope > 0.15) drain += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * thin * (trail || kindNow === 1 ? 1 : 1.6);
     if (ws.moving && !trail) drain += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
-    if (drain > 0) stamina.current -= drain * dt;
-    else stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;
+    if (drain > 0) {
+      stamina.current -= drain * dt;
+      sinceDrain.current = 0;
+    } else if ((sinceDrain.current += dt) > 1.2 || exhausted.current) stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;
     stamina.current = THREE.MathUtils.clamp(stamina.current, 0, stats.staminaMax);
     if (stamina.current <= 0 && !exhausted.current) {
       exhausted.current = true;
@@ -876,8 +890,10 @@ export default function Walker({ data }: { data: TerrainData }) {
       // 터널 안에서는 터널 바닥 기준, 밖에서는 산 표면 기준으로 카메라를 지면 위에 둠
       ground: kindHere === 2 ? (x, z) => gnd.cameraGround(x, z) : (x, z) => gnd.surface(x, z),
     });
-    // 시야를 가리는 지형·산장·바위는 점무늬로 비워 보여줌 (원신 등 3인칭 게임 방식)
+    // 시야를 가리는 산장·바위·나무 같은 작은 물체만 점무늬로 비워 보여줌.
+    // 지형은 카메라를 올리거나 당겨서 피함(followCamera, v2.29) — 터널·클라이밍 때만 지형도 비움
     seeThrough.uSeeOn.value = 1;
+    seeThrough.uSeeTerrain.value = kindHere === 2 || climbAmt.current > 0.3 ? 1 : 0;
     seeThrough.uSeeR.value = 1 + 2.2 * climbAmt.current;
     seeThrough.uSeeA.value.copy(camera.position);
     seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);

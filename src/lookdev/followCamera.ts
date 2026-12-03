@@ -6,10 +6,13 @@ import * as THREE from "three";
  *
  * - 마우스 이동 = 시점 회전 (포인터 잠금, 커서 숨김). Alt/Esc 로 커서 표시
  *   포인터 잠금이 막힌 환경(iframe 등)에서는 드래그로 회전
- * - 휠 = 줌 (2.5 ~ 16 m, 부드럽게)
+ * - 줌 (v2.29 다시 설계): 마우스 휠 한 칸 = 거리 단계 한 칸(ZOOM_STEPS 7단계, 2.2 ~ 40 m, 6칸이면 끝에서 끝),
+ *   트랙패드 두 손가락·핀치와 휴대폰 핀치는 손가락만큼 연속(비율 그대로), 약 0.25초에 부드럽게 감속하며 도착
  * - 위아래 각도 제한: 아래에서 올려다보기 ~ 위에서 내려다보기. 올려다보면 카메라가 지면에 닿으며 다가옴
  * - 자동 추적은 '움직이는 중 + 잠시 마우스를 안 쓸 때' 좌우로만 완만하게 (상하 각도는 건드리지 않음)
- * - 지형·건물이 가리면 빨리 당기고 천천히 복귀
+ * - 지형 충돌 (v2.29): 카메라→캐릭터 시선을 지형이 가리면 투명하게 비우지 않고(풍경이 안 보이게 됨)
+ *   ① 먼저 카메라를 위로 들어 올려(고도각 +최대 16°) 능선 너머로 내려다보고, ② 그래도 가리면 캐릭터 쪽으로 당김.
+ *   가릴 때는 빨리(0.15초), 풀릴 때는 잠시 기다렸다 천천히(1~2초) 돌아가 떨리지 않음. 투명 처리는 바위·건물 같은 작은 가림만
  * - 카메라 상태(방위·고도각·거리)를 이 클래스가 직접 소유 → 다른 컨트롤과 다투지 않음
  * - (CLAUDE.md 5번) 탐험: 시야 52°, 캐릭터가 화면 높이의 약 15~20 %, 삼분할처럼 캐릭터를 화면 왼쪽 1/3 쪽으로 살짝 비켜 둠
  *   클라이밍: 부드럽게 가까이(4.2 m) 당기고, 벽 바깥 비스듬히 옆·약간 아래에서 올려다봐 손잡이·벽 윤곽·발아래 높이가 보이게
@@ -38,7 +41,7 @@ export interface CamTuning {
 
 export const DEFAULT_TUNING: CamTuning = {
   fov: 52,
-  minDist: 2.5,
+  minDist: 2.2,
   maxDist: 40,
   startDist: 10.5,
   minPitch: THREE.MathUtils.degToRad(-35),
@@ -70,6 +73,11 @@ export interface CamFrame {
 /** 카메라 구의 반지름 (m). 근평면(0.3 m, 시야 55°)의 반대각선 약 0.3 m 보다 넉넉하게 */
 const CLEARANCE = 0.6;
 
+/** 휠 한 칸씩 오가는 거리 단계 (m). 원신처럼 몇 칸이면 가까이 ~ 멀리 */
+export const ZOOM_STEPS = [2.2, 3.6, 6, 10.5, 16, 25, 40];
+/** 가림 해소용 고도각 최대 증가 (rad) */
+const MAX_LIFT = THREE.MathUtils.degToRad(16);
+
 const wrap = (a: number) => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 const damp = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 
@@ -84,7 +92,13 @@ export class FollowCamera {
   private push = 0;
   /** 실제 카메라–바라보는 점 거리 (가림으로 줄어든 값) */
   camDist = 8;
-  private collide = Infinity;
+  /** 가림 해소: 들어 올린 고도각 (rad), 당긴 비율 (1 = 당기지 않음) — 둘 다 부드럽게 */
+  private lift = 0;
+  private pull = 1;
+  private liftHold = 0;
+  private pullHold = 0;
+  private cTest = new THREE.Vector3();
+  private head = new THREE.Vector3();
   private target = new THREE.Vector3();
   private smoothPos = new THREE.Vector3();
   private lastInput = -1e9;
@@ -135,17 +149,51 @@ export class FollowCamera {
     this.lastInput = performance.now();
   }
 
+  /** 연속 줌 (트랙패드 스크롤 등): deltaY 픽셀 */
   zoom(deltaY: number) {
-    this.dist = THREE.MathUtils.clamp(this.dist * Math.exp(deltaY * this.t.zoomSens), this.t.minDist, this.t.maxDist);
+    this.zoomBy(Math.exp(deltaY * this.t.zoomSens));
+  }
+
+  /** 거리 배율 (핀치: 손가락 사이 거리 비) */
+  zoomBy(mul: number) {
+    this.dist = THREE.MathUtils.clamp(this.dist * mul, this.t.minDist, this.t.maxDist);
     this.lastInput = performance.now();
   }
+
+  /** 단계 줌: dir > 0 멀리, < 0 가까이 (마우스 휠 한 칸) */
+  zoomStep(dir: number) {
+    const cur = this.dist;
+    let next = cur;
+    if (dir > 0) next = ZOOM_STEPS.find((s) => s > cur * 1.08) ?? ZOOM_STEPS[ZOOM_STEPS.length - 1];
+    else next = [...ZOOM_STEPS].reverse().find((s) => s < cur / 1.08) ?? ZOOM_STEPS[0];
+    this.dist = THREE.MathUtils.clamp(next, this.t.minDist, this.t.maxDist);
+    this.lastInput = performance.now();
+  }
+
+  /** 휠 이벤트 해석: 마우스 휠(줄 단위·큰 값) = 단계, 트랙패드(작은 픽셀 값) = 연속, 트랙패드 핀치(ctrlKey) = 연속(빠르게) */
+  wheel(e: { deltaY: number; deltaMode: number; ctrlKey: boolean }) {
+    if (e.ctrlKey) return this.zoomBy(Math.exp(THREE.MathUtils.clamp(e.deltaY, -50, 50) * 0.012));
+    const notch = e.deltaMode === 1 || e.deltaMode === 2 || Math.abs(e.deltaY) >= 48;
+    if (notch) {
+      // 빠르게 돌린 휠이 한 프레임에 여러 이벤트 → 각각 한 칸 (너무 잦은 중복은 40 ms 로 거름)
+      const now = performance.now();
+      if (now - this.lastStep < 40 && Math.sign(e.deltaY) === this.lastStepDir) return;
+      this.lastStep = now;
+      this.lastStepDir = Math.sign(e.deltaY);
+      return this.zoomStep(e.deltaY);
+    }
+    this.zoom(e.deltaY * 2.6);
+  }
+  private lastStep = 0;
+  private lastStepDir = 0;
 
   /** 캐릭터 바로 뒤로 즉시 배치 */
   snapBehind(camera: THREE.PerspectiveCamera, pos: THREE.Vector3, heading: number) {
     this.yaw = heading + Math.PI;
     this.pitch = this.t.startPitch;
     this.smoothPos.copy(pos);
-    this.collide = Infinity;
+    this.lift = 0;
+    this.pull = 1;
     this.distNow = this.dist;
     camera.fov = this.t.fov;
     camera.updateProjectionMatrix();
@@ -162,6 +210,36 @@ export class FollowCamera {
     const r = 0.8;
     return Math.max(f.ground(x, z), f.ground(x + r, z), f.ground(x - r, z), f.ground(x, z + r), f.ground(x, z - r));
   }
+
+  /**
+   * 고도각 pitch, 거리 r 의 카메라에서 캐릭터 가슴(head)까지 시선이 지형에 가리는지.
+   * 반환: 1 = 트임, < 1 = 캐릭터에서 그 비율 거리에서 처음 가림 (그 앞까지 당기면 됨)
+   * 그려지는 지형은 LOD 로 높이 자료와 조금 다르므로 카메라 쪽으로 갈수록 여유를 크게
+   */
+  private occlusion(f: CamFrame, pitch: number, r: number) {
+    const cp = Math.cos(pitch);
+    const side = this.sideOff;
+    // 가슴 → 카메라 벡터 (삼분할 옆 이동 포함)
+    const ox = Math.sin(this.yaw) * cp * r + this.shift.x * side;
+    let oy = Math.sin(pitch) * r + (this.t.lookHeight - 1.3);
+    const oz = Math.cos(this.yaw) * cp * r + this.shift.z * side;
+    // 카메라 자체는 지면 위로 올라가 있으므로(아래 push), 올린 위치 기준으로 검사 — 올려다보기(낮은 고도각)를 막지 않게
+    const gy = this.groundUnder(f, this.head.x + ox, this.head.z + oz) + CLEARANCE;
+    if (this.head.y + oy < gy) oy = gy - this.head.y;
+    const L = Math.hypot(ox, oy, oz);
+    const n = Math.max(6, Math.ceil(L / Math.max(0.6, L / 28)));
+    const p = this.cTest;
+    for (let i = 1; i <= n; i++) {
+      const u = i / n;
+      const s = u * L;
+      if (s < 1.4 || s > L - 1) continue;
+      p.set(this.head.x + ox * u, this.head.y + oy * u, this.head.z + oz * u);
+      const g = f.ground(p.x, p.z) + Math.min(0.5, 0.3 + s * 0.008);
+      if (p.y < g) return Math.max(0, (i - 1) / n);
+    }
+    return 1;
+  }
+  private sideOff = 0;
 
   update(camera: THREE.PerspectiveCamera, f: CamFrame) {
     const dt = f.dt;
@@ -194,27 +272,73 @@ export class FollowCamera {
     }
     let wantDist = this.dist + (2.6 - this.dist) * this.tunnelBlend;
     wantDist += (Math.min(wantDist, t.climbDist) - wantDist) * cb;
-    this.distNow += (wantDist - this.distNow) * damp(10, dt);
+    this.distNow += (wantDist - this.distNow) * damp(12, dt); // 약 0.25초에 도착 (감속)
 
     // 방향 벡터 (바라보는 점 → 카메라)
-    // 시야를 가리는 지형·물체는 당기지 않고 점무늬로 비워 보여준다(materials.ts seeThrough).
-    // 예전처럼 가릴 때마다 카메라를 당겼다 놓으면 먼 거리에서 덜덜 떨림 → 거리는 사용자가 정한 대로 유지
     let pitch = this.pitch + (0.12 - this.pitch) * this.tunnelBlend;
     pitch += (t.climbPitch - pitch) * cb; // 클라이밍: 약간 아래에서 올려다봄
-    const cp = Math.cos(pitch);
-    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
-    const r = this.distNow;
-    this.camDist = r;
+    const r0 = this.distNow;
 
     // 삼분할: 카메라와 바라보는 점을 같이 오른쪽으로 옮겨 캐릭터가 화면 왼쪽 1/3 쪽에 (클라이밍·터널·1인칭은 가운데)
-    {
-      const aspect = camera.aspect || 16 / 9;
-      const halfW = r * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * aspect;
-      const k = -t.thirds * halfW * (1 - Math.max(cb, this.tunnelBlend));
-      this.shift.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(k); // 화면 오른쪽 방향
+    const aspect = camera.aspect || 16 / 9;
+    const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * aspect;
+    const thirdsK = -t.thirds * tanH * (1 - Math.max(cb, this.tunnelBlend));
+    this.shift.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
+    this.head.set(this.smoothPos.x, this.smoothPos.y + 1.3, this.smoothPos.z);
+    this.sideOff = thirdsK * r0;
+
+    // 지형 가림 해소 (v2.29) — 터널·1인칭에서는 하지 않음
+    let wantLift = 0;
+    let wantPull = 1;
+    if (!this.tunnel && !this.fpv && this.tunnelBlend < 0.5) {
+      const maxLift = Math.max(0, Math.min(MAX_LIFT, t.maxPitch - pitch));
+      const hit0 = this.occlusion(f, pitch, r0);
+      if (hit0 < 1) {
+        // 고도각을 조금씩 올려 처음으로 트이는 각을 찾고(4단계), 그 사이를 이분 탐색해 연속 값으로
+        let lo = 0;
+        let hi = -1;
+        for (let k = 1; k <= 4; k++) {
+          const l = (maxLift * k) / 4;
+          if (this.occlusion(f, pitch + l, r0) >= 1) {
+            hi = l;
+            break;
+          }
+          lo = l;
+        }
+        if (hi >= 0) {
+          for (let k = 0; k < 4; k++) {
+            const m = (lo + hi) / 2;
+            if (this.occlusion(f, pitch + m, r0) >= 1) hi = m;
+            else lo = m;
+          }
+          wantLift = Math.min(maxLift, hi + 0.03); // 능선을 스치지 않게 약 2° 여유
+        } else {
+          // 최대로 올려도 가림 → 그 각에서 가리는 곳 앞까지 당김
+          wantLift = maxLift;
+          wantPull = this.occlusion(f, pitch + maxLift, r0);
+        }
+      }
     }
-    this.target.add(this.shift);
-    camera.position.copy(this.target).addScaledVector(this.dir, r);
+    // 가릴 때는 빨리, 풀릴 때는 0.5초 기다렸다 천천히 (경계에서 들락날락 떨리지 않게)
+    if (wantLift > this.lift) {
+      this.lift += (wantLift - this.lift) * damp(9, dt);
+      this.liftHold = 0.5;
+    } else if ((this.liftHold -= dt) <= 0) this.lift += (wantLift - this.lift) * damp(1.6, dt);
+    if (wantPull < this.pull) {
+      this.pull += (wantPull - this.pull) * damp(14, dt);
+      this.pullHold = 0.5;
+    } else if ((this.pullHold -= dt) <= 0) this.pull += (wantPull - this.pull) * damp(2, dt);
+    // 당김은 실제 가림보다 덜 당겨져 있으면 바로 맞춤 (지형 속이 보이지 않게)
+    if (wantPull < this.pull - 0.25) this.pull = wantPull + 0.25;
+
+    pitch = Math.min(t.maxPitch, pitch + this.lift);
+    const cp = Math.cos(pitch);
+    this.dir.set(Math.sin(this.yaw) * cp, Math.sin(pitch), Math.cos(this.yaw) * cp);
+    const r = Math.max(1.2, r0 * this.pull);
+    this.camDist = r;
+    this.target.addScaledVector(this.shift, thirdsK * r);
+    camera.position.copy(this.head).addScaledVector(this.shift, thirdsK * r).addScaledVector(this.dir, r);
+    camera.position.y += t.lookHeight - 1.3;
     // 카메라를 '점'이 아니라 반지름 CLEARANCE 의 구로 보고 지면 위에 둔다 (근평면이 땅을 파고들어 땅 너머가 보이지 않게)
     const gy = this.groundUnder(f, camera.position.x, camera.position.z) + CLEARANCE;
     // 지면 위로 올리는 양도 부드럽게 (울퉁불퉁한 땅에서 떨리지 않게)

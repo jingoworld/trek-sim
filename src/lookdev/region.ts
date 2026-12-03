@@ -412,7 +412,7 @@ const TMB: RegionConfig = {
     return {
       seigne: { label: "세뉴 고개 (베니 계곡·몽블랑 남면)", pos: eye(se.x + 260, se.z - 220, 12), target: new THREE.Vector3(mb.x, mb.y - 1300, mb.z) },
       lacblanc: { label: "락 블랑 (몽블랑·에귀 베르트)", pos: eye(lb.x + 20, lb.z - 30, 6), target: new THREE.Vector3(mb.x + 3000, mb.y - 1600, mb.z) },
-      bonatti: { label: "보나티 산장 (그랑드 조라스)", pos: eye(bo.x + 30, bo.z + 30, 6), target: new THREE.Vector3(gj.x, gj.y - 1400, gj.z) },
+      bonatti: { label: "보나티 산장 (그랑드 조라스)", pos: eye(bo.x + 30, bo.z + 30, 13), target: new THREE.Vector3(gj.x, gj.y - 1400, gj.z) },
       brevent: { label: "르 브레방 (몽블랑 정면)", pos: eye(br.x + 120, br.z + 80, 8), target: new THREE.Vector3(mb.x, mb.y - 1500, mb.z) },
       ferret: { label: "그랑 콜 페레 (몽 돌랑)", pos: eye(gf.x + 30, gf.z + 30, 6), target: new THREE.Vector3(dl.x, dl.y - 900, dl.z) },
       glaciers: { label: "에귀 데 글라시에 (본옴 쪽)", pos: eye(gl.x - 5000, gl.z + 4000, 300), target: new THREE.Vector3(gl.x, gl.y - 600, gl.z) },
