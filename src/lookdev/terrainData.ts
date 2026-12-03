@@ -189,14 +189,30 @@ export async function loadTerrain(decimateBy = 1, withHero = false): Promise<Ter
   };
 }
 
+/**
+ * 데이터 그림 받기 (v2.33): 같은 이름의 무손실 WebP(scripts/terrain-webp.py, 화소 1 비트도 같음)를 먼저,
+ * 없거나 못 읽으면 PNG. WebP 가 PNG 보다 25~40% 작아 첫 지역 로딩이 짧아짐
+ */
+async function fetchDataImage(pngUrl: string): Promise<ImageBitmap> {
+  const opts: ImageBitmapOptions = { colorSpaceConversion: "none", premultiplyAlpha: "none" };
+  if (pngUrl.endsWith(".png")) {
+    try {
+      const r = await fetch(pngUrl.slice(0, -4) + ".webp");
+      if (r.ok) return await createImageBitmap(await r.blob(), opts);
+    } catch {
+      /* PNG 로 */
+    }
+  }
+  const res = await fetch(pngUrl);
+  if (!res.ok) throw new Error(`${pngUrl} ${res.status}`);
+  return createImageBitmap(await res.blob(), opts);
+}
+
 /** 데이터용 PNG → 텍스처 (색 변환 없음, 1행 = 북쪽 = v 0) */
 async function loadDataTexture(
   url: string
 ): Promise<{ tex: THREE.Texture; mask: Uint8Array; px: Uint8ClampedArray; width: number; height: number }> {
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`${url} ${res.status}`);
-  const blob = await res.blob();
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const bmp = await fetchDataImage(url);
   // CPU 쪽 길 판정용으로 R 채널만 따로 보관
   const canvas = document.createElement("canvas");
   canvas.width = bmp.width;
@@ -218,8 +234,7 @@ async function loadDataTexture(
 
 /** 높이 PNG 디코딩: h = (B*65536 + R*256 + G) / 10 - 100 (m). B 는 6,453.5 m 넘는 고봉만 1 (기존 지역 B=0). 색 변환 없이 원본 바이트를 읽는다 */
 async function decodeHeightPng(url: string): Promise<Float32Array> {
-  const blob = await fetch(url).then((r) => r.blob());
-  const bmp = await createImageBitmap(blob, { colorSpaceConversion: "none", premultiplyAlpha: "none" });
+  const bmp = await fetchDataImage(url);
   const canvas = document.createElement("canvas");
   canvas.width = bmp.width;
   canvas.height = bmp.height;
