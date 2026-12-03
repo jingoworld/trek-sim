@@ -11,6 +11,8 @@ import { clipCycle, locoPose, makeClipPose } from "../animation/clipLocomotion";
 import { UAL_LOCO } from "../animation/ualLoco";
 import { newClimbState, stepClimb, type ClimbPose, type ClimbState } from "../animation/climbingIK";
 import { newSecondary, stepSecondary } from "../animation/secondary";
+import { canLaunch, GLIDE, newGlide, stepGlide } from "../animation/glide";
+import { disposeParaglider, makeParaglider } from "./paraglider";
 import { applyClimb, applyClipGait, applyGait, applySecondary, blendFrom, snapPose, stowPoles, type PoseSnap } from "../character/poseRig";
 import { getRegion } from "./region";
 import { FollowCamera } from "./followCamera";
@@ -18,13 +20,13 @@ import { guideNote } from "./guideNotes";
 import { HUT_KO, isHut } from "./Interact";
 import type { Interactable } from "./store";
 import { regionSpots, spotById, spotView } from "./photoSpots";
-import { currentStats, DEV_MODE, REWARD, useProfile } from "../game/profile";
+import { currentStats, DEV_MODE, GLIDE_LEVEL, REWARD, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
 import { getGround } from "./ground";
 import { atmo, seeThrough } from "./materials";
 import type { TerrainData } from "./terrainData";
-import { buildRouteModel, ferrataSpeed, formatClock, locate, toblerKmh, walkState, type RouteModel } from "./walk";
+import { buildRouteModel, ferrataSpeed, formatClock, locate, nearestD, toblerKmh, walkState, type RouteModel } from "./walk";
 
 // 걸음 주기 길이는 경사에 따라 (slopeGait.cycleLength: 평지 1.44 m, 오르막 짧게, 내리막 짧고 잦게)
 const MAX_ANIM_HZ = 2.0; // 다리 주기 상한 (초당 두 걸음 주기 = 빠른 걸음)
@@ -36,7 +38,7 @@ const POSE_STATS = { n: 0, ms: 0 };
 const proceduralGaitOn = () => DEV_MODE && !!(globalThis as { __proceduralGait?: boolean }).__proceduralGait;
 const MIN_KMH = 1.2;
 const START_D = 30;
-// 체력 (원신처럼 달리기·급경사에서 줄고 쉬면 회복). 실제 초 기준
+// 체력 (빨리 걷기·급경사에서 줄고 쉬면 회복). 실제 초 기준
 const SPRINT_DRAIN = 10; // /s
 const UPHILL_DRAIN = 40; // 경사 0.15 초과분 × 이 값 /s
 const REGEN = 9; // /s (서 있으면 1.5배)
@@ -108,8 +110,16 @@ export default function Walker({ data }: { data: TerrainData }) {
   const finished = useRef(false);
   const offRoute = useRef(0);
   const stamina = useRef(100);
-  /** 마지막으로 체력을 쓴 뒤 지난 시간 (s) — 원신처럼 쓰고 나서 잠깐(1.2초) 뒤에 회복 시작 (v2.29) */
-  const sinceDrain = useRef(10);
+  // 패러글라이딩 (v2.30, animation/glide.ts). glideReq: G 키·터치 버튼으로 이륙 요청
+  const glide = useRef(newGlide());
+  const glideReq = useRef(false);
+  const glideWarn = useRef(0);
+  // 날개: dispose 는 GPU 버퍼만 비우므로 StrictMode 이중 실행 뒤에도 다음 그리기 때 다시 올라감
+  const wing = useMemo(() => makeParaglider(), []);
+  useEffect(() => () => disposeParaglider(wing), [wing]);
+  useEffect(() => {
+    if (DEV_MODE) Object.assign(globalThis, { __glide: glide.current, __glideReq: () => (glideReq.current = true) });
+  });
   const restAmt = useRef(0);
   const climbAmt = useRef(0);
   // 클라이밍 IK·보조 물리 상태 (src/animation)
@@ -238,6 +248,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     walkState.lastCheckpoint = 0;
     nextJunction.current = 0;
     finished.current = false;
+    glide.current = newGlide();
     camera.position.add(r.p.clone().sub(before));
     checkpointToast(0, " (이어 걷기)");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -255,6 +266,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     walkState.lastCheckpoint = 0;
     nextJunction.current = 0;
     finished.current = false;
+    glide.current = newGlide();
     stamina.current = currentStats().staminaMax;
     exhausted.current = false;
     // 캐릭터에 가까이 다가가도 잘리지 않게 (자유 시점은 2 m)
@@ -312,7 +324,7 @@ export default function Walker({ data }: { data: TerrainData }) {
         if (canUseAuto(currentStats().level)) s.setPlaying(!s.playing);
         return;
       }
-      // 상호작용 (원신 F): 가까운 이정표·산장·사진 명소
+      // 상호작용 (F): 가까운 이정표·산장·사진 명소
       if (e.code === "KeyF" || e.code === "KeyE") {
         const s = useLookDev.getState();
         if (s.openInteract) s.setOpenInteract(null);
@@ -337,7 +349,12 @@ export default function Walker({ data }: { data: TerrainData }) {
         follow.recenter(walkState.heading);
         return;
       }
-      // 원신처럼 Alt 로 커서 보이기
+      // 패러글라이딩 이륙 (G, 레벨 10+)
+      if (e.code === "KeyG" && !e.repeat) {
+        glideReq.current = true;
+        return;
+      }
+      // Alt 로 커서 보이기
       if (e.code === "AltLeft" || e.code === "AltRight") {
         e.preventDefault();
         if (document.pointerLockElement) document.exitPointerLock();
@@ -370,7 +387,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cameraBehind 는 매 렌더 새로 만들어지지만 참조하는 값은 ref/stable
   }, [mode]);
 
-  // 마우스 시점 조작 (원신 PC 방식): 클릭하면 포인터 잠금 → 마우스 이동으로 회전, 휠로 줌
+  // 마우스 시점 조작 (PC 3인칭 게임 방식): 클릭하면 포인터 잠금 → 마우스 이동으로 회전, 휠로 줌
   // 포인터 잠금이 막힌 환경에서는 드래그로 회전
   useEffect(() => {
     if (mode !== "walk") return;
@@ -379,7 +396,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     const locked = () => document.pointerLockElement === el;
     const onDown = (e: PointerEvent) => {
       if (e.pointerType === "touch") return; // 터치는 MobileControls 가 처리
-      // 휠 클릭 = 카메라를 캐릭터 뒤로 (원신 PC 방식, C 키와 같음) (v2.29)
+      // 휠 클릭 = 카메라를 캐릭터 뒤로 (C 키와 같음) (v2.29)
       if (e.button === 1) {
         e.preventDefault();
         follow.recenter(walkState.heading);
@@ -472,7 +489,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       ax /= mag;
       az /= mag;
     }
-    // 조이스틱을 살짝 밀면 천천히, 끝까지 밀면 보통 속도 (원신 방식)
+    // 조이스틱을 살짝 밀면 천천히, 끝까지 밀면 보통 속도
     const touchMag = Math.hypot(touchInput.x, touchInput.y);
     const stickScale = touchMag > 0 ? 0.45 + 0.55 * THREE.MathUtils.smoothstep(touchMag, 0.25, 0.9) : 1;
     // 터치 시점 회전·줌
@@ -512,7 +529,46 @@ export default function Walker({ data }: { data: TerrainData }) {
     let slopeNow = 0;
     let railSgn = 0;
 
-    if (auto && ws.d < model.total) {
+    // --- 패러글라이딩: 이륙 요청 처리 → 비행 중이면 걷기 대신 glide.ts 로 진행
+    const G = glide.current;
+    if (glideReq.current || touchInput.glide) {
+      glideReq.current = false;
+      touchInput.glide = false;
+      const why = G.on
+        ? "공중에서는 날개를 접을 수 없습니다. 땅 가까이 내려가면 저절로 착륙합니다."
+        : !stats.glide
+          ? `레벨 ${GLIDE_LEVEL}부터 패러글라이딩을 할 수 있습니다.`
+          : kindNow !== 0
+            ? "비아페라타·터널에서는 이륙할 수 없습니다."
+            : resting || stamina.current < GLIDE.launchCost
+              ? `이륙하려면 체력이 ${GLIDE.launchCost} 이상 필요합니다.`
+              : !canLaunch(ground, ws.pos.x, ws.pos.z, ws.heading)
+                ? "앞쪽이 충분히 가파르게 내려가는 비탈(약 22° 이상, 30 m 앞이 12 m 낮게)을 바라보고 이륙하세요."
+                : null;
+      if (why) {
+        if (performance.now() - glideWarn.current > 1500) st.showToast({ title: "패러글라이딩", note: why });
+        glideWarn.current = performance.now();
+      } else {
+        Object.assign(G, { on: true, x: ws.pos.x, y: ws.pos.y + 0.6, z: ws.pos.z, heading: ws.heading, dist: 0, used: true });
+        stamina.current -= GLIDE.launchCost;
+        st.setPlaying(false);
+        st.showToast({
+          title: "이륙!",
+          note: "A·D 선회 · S 브레이크(느리게) · 땅 가까이 내려오면 착륙. 비행 거리는 경험치·포인트가 없고, 체크포인트는 내려서 걸어 들어가야 인정됩니다. 이 코스는 완주 보상이 절반이 됩니다.",
+        });
+      }
+    }
+    if (G.on) {
+      const landed = stepGlide(G, { turn: ax, brake: Math.max(0, -az), tired: stamina.current <= 0.5, dt: dt * Math.min(st.timeScale, 2) }, ground);
+      ws.pos.set(G.x, G.y, G.z);
+      ws.heading = G.heading;
+      if (landed) {
+        const n = nearestD(model, ws.pos);
+        ws.d = n.d;
+        offRoute.current = n.dist;
+        st.showToast({ title: "착륙", note: `${(G.dist / 1000).toFixed(1)} km 비행. 코스까지 약 ${Math.round(n.dist)} m — 초록 화살표를 따라 돌아가세요.` });
+      }
+    } else if (auto && ws.d < model.total) {
       // 자동 걷기: 코스를 따라감 (멀리 벗어나 있었으면 먼저 코스로)
       if (offRoute.current > 15) {
         const r = routeAt(ws.d);
@@ -554,8 +610,15 @@ export default function Walker({ data }: { data: TerrainData }) {
         lastWarn.current = performance.now();
         st.showToast({ title: "비아페라타 구간", note: "헬멧과 하네스(비아페라타 세트)가 있어야 들어갈 수 있습니다. 장비 창에서 구입하세요." });
       }
-      // 오를 수 있는 경사는 신발에 따라 다름 (운동화 0.8 ~ 어프로치화 1.1)
-      if (!blockedFerrata && (slope < stats.slopeLimit || roped)) {
+      // 오를 수 있는 경사는 신발에 따라 다름 (운동화 0.8 ~ 어프로치화 1.1).
+      // 등산로 밖은 레벨별 한계 각도까지만 (v2.30, profile.offTrailDeg: Lv1 25° → Lv25 40°)
+      const trailAhead = slope <= 0 || gnd.onTrail(ws.pos.x + mv.x * 2, ws.pos.z + mv.z * 2);
+      const limit = trailAhead ? stats.slopeLimit : Math.min(stats.slopeLimit, stats.offSlope);
+      if (!roped && !blockedFerrata && !trailAhead && slope >= limit && slope < stats.slopeLimit && performance.now() - lastWarn.current > 4000) {
+        lastWarn.current = performance.now();
+        st.showToast({ title: "너무 가파릅니다", note: `등산로 밖에서는 레벨 ${stats.level} 기준 ${Math.round((Math.atan(stats.offSlope) * 180) / Math.PI)}°까지 오를 수 있습니다. 레벨이 오르면 더 가파른 비탈도 오릅니다.` });
+      }
+      if (!blockedFerrata && (slope < limit || roped)) {
         // 급한 내리막에서 거의 멈춘 듯 느려지지 않게 최저 1.2 km/h. 내리막은 신발·스틱 효과
         const down = slope < -0.05 ? stats.downhill : 1;
         speed = roped
@@ -601,10 +664,10 @@ export default function Walker({ data }: { data: TerrainData }) {
     const thin = 1 + THREE.MathUtils.clamp((ws.pos.y - 3000) / 2500, 0, 1) * 0.6 * (1 - stats.acclim);
     if (ws.moving && drainSlope > 0.15) drain += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * thin * (trail || kindNow === 1 ? 1 : 1.6);
     if (ws.moving && !trail) drain += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
-    if (drain > 0) {
-      stamina.current -= drain * dt;
-      sinceDrain.current = 0;
-    } else if ((sinceDrain.current += dt) > 1.2 || exhausted.current) stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;
+    if (G.on) drain += GLIDE.drainPerSec; // 브레이크 줄을 잡고 버팀
+    // 회복 지연 없음 (v2.30 진우님 결정: 체력은 아직 자유롭게 — v2.29 의 1.2초 지연을 뺌)
+    if (drain > 0) stamina.current -= drain * dt;
+    else stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;
     stamina.current = THREE.MathUtils.clamp(stamina.current, 0, stats.staminaMax);
     if (stamina.current <= 0 && !exhausted.current) {
       exhausted.current = true;
@@ -653,7 +716,9 @@ export default function Walker({ data }: { data: TerrainData }) {
 
     // 체크포인트: 순서대로, 반경 안에 들어오면
     const next = ws.lastCheckpoint + 1;
-    if (next < checkpoints.length) {
+    if (G.on) {
+      /* 비행 중에는 체크포인트·완주를 세지 않음 (내려서 걸어 들어가야 인정) */
+    } else if (next < checkpoints.length) {
       const c = cpPos[next];
       if ((c.x - ws.pos.x) ** 2 + (c.z - ws.pos.z) ** 2 < CHECKPOINT_RADIUS ** 2) {
         ws.lastCheckpoint = next;
@@ -665,8 +730,10 @@ export default function Walker({ data }: { data: TerrainData }) {
       st.setPlaying(false);
       st.setFinished(true);
       const pr = useProfile.getState();
-      pr.award(REWARD.finish.xp, REWARD.finish.pt, "완주");
-      pr.completeCourse(st.course, ws.trekSeconds);
+      // 패러글라이딩을 쓴 코스: 완주 보상 절반, 최고 기록 제외 (v2.30)
+      const half = G.used ? 0.5 : 1;
+      pr.award(Math.round(REWARD.finish.xp * half), Math.round(REWARD.finish.pt * half), G.used ? "완주 (비행 사용 · 보상 절반)" : "완주");
+      pr.completeCourse(st.course, ws.trekSeconds, G.used);
       const r = data.features.route.stats;
       st.showToast({
         title: `완주! ${finishName()} 도착`,
@@ -677,7 +744,13 @@ export default function Walker({ data }: { data: TerrainData }) {
     // 캐릭터
     const root = char.current.root;
     root.position.copy(ws.pos);
-    restAmt.current += ((resting ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
+    // 비행 중에는 하네스에 앉은 자세 (쉬는 자세 재사용)
+    restAmt.current += ((resting || G.on ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
+    wing.visible = G.on;
+    if (G.on) {
+      wing.position.copy(ws.pos);
+      wing.rotation.y = ws.heading;
+    }
     const kindHere = gnd.kindAt(ws.pos.x, ws.pos.z);
     follow.tunnel = kindHere === 2;
     if (kindHere === 1) {
@@ -754,7 +827,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     // --- 걷기 (slopeGait.ts): 진행 방향 경사 → 상체 기울기·보폭·무릎, 발마다 아래로 레이캐스트해 발 IK
     const hx = Math.sin(M.yaw);
     const hz = Math.cos(M.yaw);
-    const slopeAlong = (ground(ws.pos.x + hx * 0.7, ws.pos.z + hz * 0.7) - ground(ws.pos.x - hx * 0.7, ws.pos.z - hz * 0.7)) / 1.4;
+    const slopeAlong = G.on ? 0 : (ground(ws.pos.x + hx * 0.7, ws.pos.z + hz * 0.7) - ground(ws.pos.x - hx * 0.7, ws.pos.z - hz * 0.7)) / 1.4;
     // 걸음 박자: 실제 보행 속도(배속은 ANIM_TIME_CAP 까지만)로 → 6배속에서도 다리가 허둥대지 않고 사람 박자로 걸음
     // 빠른 걸음은 속도가 커져 보폭이 길어지고 팔을 크게 흔듦 (slopeGait)
     const animSpeed = speed * Math.min(st.timeScale, ANIM_TIME_CAP) * Math.sqrt(1 + slopeNow * slopeNow);
@@ -772,6 +845,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     const sn = Math.sin(M.yaw);
     const toW = (x: number, z: number) => [ws.pos.x + x * cs + z * sn, ws.pos.z - x * sn + z * cs];
     const groundAt = (x: number, z: number) => {
+      if (G.on) return { y: -0.02, normal: { x: 0, y: 1, z: 0 } }; // 공중: 다리는 하네스에 늘어뜨림 (발 IK 가 땅으로 뻗지 않게)
       const [wx, wz] = toW(x, z);
       const y = ground(wx, wz);
       const e = 0.25;
@@ -881,7 +955,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       lampTarget.updateMatrixWorld();
     }
 
-    // 카메라 (followCamera.ts: 원신식 마우스 시점 + 완만한 자동 좌우 추적)
+    // 카메라 (followCamera.ts: 마우스 시점 + 완만한 자동 좌우 추적)
     follow.update(camera, {
       dt,
       pos: ws.pos,
@@ -897,7 +971,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     seeThrough.uSeeR.value = 1 + 2.2 * climbAmt.current;
     seeThrough.uSeeA.value.copy(camera.position);
     seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);
-    // 카메라가 너무 가까우면 캐릭터를 숨김 (원신처럼 시야 확보)
+    // 카메라가 너무 가까우면 캐릭터를 숨김 (시야 확보)
     root.visible = follow.camDist > 1.8;
 
     // HUD (5 Hz)
@@ -946,6 +1020,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   return (
     <>
       <Character ref={char} equipped={wornEq} look={look} />
+      <primitive object={wing} />
       {/* 헤드랜턴 빛: 켜고 끌 때 셰이더가 다시 컴파일되지 않도록 늘 두고 세기만 바꿈 */}
       <primitive object={lampTarget} />
       <spotLight ref={lamp} target={lampTarget} intensity={0} angle={0.55} penumbra={0.5} decay={1.2} distance={25} color="#fff1d6" />

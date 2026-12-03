@@ -19,13 +19,39 @@ export const toonChar = {
   uInkColorC: { value: new THREE.Color(INK_HEX) },
   /** 외곽선 켜기 (실사 = 0: 사진 같은 풍경에 만화 선이 뜨지 않게) */
   uHullOn: { value: 1 },
+  /**
+   * 한 단계 림 라이트 (v2.30, 진우님 결정 '권장대로'): 그림자 쪽 실루엣 가장자리에 밝은 테 한 줄.
+   * 시선-법선 프레넬을 한 번에 잘라(step) 만든 띠라 그러데이션·반사광 없음, 화면 깊이 텍스처·추가 패스 없음.
+   * Sable 애니 스타일에서만 (다른 스타일·실사는 꺼짐). uRimWidth: 테 두께(프레넬 문턱), uRimStrength: 밝기 0~1
+   */
+  uRimWidth: { value: 0.36 },
+  uRimStrength: { value: 0.8 },
 };
 
 /** 본체 재질: 정점 색 + 2단 셀 셰이딩 + 안개 */
 export function makeToonCharacterMaterial() {
   // 정점 색(팔레트)만 — 얼굴은 그리지 않고 두상 형태로 (v2.4)
   const m = new THREE.MeshToonMaterial({ vertexColors: true });
-  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo: "vec3(1.0)", noSeeThrough: true });
+  m.onBeforeCompile = (s) => {
+    injectAtmosphere(s, { albedo: "vec3(1.0)", noSeeThrough: true });
+    s.uniforms.uRimWidth = toonChar.uRimWidth;
+    s.uniforms.uRimStrength = toonChar.uRimStrength;
+    // 림: Sable 평면 조명이 끝난 뒤(안개 전)에 — 그림자 띠 안의 가장자리만 '해 받은 색'으로 한 번 더 칠함
+    s.fragmentShader = s.fragmentShader
+      .replace("void main() {", "uniform float uRimWidth; uniform float uRimStrength;\nvoid main() {")
+      .replace(
+        "vec3 V = vWPos - cameraPosition;",
+        `#ifdef SABLE_ANIME
+      {
+        vec3 rn = normalize(vWNor);
+        float fres = 1.0 - max(dot(rn, normalize(cameraPosition - vWPos)), 0.0);
+        float rim = step(1.0 - uRimWidth, fres) * (1.0 - sableLit) * uRimStrength * (1.0 - uNight);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, diffuseColor.rgb * uAnimeLit * 1.04 + 0.025, rim);
+      }
+      #endif
+      vec3 V = vWPos - cameraPosition;`
+      );
+  };
   m.customProgramCacheKey = () => "toon-character-" + getRenderStyle();
   return m;
 }

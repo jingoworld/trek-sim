@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { getRegion } from "../lookdev/region";
 import { CAI_INFO, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG_LABEL, WEAR_SLOTS, type Gear, type Slot } from "./catalog";
-import { ALL_HAIR_STYLES, defaultAppearance, HAIR_COLORS } from "./appearance";
+import { defaultAppearance } from "./appearance";
 import CharacterPreview from "./CharacterPreview";
 import { nextUnlock, stampProgress, STAMPS, titleOf, unlocksAt, type Stamp } from "./rewards";
 import {
@@ -238,7 +238,7 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
   const p = useProfile();
   const level = levelFromXp(p.xp);
   const stats = computeStats(level, p.equipped, p.mastery);
-  const [slot, setSlot] = useState<Slot | "look">("shoes");
+  const [slot, setSlot] = useState<Slot>("shoes");
   // 입어 보기: 상품 id → 고른 색 (사지 않아도 미리보기에 입혀 봄)
   const [pick, setPick] = useState<Record<string, string>>({});
   const [trying, setTrying] = useState<string | null>(null);
@@ -249,7 +249,6 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
   // 안전장비(헬멧·하네스)는 비아페라타 쇠줄 구간에서만 착용 → 미리보기도 '안전장비' 칸을 볼 때만 입혀 보여 줌
   const showSafety = slot === "safety" || (trying ? parseRef(trying).gear!.slot === "safety" : false);
   const previewEq = showSafety ? tried : { ...tried, safety: "safety_none:gray" };
-  const setLook = (q: Partial<typeof look>) => p.setCharacter({ ...look, ...q });
 
   return (
     <div className="modal" role="dialog" aria-label="꾸미기·장비" onClick={onClose}>
@@ -287,30 +286,9 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
                   ))}
                 </div>
               ))}
-              <div className="grp">
-                <small>외형</small>
-                <button className={slot === "look" ? "on" : ""} onClick={() => (setSlot("look"), setTrying(null), setMsg(null))}>
-                  머리
-                </button>
-              </div>
             </nav>
-            {slot === "look" ? (
-              <div className="wd-look">
-                <p className="fine">머리 모양·색은 언제든 무료로 바꿀 수 있습니다. (피부는 캐릭터를 만들 때 정함)</p>
-                <div className="chips">
-                  {ALL_HAIR_STYLES.map((h) => (
-                    <button key={h.id} className={look.hair === h.id ? "on" : ""} onClick={() => setLook({ hair: h.id })}>
-                      {h.label}
-                    </button>
-                  ))}
-                </div>
-                <div className="swatches">
-                  {HAIR_COLORS.map((h) => (
-                    <button key={h.id} className={look.hairColor === h.id ? "on" : ""} style={{ background: h.c }} title={h.label} aria-label={h.label} onClick={() => setLook({ hairColor: h.id })} />
-                  ))}
-                </div>
-              </div>
-            ) : (
+            {slot === "outfit" && <p className="fine">세트 의상은 겉모습만 바꿉니다. 입으면 모자·상의·겉옷·하의(판초는 배낭까지)가 한 벌로 바뀌고, 능력치는 원래 장비 그대로입니다.</p>}
+            {(
               <ul className="items">
                 {GEAR.filter((g) => g.slot === slot).map((g) => {
                   const eqRef = p.equipped[g.slot];

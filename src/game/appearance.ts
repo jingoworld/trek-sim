@@ -1,4 +1,4 @@
-// 캐릭터 기본 외형 (회원가입 후 만들기, 꾸미기에서 머리는 언제든 무료로 바꿀 수 있음)
+// 캐릭터 기본 외형 (회원가입 후 만들기). 머리 모양·색은 고르지 않음 — 모두 같은 짧은 머리 (v2.30 진우님 결정)
 
 export type Gender = "male" | "female";
 
@@ -25,8 +25,8 @@ export interface Appearance {
   nickname: string;
   gender: Gender;
   skin: string; // SKINS id
-  hair: string; // HAIR_STYLES id
-  hairColor: string; // HAIR_COLORS id
+  hair: string; // 예전 저장본 호환용 (v2.30 부터 무시, FIXED_HAIR)
+  hairColor: string; // 예전 저장본 호환용 (v2.30 부터 무시, FIXED_HAIR)
   beard: boolean; // 남성만
   /** 체형 (예전 저장본에는 없음 → 보통) */
   body?: BodyType;
@@ -49,33 +49,15 @@ export const HAIR_COLORS = [
   { id: "gray", label: "회색", c: "#9a9a98" },
 ];
 
-/** 머리 모양: male·female 각각 */
-export const HAIR_STYLES: Record<Gender, { id: string; label: string }[]> = {
-  male: [
-    { id: "short", label: "짧은 머리" },
-    { id: "crew", label: "스포츠" },
-    { id: "curly", label: "곱슬" },
-    { id: "side", label: "옆 가르마" },
-    { id: "bald", label: "삭발" },
-  ],
-  female: [
-    { id: "ponytail", label: "포니테일" },
-    { id: "bob", label: "단발" },
-    { id: "long", label: "긴 머리" },
-    { id: "bun", label: "올림머리" },
-    { id: "braid", label: "땋은 머리" },
-  ],
-};
-
-/** 머리 모양 전체 (성별 고르기 없이 한 목록, v2.6) */
-export const ALL_HAIR_STYLES = [...HAIR_STYLES.male, ...HAIR_STYLES.female];
+/** 모두 같은 머리 (v2.30): 고르는 기능을 없애고 짧은 머리·흑갈색 하나로 — 머리 대신 모자·세트 의상으로 꾸밈 */
+export const FIXED_HAIR = { style: "short", color: "darkbrown" } as const;
 
 export const defaultAppearance = (gender: Gender = "male", nickname = ""): Appearance => ({
   nickname,
   gender,
   skin: "s2",
-  hair: HAIR_STYLES[gender][0].id,
-  hairColor: "black",
+  hair: FIXED_HAIR.style,
+  hairColor: FIXED_HAIR.color,
   beard: false,
   body: "normal",
 });

@@ -38,8 +38,9 @@ from scipy.ndimage import gaussian_filter, map_coordinates, binary_erosion, unif
 from regions import HERE, LAT0, LON0, M_LAT, M_LON, REGION, TERRAIN
 
 CFG = {
-    # 돌로미티: 남티롤 정사영상 서버(geoservices.buergernetz.bz.it)가 이 작업 환경 네트워크에서 막혀 있고,
-    # 베네토(AGEA) 정사영상은 '모든 권리 보유·기관 용도'라 재배포 불가 → Sentinel 유지 (README v2.28)
+    # 돌로미티: 남티롤 정사영상 2023 (20 cm, CC0 — data.civis.bz.it 'ortofoto-2023'). 남티롤 경계 + 주변 조금만 있음
+    # (아우론초 산장 일대 포함). 베네토(AGEA) 정사영상은 '모든 권리 보유'라 재배포 불가 → 나머지는 Sentinel (v2.30)
+    "dolomiti": dict(sources=["bz"], res=1.0, corridor=400),
     "tmb": dict(sources=["ign", "swiss"], res=1.0, corridor=400),
     "hauteroute": dict(sources=["ign", "swiss"], res=1.0, corridor=400),
     "fiordland": dict(sources=["linz"], res=1.0, corridor=400, linz=[
@@ -52,6 +53,7 @@ CREDIT = {
     "ign": "IGN BD ORTHO® (Licence Ouverte 2.0)",
     "swiss": "© swisstopo SWISSIMAGE",
     "linz": "LINZ aerial imagery (CC BY 4.0)",
+    "bz": "Orthofoto 2023 © Autonome Provinz Bozen – Südtirol (CC0)",
 }
 TILE_PX = 512
 MARGIN = 96  # 색 맞춤 흐림용 여유 화소 (양쪽, 이웃 타일과 색이 이어지게 넉넉히)
@@ -133,6 +135,26 @@ def fetch_ign(xs, zs):
         return None, None
     im = np.array(Image.open(io.BytesIO(b)).convert("RGBA")).astype(np.float64)
     ok = (im[..., 3] > 250) & ~nodata_mask(im[..., :3])
+    return im[..., :3], ok
+
+
+# ---------------- 남티롤 (WMS, CRS:84 = 경도·위도 순) ----------------
+def fetch_bz(xs, zs):
+    lon0 = LON0 + (xs[0] - RES / 2) / M_LON
+    lon1 = LON0 + (xs[-1] + RES / 2) / M_LON
+    lat1 = LAT0 - (zs[0] - RES / 2) / M_LAT
+    lat0 = LAT0 - (zs[-1] + RES / 2) / M_LAT
+    n = len(xs)
+    url = ("https://geoservices.buergernetz.bz.it/mapproxy/wms?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+           "&LAYERS=p_bz-Orthoimagery:Aerial-2023-RGB&STYLES=&CRS=CRS:84"
+           f"&BBOX={lon0:.7f},{lat0:.7f},{lon1:.7f},{lat1:.7f}&WIDTH={n}&HEIGHT={n}&FORMAT=image/png&TRANSPARENT=TRUE")
+    st, b = http(url)
+    if st != 200 or not b.startswith(b"\x89PNG"):
+        return None, None
+    im = np.array(Image.open(io.BytesIO(b)).convert("RGBA")).astype(np.float64)
+    ok = (im[..., 3] > 250) & ~nodata_mask(im[..., :3])
+    if not ok.any():
+        return None, None
     return im[..., :3], ok
 
 
@@ -349,7 +371,7 @@ def fetch_linz(xs, zs):
     return (rgb, ok) if ok.any() else (None, None)
 
 
-FETCH = dict(ign=fetch_ign, swiss=fetch_swiss, linz=fetch_linz)
+FETCH = dict(ign=fetch_ign, swiss=fetch_swiss, linz=fetch_linz, bz=fetch_bz)
 
 
 # ---------------- 코스 둘레 타일 고르기 ----------------

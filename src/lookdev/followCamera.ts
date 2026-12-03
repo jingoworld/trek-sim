@@ -2,7 +2,7 @@ import { isTouchDevice } from "./touchInput";
 import * as THREE from "three";
 
 /**
- * 3인칭 추적 카메라 — 원신(PC) 조작감을 모티브로
+ * 3인칭 추적 카메라 — PC 3인칭 액션 게임의 조작감
  *
  * - 마우스 이동 = 시점 회전 (포인터 잠금, 커서 숨김). Alt/Esc 로 커서 표시
  *   포인터 잠금이 막힌 환경(iframe 등)에서는 드래그로 회전
@@ -73,7 +73,7 @@ export interface CamFrame {
 /** 카메라 구의 반지름 (m). 근평면(0.3 m, 시야 55°)의 반대각선 약 0.3 m 보다 넉넉하게 */
 const CLEARANCE = 0.6;
 
-/** 휠 한 칸씩 오가는 거리 단계 (m). 원신처럼 몇 칸이면 가까이 ~ 멀리 */
+/** 휠 한 칸씩 오가는 거리 단계 (m). 몇 칸이면 가까이 ~ 멀리 */
 export const ZOOM_STEPS = [2.2, 3.6, 6, 10.5, 16, 25, 40];
 /** 가림 해소용 고도각 최대 증가 (rad) */
 const MAX_LIFT = THREE.MathUtils.degToRad(16);

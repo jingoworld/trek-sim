@@ -272,12 +272,9 @@ export function applyClimb(rig: Rig, c: ClimbPose) {
   B.clip_B.position.set(c.clips[1].x, c.clips[1].y, c.clips[1].z);
 }
 
-/** 보조 물리 (스카프·배낭) 회전을 더함 */
-export function applySecondary(rig: Rig, s: { scarf1: { x: number; z: number }; scarf2: { x: number; z: number }; pack: { x: number; z: number } }) {
-  const B = rig.bones;
-  B.scarf_1.rotation.set(s.scarf1.x, 0, s.scarf1.z);
-  B.scarf_2.rotation.set(s.scarf2.x - s.scarf1.x * 0.3, 0, s.scarf2.z);
-  B.pack.rotation.set(s.pack.x, 0, s.pack.z);
+/** 보조 물리 (배낭) 회전을 더함 */
+export function applySecondary(rig: Rig, s: { pack: { x: number; z: number } }) {
+  rig.bones.pack.rotation.set(s.pack.x, 0, s.pack.z);
 }
 
 /** 자세 저장·섞기 (걷기 ↔ 오르기 ↔ 쉬기 전환) */

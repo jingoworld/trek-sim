@@ -1,12 +1,12 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { levelFromXp, useProfile } from "../game/profile";
+import { GLIDE_LEVEL, levelFromXp, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
 
 /**
- * 원신 모바일 방식 조작
+ * 모바일 조작 (떠오르는 조이스틱 + 오른쪽 시점)
  * - 화면 왼쪽 절반: 짚은 자리에 떠오르는 가상 조이스틱 (살짝 = 걷기, 끝까지 = 보통 속도)
  * - 화면 오른쪽 절반: 드래그로 시점 회전
  * - 두 손가락: 확대·축소
@@ -133,6 +133,11 @@ export default function MobileControls() {
         <button className={run ? "tb on" : "tb"} onClick={toggleRun} aria-label="걷기/빨리 걷기 전환">
           {run ? "빨리" : "걷기"}
         </button>
+        {level >= GLIDE_LEVEL && (
+          <button className="tb small" onClick={() => (touchInput.glide = true)} aria-label="패러글라이딩 이륙">
+            활공
+          </button>
+        )}
         <button className={fpvActive ? "tb small on" : "tb small"} onClick={toggleFpv} aria-label="1인칭 시점">
           1인칭
         </button>

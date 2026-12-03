@@ -8,9 +8,10 @@ import { DEV_MODE, useProfile } from "./game/profile";
 import AuthScreen from "./game/AuthScreen";
 import CharacterCreate from "./game/CharacterCreate";
 import { boot, startAutoSave, useAuth } from "./game/cloud";
+import { toonChar } from "./shaders/toonCharacter";
 
 // 개발용(?dev): 화면·시점 상태를 콘솔/자동 테스트에서 바꿀 수 있게
-if (DEV_MODE) Object.assign(globalThis, { __store: useLookDev, __auth: useAuth, __profile: useProfile });
+if (DEV_MODE) Object.assign(globalThis, { __store: useLookDev, __auth: useAuth, __profile: useProfile, __toon: toonChar });
 
 /** 로그인 → (처음이면) 캐릭터 만들기 → 지구본 → 지역(트레킹 장면) */
 export default function GameApp() {

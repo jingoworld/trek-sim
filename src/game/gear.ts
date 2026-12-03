@@ -5,12 +5,12 @@
 // 상표는 각 회사의 것이며 이 게임은 브랜드와 제휴·후원 관계가 없다 (정식 서비스 전 상표 사용 검토 필요).
 
 /** 능력치가 있는 장비 칸 + 겉모습만 바꾸는 의류 칸 */
-export type Slot = "shoes" | "poles" | "pack" | "jacket" | "safety" | "lamp" | "hat" | "top" | "pants" | "glasses";
+export type Slot = "shoes" | "poles" | "pack" | "jacket" | "safety" | "lamp" | "hat" | "top" | "pants" | "glasses" | "outfit";
 export type Tag = "boots" | "approach" | "helmet" | "harness" | "vf_set" | "lamp";
 
 export const GEAR_SLOTS: Slot[] = ["shoes", "poles", "pack", "jacket", "safety", "lamp"];
 /** 의류 칸 (선글라스 칸은 v2.6 에서 뺌 — 저장 데이터 호환을 위해 Slot 에는 남겨 둠) */
-export const WEAR_SLOTS: Slot[] = ["hat", "top", "pants"];
+export const WEAR_SLOTS: Slot[] = ["hat", "top", "pants", "outfit"];
 export const ALL_SLOTS: Slot[] = [...GEAR_SLOTS, ...WEAR_SLOTS];
 
 export const SLOT_LABEL: Record<Slot, string> = {
@@ -24,6 +24,7 @@ export const SLOT_LABEL: Record<Slot, string> = {
   top: "상의",
   pants: "하의",
   glasses: "선글라스",
+  outfit: "세트 의상",
 };
 
 /** 장비 효과. 곱셈 값은 1 = 변화 없음 */
@@ -50,6 +51,8 @@ export interface Swatch {
  * 신발: sneaker · runner · hiker · mid · approach / 배낭: 용량(L) / 겉옷: wind · soft · shell · puff · none
  * 상의: tee · long · polo / 하의: pants · shorts / 모자: none · safari · booney · trucker · beanie
  * 선글라스: none · wrap · glacier / 안전장비: none · helmet · vf / 조명: none · lamp
+ * 세트 의상(v2.30): none · alpine · downsuit · poncho — 겉모습만. 입으면 모자·상의·겉옷·하의(판초는 배낭까지)를 한 벌로 덮어 그림.
+ *   능력치는 원래 장착한 장비 그대로 (겉옷 능력치도 유지)
  */
 export interface Gear {
   id: string;
@@ -191,6 +194,29 @@ export const GEAR: Gear[] = [
   { id: "fjr_vidda", slot: "pants", brand: "Fjällräven", name: "Vidda Pro Trousers", kind: "pants", desc: "G-1000 원단 트레킹 바지. 무릎 보강.", level: 8, cost: 260, effect: { regen: 1.02 },
     colors: [sw(S.forest), sw(S.khaki), sw(S.black)] },
 
+  // ================= 세트 의상 (겉모습만, v2.30) =================
+  // 부위별 장비로는 못 만드는 실루엣: 무릎 바지+긴 양말, 위아래 한 벌 다운 수트+후드, 배낭까지 덮는 판초
+  // c = 주색, c2 = 보조색 (알파인: 양말·모자 띠 / 다운 수트: 누빔 선·지퍼 / 판초: 가장자리)
+  { id: "outfit_none", slot: "outfit", brand: "", name: "세트 벗기", kind: "none", desc: "부위별로 고른 옷을 입는다.", level: 1, cost: 0, effect: {}, colors: [S.gray] },
+  { id: "set_alpine", slot: "outfit", brand: "", name: "알파인 클래식", kind: "alpine", desc: "1930년대 알프스 산악회 차림. 펠트 모자·체크 셔츠·멜빵·무릎 바지(니커보커)·긴 울 양말.", level: 4, cost: 260, effect: {},
+    colors: [
+      { id: "loden", label: "로덴 그린", c: "#4a5a3a", c2: "#c8372d" },
+      { id: "tweed", label: "트위드 브라운", c: "#6b5038", c2: "#e8e2cc" },
+      { id: "navy", label: "네이비", c: "#2a3550", c2: "#d8a23a" },
+    ] },
+  { id: "set_downsuit", slot: "outfit", brand: "", name: "고산 다운 수트", kind: "downsuit", desc: "8,000 m 원정대의 위아래 한 벌 거위털 수트와 털 후드. 겉모습만 바뀌고 능력치는 그대로.", level: 18, cost: 1400, effect: {},
+    colors: [
+      { id: "red", label: "레드", c: "#c8372d", c2: "#2a2c30" },
+      { id: "yellow", label: "옐로", c: "#f2b830", c2: "#2a2c30" },
+      { id: "orange", label: "오렌지", c: "#e86a2a", c2: "#2a2c30" },
+    ] },
+  { id: "set_poncho", slot: "outfit", brand: "", name: "레인 판초", kind: "poncho", desc: "배낭까지 통째로 덮는 무릎 길이 우비와 후드. 소나기 많은 여름 알프스 차림.", level: 2, cost: 150, effect: {},
+    colors: [
+      { id: "teal", label: "틸", c: "#1f7f86", c2: "#e8e2cc" },
+      { id: "yellow", label: "옐로", c: "#f2c230", c2: "#2a2c30" },
+      { id: "purple", label: "퍼플", c: "#6a4c93", c2: "#e8e2cc" },
+    ] },
+
   // ================= 선글라스 =================
   { id: "glasses_none", slot: "glasses", brand: "", name: "없음", kind: "none", desc: "", level: 1, cost: 0, effect: {}, colors: [S.gray] },
   { id: "julbo_shield", slot: "glasses", brand: "Julbo", name: "Shield", kind: "glacier", desc: "옆 가리개가 달린 산악용 선글라스.", level: 4, cost: 140, effect: {},
@@ -227,6 +253,7 @@ export const STARTER: Record<Slot, string> = {
   top: "top_tee:gray",
   pants: "pants_basic:gray",
   glasses: "glasses_none:gray",
+  outfit: "outfit_none:gray",
 };
 /** 처음부터 가진 것: 기본 지급품 첫 색 + '없음' 항목 */
 export const STARTER_OWNED = [

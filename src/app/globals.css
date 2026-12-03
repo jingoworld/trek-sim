@@ -315,7 +315,7 @@ canvas { touch-action: none; }
 input, textarea { -webkit-user-select: text; user-select: text; }
 .globe-title h1 span { font-size: 15px; font-weight: 600; opacity: .6; letter-spacing: .04em; margin-left: 6px; }
 
-/* ---------- 모바일 조작 (원신 방식) ---------- */
+/* ---------- 모바일 조작 (떠오르는 조이스틱 방식) ---------- */
 .touch-layer { position: absolute; inset: 0; z-index: 6; touch-action: none; }
 .joy {
   position: absolute; z-index: 7; width: 120px; height: 120px; margin: -60px 0 0 -60px; border-radius: 50%;
@@ -391,7 +391,7 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .worldclock span { color: #ffd27a; margin-right: 2px; }
 @media (pointer: coarse) { .worldclock { top: calc(8px + env(safe-area-inset-top)); left: 42%; font-size: 13px; } }
 
-/* ---------- 상호작용 (원신식 F 버튼) ---------- */
+/* ---------- 상호작용 (F 버튼) ---------- */
 .interact-list { position: absolute; z-index: 12; right: calc(24% - 40px); top: 52%; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
 .interact-prompt {
   display: flex; align-items: center; gap: 10px;

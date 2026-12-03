@@ -31,9 +31,8 @@ export const BONE_NAMES = [
   "shin_R",
   "foot_R",
   "toe_R",
-  // 보조 물리 (스프링-댐퍼 2~3본): 스카프 두 마디 + 배낭
-  "scarf_1",
-  "scarf_2",
+  // 보조 물리 (스프링-댐퍼): 배낭. 스카프 꼬리 두 마디(scarf_1·2)는 v2.29 에 꼬리를 지웠고 v2.30 에 뼈도 뺌
+  // (진우님 결정: 포니테일 등으로 다시 쓰지 않음)
   "pack",
   // 비아페라타 랜야드 카라비너 (쇠줄에 걸리는 끝)
   "clip_A",
@@ -67,8 +66,6 @@ const PARENT: Record<BoneName, BoneName | null> = {
   shin_R: "thigh_R",
   foot_R: "shin_R",
   toe_R: "foot_R",
-  scarf_1: "neck",
-  scarf_2: "scarf_1",
   pack: "chest",
   clip_A: "rig_root",
   clip_B: "rig_root",
@@ -100,7 +97,11 @@ export interface BodyShape {
 }
 export const BODY_SHAPES: Record<BodyType, BodyShape> = {
   // 기본(v2.6, 체형 고르기 없음): 늘씬한 트레커 — 어깨·가슴·허리를 줄이고 팔다리를 가늘게
-  normal: { height: 1, shoulder: 0.95, chest: 0.88, chestD: 0.86, waist: 0.86, belly: 0, hip: 0.9, arm: 0.8, leg: 0.82, neck: 0.9, headW: 0.98, head: 1 },
+  // 등신 기준 (v2.30 진우님 결정 — 그림·캐릭터 디자인 표준대로 '두개골 기준': 정수리 두개골 ~ 턱, 머리카락·모자 제외):
+  // 두상 실제 높이 = 0.955 × headH (깎은 정수리). 키 약 1.78 m ÷ 두상 0.253 m = 7.0 등신 (규칙 6.5~7 의 위쪽).
+  // 전에는 headH 0.245 m → 두상 0.234 m 로 7.5 등신 (머리카락 포함해도 7.4)이라 규칙보다 머리가 작았음
+  // (2026-11-30 피드백 '5.5~6등신은 머리가 커 보인다' 이후 너무 줄였던 것을 규칙 안으로)
+  normal: { height: 1, shoulder: 0.95, chest: 0.88, chestD: 0.86, waist: 0.86, belly: 0, hip: 0.9, arm: 0.8, leg: 0.82, neck: 0.9, headW: 0.98, head: 1.08 },
   athletic: { height: 1.02, shoulder: 1.2, chest: 1.24, chestD: 1.2, waist: 1.02, belly: 0, hip: 1.02, arm: 1.4, leg: 1.22, neck: 1.35, headW: 1.04, head: 1 },
   heavy: { height: 0.99, shoulder: 1.12, chest: 1.28, chestD: 1.35, waist: 1.42, belly: 1.6, hip: 1.32, arm: 1.45, leg: 1.42, neck: 1.45, headW: 1.13, head: 1.03 },
   slim: { height: 1.03, shoulder: 0.9, chest: 0.82, chestD: 0.8, waist: 0.8, belly: 0, hip: 0.86, arm: 0.72, leg: 0.76, neck: 0.85, headW: 0.94, head: 0.99 },
@@ -169,8 +170,6 @@ export function bodySpec(gender: Gender, body: BodyType = "normal"): BodySpec {
     shin_R: v(legX, 0.52),
     foot_R: v(legX, 0.09),
     toe_R: v(legX, 0.03, 0.13),
-    scarf_1: v(0, 1.46, -0.07),
-    scarf_2: v(0, 1.34, -0.12),
     pack: v(0, 1.3, -0.14),
     clip_A: v(-0.5, 1.05, 0.25),
     clip_B: v(-0.5, 1.05, -0.05),

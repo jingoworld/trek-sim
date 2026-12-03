@@ -28,7 +28,7 @@ const fmtMin = (sec: number) => {
   return m >= 60 ? `${Math.floor(m / 60)}시간 ${m % 60 ? `${m % 60}분` : ""}` : `${m}분`;
 };
 
-/** 원신처럼 가까이 가면 오른쪽에 뜨는 상호작용 버튼 */
+/** 가까이 가면 오른쪽에 뜨는 상호작용 버튼 */
 export function InteractPrompt() {
   const list = useLookDev((s) => s.interact);
   const open = useLookDev((s) => s.openInteract);

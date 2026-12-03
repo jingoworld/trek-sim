@@ -1,13 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { ALL_HAIR_STYLES, defaultAppearance, HAIR_COLORS, nicknameError, SKINS, type Appearance } from "./appearance";
+import { defaultAppearance, nicknameError, SKINS, type Appearance } from "./appearance";
 import { STARTER } from "./catalog";
 import CharacterPreview from "./CharacterPreview";
 import { createCharacter, koError, signOut, useAuth } from "./cloud";
 import { levelFromXp, useProfile } from "./profile";
 
-/** 회원가입 뒤 처음 한 번: 남성·여성, 피부, 머리 모양·색, 닉네임 */
+/** 회원가입 뒤 처음 한 번: 피부, 닉네임 (머리 모양·색은 고르지 않음 — v2.30) */
 export default function CharacterCreate() {
   const offline = useAuth((s) => s.offline);
   const user = useAuth((s) => s.user);
@@ -41,7 +41,7 @@ export default function CharacterCreate() {
           <p>{offline ? "체험 모드 · 이 브라우저에만 저장" : user?.email}</p>
         </header>
         <div className="create-body">
-          {/* 머리 모양이 보이게 모자는 벗긴 채로 */}
+          {/* 얼굴·머리가 보이게 모자는 벗긴 채로 */}
           <CharacterPreview equipped={{ ...STARTER, hat: "hat_none:gray" }} look={a} className="char-preview big" />
           <div className="create-form">
             <fieldset>
@@ -49,24 +49,6 @@ export default function CharacterCreate() {
               <div className="swatches">
                 {SKINS.map((s) => (
                   <button key={s.id} type="button" className={a.skin === s.id ? "on" : ""} style={{ background: s.c }} aria-label={s.label} title={s.label} onClick={() => set({ skin: s.id })} />
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>머리 모양</legend>
-              <div className="chips">
-                {ALL_HAIR_STYLES.map((h) => (
-                  <button key={h.id} type="button" className={a.hair === h.id ? "on" : ""} onClick={() => set({ hair: h.id })}>
-                    {h.label}
-                  </button>
-                ))}
-              </div>
-            </fieldset>
-            <fieldset>
-              <legend>머리 색</legend>
-              <div className="swatches">
-                {HAIR_COLORS.map((h) => (
-                  <button key={h.id} type="button" className={a.hairColor === h.id ? "on" : ""} style={{ background: h.c }} aria-label={h.label} title={h.label} onClick={() => set({ hairColor: h.id })} />
                 ))}
               </div>
             </fieldset>
@@ -84,7 +66,7 @@ export default function CharacterCreate() {
             <button type="button" className="primary" disabled={busy} onClick={go}>
               {busy ? "만드는 중…" : "이 모습으로 시작"}
             </button>
-            <p className="fine">겉모습은 산행으로 모은 포인트로 산 장비·옷으로 바꿀 수 있습니다. 머리 모양·색은 나중에 “꾸미기”에서 무료로 바꿀 수 있습니다.</p>
+            <p className="fine">겉모습은 산행으로 모은 포인트로 산 장비·옷으로 바꿀 수 있습니다. 모자와 세트 의상으로 더 다양하게 꾸밀 수 있습니다.</p>
             {!offline && (
               <button type="button" className="link" onClick={() => void signOut()}>
                 다른 계정으로 로그인

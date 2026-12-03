@@ -40,8 +40,32 @@ export interface Stats {
   light: number; // 0 없음, 1 헤드랜턴, 2 강력
   /** 고소 적응 (v2.21 레벨 능력): 해발 3,000 m 위 오르막에서 더 드는 체력을 줄이는 비율 0~1 */
   acclim: number;
+  /** 등산로 밖에서 오를 수 있는 최대 경사 (rise/run, v2.30 레벨 능력). 신발 한계(slopeLimit)와 둘 중 작은 값 */
+  offSlope: number;
+  /** 패러글라이딩 가능 (v2.30, 레벨 10 능력) */
+  glide: boolean;
   tags: Set<Tag>;
 }
+
+/**
+ * 등산로 밖 오르막 한계 각도 (v2.30 진우님 결정 '레벨별 오를 수 있는 각도 제한, 루트 외에서').
+ * 길 위는 정비된 노면이라 신발 한계만, 길 밖(풀밭·너덜·바위)은 레벨이 오를수록 더 가파른 곳까지.
+ * 참고: CAI 일반 등산로(E)는 대개 25° 안쪽, 숙련자 길(EE)의 너덜·풀 비탈은 30~35°, 40° 넘으면 손을 써야 하는 바위(등반)
+ */
+export const OFF_TRAIL_DEG: [number, number][] = [
+  [1, 25],
+  [5, 28],
+  [10, 32],
+  [15, 35],
+  [20, 38],
+  [25, 40],
+];
+export function offTrailDeg(level: number) {
+  let d = OFF_TRAIL_DEG[0][1];
+  for (const [lv, deg] of OFF_TRAIL_DEG) if (level >= lv) d = deg;
+  return d;
+}
+export const GLIDE_LEVEL = 10;
 
 export function computeStats(level: number, equipped: Record<Slot, string>, mastery: Record<string, number>): Stats {
   const s: Stats = {
@@ -54,6 +78,8 @@ export function computeStats(level: number, equipped: Record<Slot, string>, mast
     regen: 1,
     light: 0,
     acclim: level >= 20 ? 0.75 : level >= 10 ? 0.5 : 0,
+    offSlope: Math.tan((offTrailDeg(level) * Math.PI) / 180),
+    glide: level >= GLIDE_LEVEL || DEV_MODE,
     tags: new Set(),
   };
   for (const ref of Object.values(equipped)) {
@@ -148,7 +174,8 @@ interface ProfileState {
   clearStamp: () => void;
   addWalk: (meters: number, ascent: number, offTrailFrac?: number) => void;
   award: (xp: number, pt: number, label?: string) => void;
-  completeCourse: (id: string, seconds: number) => void;
+  /** assisted: 패러글라이딩을 쓴 완주 (v2.30) — 횟수만 세고 최고 기록에는 넣지 않음 */
+  completeCourse: (id: string, seconds: number, assisted?: boolean) => void;
   buy: (ref: string) => string | null; // 실패 사유 또는 null
   equip: (ref: string) => void;
   clearGain: (id: number) => void;
@@ -232,10 +259,13 @@ export const useProfile = create<ProfileState>()(
           addXp(xp, pt);
           set((s) => ({ gains: [...s.gains.slice(-3), { id: gainSeq++, xp, pt, label }] }));
         },
-        completeCourse: (id, seconds) => {
+        completeCourse: (id, seconds, assisted = false) => {
           const before = get().completed;
           const prev = before[id];
-          const completed = { ...before, [id]: { count: (prev?.count ?? 0) + 1, best: prev ? Math.min(prev.best, seconds) : seconds } };
+          // best 0 = 기록 없음 (비행을 쓴 완주만 있는 경우)
+          const pb = prev?.best ?? 0;
+          const best = assisted ? pb : pb > 0 ? Math.min(pb, seconds) : seconds;
+          const completed = { ...before, [id]: { count: (prev?.count ?? 0) + 1, best } };
           set({ completed });
           // 지역 완주 도장 (v2.21): 새로 모은 도장마다 보너스 경험치·포인트 + 큰 알림
           for (const st of newStamps(before, completed)) {
