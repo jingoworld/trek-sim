@@ -77,7 +77,7 @@ export const STYLE_SPEC: Record<RenderStyle, StyleSpec> = {
     // 능선 붓선: 굵기가 변하는 붓 획 + 갈필 + 능선 아래 먹 번짐 (v2.26)
     outline: { thickness: 2.6, threshold: 0.02, planar: true, color: "#141210", strength: 1, brush: true },
     ink: "#141210",
-    fogMul: 1.9,
+    fogMul: 1.6, // v2.32: 1.9 → 1.6 (먼 산이 여백에 완전히 묻히지 않게, 층별 최소 먹과 함께)
     charInk: 0.0034,
     post: "sumuk",
     satellite: false,

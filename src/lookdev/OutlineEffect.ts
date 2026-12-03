@@ -11,6 +11,7 @@ uniform float uInk;
 uniform vec3 uInkColor;
 uniform float uFadeStart;
 uniform float uFadeEnd;
+uniform float uFadeFloor;
 uniform float uPlanar;
 
 float vz(vec2 uv){ return -getViewZ(readDepth(uv)); }
@@ -66,8 +67,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
     float relMax = (z0 - zmin) / max(zmin, 1.0);
     e *= max(smoothstep(0.03, 0.12, lap / w0), smoothstep(uThreshold * 5.0, uThreshold * 12.0, relMax));
   }
-  // 먼 선은 옅게 (멀리서 1~2 px 로 지글거리지 않게)
-  e *= 1.0 - smoothstep(uFadeStart, uFadeEnd, zmin);
+  // 먼 선은 옅게 (멀리서 1~2 px 로 지글거리지 않게). 수묵화는 먼 능선 붓선을 uFadeFloor 만큼 남김 (v2.32)
+  e *= 1.0 - (1.0 - uFadeFloor) * smoothstep(uFadeStart, uFadeEnd, zmin);
 #ifdef BRUSH
   // 마른 붓(갈필): 획 안이 가로 결로 갈라져 종이가 비침 — 굵은 곳은 덜, 가는 곳은 더 갈라짐
   float dry = bn(px * vec2(0.03, 0.3)) * 0.7 + bn(px * vec2(0.1, 0.8)) * 0.3;
@@ -83,8 +84,8 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, const in float depth,
     float jump = (zk - z0) / max(z0, 1.0);
     wash = max(wash, smoothstep(uThreshold * 2.0, uThreshold * 6.0, jump) * (1.0 - t * t * 0.9));
   }
-  // 먼 산은 옅은 담묵, 가까운 것(인물·앞 바위)은 짙게
-  wash *= mix(1.0, 0.3, smoothstep(800.0, 12000.0, z0));
+  // 먼 산은 옅은 담묵, 가까운 것(인물·앞 바위)은 짙게 (v2.32: 먼 번짐 0.3 → 0.5, 층 구별용)
+  wash *= mix(1.0, 0.5, smoothstep(800.0, 12000.0, z0));
   wash *= mix(0.55, 1.1, smoothstep(0.25, 0.75, dry)); // 번짐 속에도 붓 결
   e = max(e, wash * 0.72);
 #endif
@@ -106,7 +107,8 @@ export class OutlineEffect extends Effect {
         ["uInk", new THREE.Uniform(0.85)],
         ["uInkColor", new THREE.Uniform(new THREE.Color(color))],
         ["uFadeStart", new THREE.Uniform(2500)],
-        ["uFadeEnd", new THREE.Uniform(14000)],
+        ["uFadeEnd", new THREE.Uniform(brush ? 20000 : 14000)],
+        ["uFadeFloor", new THREE.Uniform(brush ? 0.45 : 0)],
         ["uPlanar", new THREE.Uniform(planar ? 1 : 0)],
       ]),
     });

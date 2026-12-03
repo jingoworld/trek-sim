@@ -11,6 +11,7 @@ import type { StylePost } from "./style";
  */
 const fragment = /* glsl */ `
 uniform float uRef;
+uniform vec3 uFarInk;
 float h21(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float vn2(vec2 p){
   vec2 i = floor(p); vec2 f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -59,7 +60,11 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float ref = max(uRef, 0.04);
   float ink = 1.0 - clamp(lum3(cs) / ref, 0.0, 1.0);
   // v2.25: 옅은 먹(중간 회색 면)은 한지 여백으로 날리고 짙은 먹만 — 산수화처럼 윤곽·바위 결·그늘 깊은 곳에 먹이 모임
-  ink = smoothstep(0.2, 0.95, ink);
+  // v2.32 원근 농담: 먼 곳(지형)은 옅은 먹을 날리지 않고 거의 그대로(선형) 살림 — 지형 셰이더의 층별 '최소 먹'이 회색 층으로 보이게.
+  // 가까운 곳은 그대로 여백(초지 등), 하늘(깊이 1)은 한지
+  float far = smoothstep(uFarInk.x, uFarInk.y, -getViewZ(depth)) * (1.0 - step(0.9999, depth));
+  float inkRaw = ink;
+  ink = mix(smoothstep(0.2, 0.95, ink), clamp((inkRaw - 0.03) / 0.85, 0.0, 1.0), far * uFarInk.z);
   // 먹 번짐: 종이 결로 흔든 이웃 네 곳의 먹을 조금 끌어옴 (경계가 붓으로 번진 듯)
   vec2 w = (vec2(vn2(px * 0.05), vn2(px * 0.05 + 9.1)) - 0.5) * 3.0 + 1.5;
   float nb = 0.0;
@@ -105,7 +110,11 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 `;
 
 /** 수묵화 기준 밝기 (지평선 색 지각 밝기, Scene 의 Atmosphere 가 매 프레임 넣음) */
-export const styleFx = { uRef: new THREE.Uniform(0.8) };
+export const styleFx = {
+  uRef: new THREE.Uniform(0.8),
+  /** 수묵화 원근 농담 (v2.32): x~y m 사이에서 먼 지형의 옅은 먹을 살리는 정도 z (0 = 예전처럼 여백으로 날림) */
+  uFarInk: new THREE.Uniform(new THREE.Vector3(700, 2600, 1)),
+};
 
 export class StyleEffect extends Effect {
   constructor(mode: Exclude<StylePost, null>) {
@@ -113,7 +122,7 @@ export class StyleEffect extends Effect {
       attributes: mode === "poster" ? EffectAttribute.NONE : mode === "sumuk" ? EffectAttribute.CONVOLUTION | EffectAttribute.DEPTH : EffectAttribute.CONVOLUTION,
       blendFunction: BlendFunction.NORMAL,
       defines: new Map([[`POST_${mode.toUpperCase()}`, "1"]]),
-      uniforms: new Map<string, THREE.Uniform>([["uRef", styleFx.uRef]]),
+      uniforms: new Map<string, THREE.Uniform>([["uRef", styleFx.uRef], ["uFarInk", styleFx.uFarInk]]),
     });
   }
 }

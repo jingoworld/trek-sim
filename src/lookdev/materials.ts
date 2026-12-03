@@ -288,6 +288,16 @@ export function injectAtmosphere(
         float upper = smoothstep(uMistTop, uMistTop + 900.0, vWPos.y);
         float tone = terrainRock * (0.55 + 0.45 * upper) * (1.0 - terrainSnow);
         gl_FragColor.rgb *= mix(1.0, 0.42 + 0.25 * sableLit, tone);
+        // 원근 농담(v2.32): 안개가 먼 산을 한지색으로 지워 버리지 않게, 거리 층마다 '최소 먹'을 둔다.
+        // 거리 ×uSumukDepth.y 마다 한 층 — 층 안은 평평한 농도, 층 경계에서만 짧게 옅어짐 → 겹친 능선이 계단식 회색으로 구별.
+        // 감마 공간 기준(후처리가 지각 밝기로 먹을 읽음), 눈은 여백 유지
+        float lt = log2(max(dist, 1.0) / uSumukDepth.x) / log2(uSumukDepth.y);
+        float layer = max(floor(lt) + smoothstep(0.75, 1.0, fract(lt)), 0.0);
+        float minInk = uSumukDepth.z * pow(uSumukDepth.w, layer) * smoothstep(0.0, 0.6, lt) * (1.0 - 0.7 * terrainSnow);
+        vec3 lw = vec3(0.299, 0.587, 0.114);
+        float capL = pow(max(dot(fogColor(rd), lw), 1e-4), 1.0 / 2.2) * (1.0 - minInk);
+        float curL = pow(max(dot(gl_FragColor.rgb, lw), 1e-4), 1.0 / 2.2);
+        gl_FragColor.rgb *= pow(min(1.0, capL / curL), 2.2);
       }` : ""}
       {
         // 수묵화 운해(v2.25): 골짜기를 채운 구름바다 — 산은 위쪽만 짙은 먹, 아래는 여백으로 풀어짐.

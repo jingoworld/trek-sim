@@ -55,6 +55,11 @@ export const sable = {
   uSnowLine: { value: 1e5 },
   /** 수묵화 운해 윗면 고도(m): 골짜기 바닥(fogBase)과 정상 고도 사이 (v2.25) */
   uMistTop: { value: 0 },
+  /**
+   * 수묵화 원근 농담 (v2.32): 먼 산도 층마다 구별되는 회색 실루엣으로 남기는 '최소 먹' 곡선.
+   * x 시작 거리(m) · y 층 간 거리 배율(한 층 = 거리 ×y) · z 첫 층 먹 농도(0~1, 한지 대비) · w 층마다 곱하는 감쇠
+   */
+  uSumukDepth: { value: new THREE.Vector4(900, 2.0, 0.5, 0.72) },
 };
 
 
@@ -141,7 +146,7 @@ float aaband(float edge, float x){
 export const SABLE_ATMO = /* glsl */ `
 uniform vec3 uSunDir; uniform vec3 uHorizon; uniform vec3 uGlow; uniform float uGlowStrength;
 uniform float uFogDensity; uniform float uFogFalloff; uniform float uFogBase;
-uniform vec3 uFogTint; uniform float uFogTintMix; uniform float uFogFlatten; uniform float uMistTop;
+uniform vec3 uFogTint; uniform float uFogTintMix; uniform float uFogFlatten; uniform float uMistTop; uniform vec4 uSumukDepth;
 vec3 skyHaze(vec3 rd){
   float s = max(dot(rd, uSunDir), 0.0);
   return mix(uHorizon, uGlow, clamp(pow(s, 5.0) * uGlowStrength, 0.0, 1.0));
