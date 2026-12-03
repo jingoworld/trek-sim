@@ -1196,3 +1196,18 @@ export function terrainBase() {
 
 /** 모든 지역의 체크포인트 짧은 이름 */
 export const shortName = (name: string) => current.shortKo[name] ?? Object.values(REGION_CONFIGS).find((r) => r.shortKo[name])?.shortKo[name] ?? name;
+
+/**
+ * 지역 데이터 미리 받기 (v2.38): 지구본에서 지역 카드를 열면 바로 뒤에서 내려받기 시작 → '입장하기'를 누를 때는
+ * 브라우저 캐시(배포 헤더: 지형 하루 보관)에서 바로 읽음. 실패해도 무시 (입장할 때 다시 받음)
+ */
+const prefetched = new Set<string>();
+export function prefetchRegion(id: string) {
+  if (prefetched.has(id) || typeof fetch === "undefined") return;
+  prefetched.add(id);
+  const root = (globalThis as { TERRAIN_BASE?: string }).TERRAIN_BASE ?? "/terrain/";
+  for (const f of ["meta.json", "near.webp", "far.webp", "trails.webp", "veg.webp", "features.json"])
+    fetch(`${root}${id}/${f}`, { priority: "low" } as RequestInit)
+      .then((r) => (r.ok ? r.blob() : null))
+      .catch(() => null);
+}

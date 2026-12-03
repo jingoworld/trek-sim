@@ -14,6 +14,7 @@ import { signOut, useAuth } from "../game/cloud";
 import { GoogleButton, GUEST_WARNING } from "../game/AuthScreen";
 import { useProfile } from "../game/profile";
 import { useMp } from "../game/multiplayer";
+import { prefetchRegion } from "../lookdev/region";
 
 /** 오른쪽 위: 닉네임 · 저장 상태 · 로그아웃 */
 function AccountChip() {
@@ -296,6 +297,10 @@ function Rig({ focus, diving, onDived }: { focus: Region | null; diving: boolean
 export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) => void }) {
   const [sel, setSel] = useState<Region | null>(null);
   const online = useMp((s) => s.counts);
+  // 지역 카드를 열면 그 지역 지형을 미리 받아 둠 (입장 대기 단축, v2.38)
+  useEffect(() => {
+    if (sel?.active) prefetchRegion(sel.id);
+  }, [sel]);
   const [diving, setDiving] = useState(false);
   const [fade, setFade] = useState(false);
   const [gear, setGear] = useState(false);
