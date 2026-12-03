@@ -73,7 +73,7 @@
 - 게스트를 고르면 먼저 "기기를 바꾸거나 브라우저 데이터를 지우면 기록이 사라질 수 있어요. Google로 로그인하면 안전하게 보관됩니다" 안내 후 시작. 지구본 오른쪽 위·꾸미기(프로필)·캐릭터 만들기 화면에도 게스트에게 같은 권장 문구와 **Google 계정에 기록 저장** 버튼.
 - 게스트 → Google 연결: 이 기기의 캐릭터·진행을 새 계정에 그대로 저장. 이미 계정이 있으면 경험치가 더 많은 쪽을 남김.
 - 예전 이메일 계정: Supabase 는 같은 이메일의 Google 로그인을 같은 사용자로 자동 연결하므로 기록이 이어짐.
-- **남은 설정**: Supabase 프로젝트에서 Google 로그인이 아직 꺼져 있음(`/auth/v1/settings` 확인). 켜기 전까지 버튼을 누르면 "아직 서버에서 켜져 있지 않습니다" 안내. 설정 단계는 아래 '로그인 설정'.
+- Google 로그인 켜짐 (2026-12-03, Google Cloud 프로젝트 jingoworld · Supabase Google provider · 배포 주소 `https://jingoworld.pages.dev`). 설정 단계는 아래 '로그인 설정'.
 
 **3. 멀티 모드 1단계** (`src/game/multiplayer.ts`, `src/lookdev/Peers.tsx`, 설계 `docs/multiplayer.md`)
 - 지구본 지역 칩·지역 카드에 지금 접속자 수(Supabase Realtime Presence).
