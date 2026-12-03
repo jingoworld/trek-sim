@@ -1,0 +1,32 @@
+# main 에 올라올 때마다 정적 빌드(standalone/dist)를 Cloudflare Pages(jingoworld.pages.dev)로 배포
+# 필요한 저장소 Secret: CLOUDFLARE_API_TOKEN (Account · Cloudflare Pages · Edit)
+name: Deploy to Cloudflare Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: pages-deploy
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: 746ed373c544220a0af0893501cffa3d
+    steps:
+      - name: Check secret
+        if: ${{ env.CLOUDFLARE_API_TOKEN == '' }}
+        run: echo "::error::저장소 Settings → Secrets and variables → Actions 에 CLOUDFLARE_API_TOKEN 을 추가해 주세요" && exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build:standalone
+      - name: Deploy
+        run: npx -y wrangler@4 pages deploy standalone/dist --project-name jingoworld --branch main --commit-hash "$GITHUB_SHA" --commit-message "deploy ${GITHUB_SHA::7}"
