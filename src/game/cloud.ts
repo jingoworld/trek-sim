@@ -1,6 +1,8 @@
 /**
- * 회원가입·로그인·진행 저장 (Supabase 무료 요금제).
- * - 인증: 이메일 + 비밀번호 (Supabase Auth). 세션은 이 브라우저 localStorage 에 유지
+ * 로그인·진행 저장 (Supabase 무료 요금제).
+ * - v2.37: 회원가입 없음. '게스트(이 기기에만 저장)' 또는 'Google 로그인(Supabase Auth OAuth)' 두 가지만.
+ *   게스트가 Google 을 연결하면 이 기기의 진행을 계정으로 옮긴다 (LINK_FLAG). 세션은 이 브라우저 localStorage 에 유지
+ * - 예전 이메일 계정: Supabase 는 같은 (인증된) 이메일의 Google 로그인을 같은 사용자로 자동 연결한다
  * - 데이터: public.players 한 줄 = 계정 하나 (닉네임·성별·외형 + 게임 진행 JSON). RLS 로 자기 줄만 읽고 씀
  * - 서버에 닿지 않으면(오프라인, 외부 접속을 막는 페이지) '체험 모드'로 이 브라우저에만 저장
  *
@@ -9,7 +11,7 @@
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { create } from "zustand";
 import type { Appearance } from "./appearance";
-import { savedOf, useProfile, type SavedProfile } from "./profile";
+import { migrateXp, savedOf, useProfile, XP_VERSION, type SavedProfile } from "./profile";
 
 const SUPABASE_URL = "https://ephistrmxldsbitznnfj.supabase.co";
 const SUPABASE_KEY = "sb_publishable_2aLjVE2I0qJE4y1tG8W1_w_I4Y179uD";
@@ -20,6 +22,11 @@ function sb() {
     auth: { persistSession: true, autoRefreshToken: true, storageKey: "jgw-auth", detectSessionInUrl: true },
   });
   return client;
+}
+
+/** 멀티 모드용 Realtime 클라이언트 (서버에 닿지 않는 환경이면 null) */
+export function realtime(): SupabaseClient | null {
+  return useAuth.getState().reachable === false ? null : sb();
 }
 
 export type Phase = "boot" | "signedOut" | "needCharacter" | "ready";
@@ -34,8 +41,6 @@ interface AuthState {
   reachable: boolean | null;
   saving: boolean;
   lastSaved: number | null;
-  /** 비밀번호 재설정 메일의 링크로 들어옴 → 새 비밀번호 입력 */
-  recovery: boolean;
 }
 
 export const useAuth = create<AuthState>(() => ({
@@ -45,19 +50,13 @@ export const useAuth = create<AuthState>(() => ({
   reachable: null,
   saving: false,
   lastSaved: null,
-  recovery: false,
 }));
 
 /** Supabase 오류 → 한국어 안내 */
 export function koError(e: unknown): string {
   const m = (e as { message?: string })?.message ?? String(e);
-  if (/invalid login credentials/i.test(m)) return "이메일 또는 비밀번호가 맞지 않습니다";
-  if (/already registered|already exists/i.test(m)) return "이미 가입된 이메일입니다. 로그인해 주세요";
-  if (/email not confirmed/i.test(m)) return "메일 인증을 마친 뒤 로그인해 주세요 (받은 편지함·스팸함 확인)";
-  if (/password should be at least|weak password/i.test(m)) return "비밀번호는 6자 이상, 영문과 숫자를 섞어 주세요";
+  if (/provider is not enabled|unsupported provider/i.test(m)) return "Google 로그인이 아직 서버에서 켜져 있지 않습니다. 게스트로 시작해 주세요";
   if (/rate limit|too many/i.test(m)) return "요청이 많습니다. 잠시 뒤 다시 시도해 주세요";
-  if (/invalid email|unable to validate email|email address .* is invalid/i.test(m)) return "사용할 수 없는 이메일 주소입니다. 실제로 받을 수 있는 주소를 넣어 주세요";
-  if (/error sending (confirmation|recovery) email|not authorized/i.test(m)) return "인증 메일을 보내지 못했습니다. 잠시 뒤 다시 시도하거나 관리자에게 알려 주세요";
   if (/failed to fetch|network|load failed|fetch/i.test(m)) return "로그인 서버에 연결할 수 없습니다";
   return m;
 }
@@ -70,8 +69,23 @@ type PlayerRow = { nickname: string; gender: "male" | "female"; appearance: Part
 async function loadPlayer(user: { id: string; email: string }) {
   const { data, error } = await sb().from("players").select("nickname, gender, appearance, state").eq("id", user.id).maybeSingle<PlayerRow>();
   if (error) throw error;
+  const linking = takeLinkFlag();
+  const local = useProfile.getState();
   if (!data) {
+    // 게스트 → Google 연결: 이 기기의 캐릭터·진행을 그대로 새 계정에 저장
+    if (linking && local.character) {
+      useAuth.setState({ user, offline: false });
+      await createCharacter(local.character, true);
+      return;
+    }
     useAuth.setState({ user, phase: "needCharacter", offline: false });
+    return;
+  }
+  // 이미 계정이 있는데 게스트 진행이 더 많으면(경험치 기준) 그쪽을 남김 — 같은 사람의 두 기록이므로 더 앞선 쪽
+  if (linking && local.character && local.xp > migratedXp(data.state)) {
+    useAuth.setState({ user, phase: "ready", offline: false });
+    dirty = true;
+    await flush();
     return;
   }
   const look: Appearance = { ...(data.appearance as Appearance), nickname: data.nickname, gender: data.gender };
@@ -79,19 +93,32 @@ async function loadPlayer(user: { id: string; email: string }) {
   useAuth.setState({ user, phase: "ready", offline: false });
 }
 
-/** 앱 시작: 저장된 세션이 있으면 바로 들어감 */
+/** 게스트 → Google 연결 중 표시 (OAuth 로 다른 페이지에 갔다 돌아오므로 localStorage) */
+const LINK_FLAG = "jgw-link-guest";
+function takeLinkFlag() {
+  try {
+    const v = localStorage.getItem(LINK_FLAG) === "1";
+    localStorage.removeItem(LINK_FLAG);
+    return v;
+  } catch {
+    return false;
+  }
+}
+const migratedXp = (st: Partial<SavedProfile> | null) => {
+  if (!st || st.xp === undefined) return 0;
+  return (st.xpVer ?? 1) < XP_VERSION ? migrateXp(st.xp) : st.xp;
+};
+
+/** 앱 시작: 저장된 세션이 있으면 바로 들어감 (Google 로그인에서 돌아온 경우 포함) */
 export async function boot() {
   try {
-    sb().auth.onAuthStateChange((ev) => {
-      if (ev === "PASSWORD_RECOVERY") useAuth.setState({ recovery: true, phase: "signedOut" });
-    });
     const { data, error } = await sb().auth.getSession();
     if (error) throw error;
     useAuth.setState({ reachable: true });
     const u = data.session?.user;
     if (u) await loadPlayer({ id: u.id, email: u.email ?? "" });
+    else if (useProfile.getState().character && wasGuest()) startGuest();
     else useAuth.setState({ phase: "signedOut" });
-    // 서버 연결 확인 (세션이 없으면 getSession 은 네트워크를 쓰지 않으므로 따로)
     if (!u) void ping();
   } catch (e) {
     useAuth.setState({ phase: "signedOut", reachable: isNetwork(e) ? false : null });
@@ -108,36 +135,22 @@ async function ping() {
   }
 }
 
-export async function signIn(email: string, password: string) {
-  const { data, error } = await sb().auth.signInWithPassword({ email: email.trim(), password });
-  if (error) throw error;
-  await loadPlayer({ id: data.user.id, email: data.user.email ?? "" });
-}
-
-/** 가입: 메일 인증이 켜져 있으면 세션 없이 돌아옴 → true(메일 확인 필요) */
-export async function signUp(email: string, password: string): Promise<boolean> {
-  const redirect = typeof window !== "undefined" ? window.location.origin + window.location.pathname : undefined;
-  const { data, error } = await sb().auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: redirect } });
-  if (error) throw error;
-  if (!data.session || !data.user) return true;
-  // 이미 가입된 이메일이면 identities 가 비어 있음
-  if (!data.user.identities?.length) throw new Error("User already registered");
-  await loadPlayer({ id: data.user.id, email: data.user.email ?? "" });
-  return false;
-}
-
-export async function resetPassword(email: string) {
-  const redirect = typeof window !== "undefined" ? window.location.origin + window.location.pathname : undefined;
-  const { error } = await sb().auth.resetPasswordForEmail(email.trim(), { redirectTo: redirect });
-  if (error) throw error;
-}
-
-/** 재설정 링크로 들어온 뒤 새 비밀번호 저장 → 바로 들어감 */
-export async function updatePassword(password: string) {
-  const { data, error } = await sb().auth.updateUser({ password });
-  if (error) throw error;
-  useAuth.setState({ recovery: false });
-  await loadPlayer({ id: data.user.id, email: data.user.email ?? "" });
+/**
+ * Google 로그인 (Supabase OAuth). 구글 화면으로 갔다가 이 주소로 돌아오면 boot() 가 세션을 읽는다.
+ * linkGuest: 게스트 진행을 계정으로 옮김
+ */
+export async function signInWithGoogle(linkGuest = false) {
+  try {
+    if (linkGuest) localStorage.setItem(LINK_FLAG, "1");
+  } catch {
+    /* 저장이 막혀 있으면 이어받기 없이 로그인만 */
+  }
+  const redirectTo = typeof window !== "undefined" ? window.location.origin + window.location.pathname + window.location.search : undefined;
+  const { error } = await sb().auth.signInWithOAuth({ provider: "google", options: { redirectTo, queryParams: { prompt: "select_account" } } });
+  if (error) {
+    takeLinkFlag();
+    throw error;
+  }
 }
 
 export async function signOut() {
@@ -148,14 +161,34 @@ export async function signOut() {
     /* 오프라인이어도 화면은 로그아웃 */
   }
   useProfile.getState().load(null, null);
+  try {
+    localStorage.removeItem(GUEST_FLAG);
+  } catch {
+    /* 무시 */
+  }
   useAuth.setState({ user: null, phase: "signedOut", offline: false });
 }
 
-/** 체험 모드: 서버 없이 이 브라우저에만 저장 */
-export function startOffline() {
+/** 게스트: 서버 없이 이 브라우저에만 저장 (기기를 바꾸거나 브라우저 데이터를 지우면 사라질 수 있음) */
+const GUEST_FLAG = "jgw-guest";
+function wasGuest() {
+  try {
+    return localStorage.getItem(GUEST_FLAG) === "1";
+  } catch {
+    return false;
+  }
+}
+export function startGuest() {
+  try {
+    localStorage.setItem(GUEST_FLAG, "1");
+  } catch {
+    /* 메모리만 */
+  }
   const has = useProfile.getState().character;
   useAuth.setState({ user: null, offline: true, phase: has ? "ready" : "needCharacter" });
 }
+/** 예전 이름 */
+export const startOffline = startGuest;
 
 /** 캐릭터 만들기 완료 → 서버에 첫 저장 */
 export async function createCharacter(look: Appearance, keepLocal: boolean) {

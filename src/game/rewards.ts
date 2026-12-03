@@ -1,15 +1,20 @@
-// 레벨 보상(칭호·능력)과 지역 완주 도장. 기획 조정은 이 파일의 표만 바꾸면 된다 (v2.21)
+// 레벨 보상(칭호·능력)과 지역 완주 도장. 기획 조정은 이 파일의 표만 바꾸면 된다 (v2.21, v2.37 레벨 200 기준으로 옮김)
 import { COURSES, GEAR } from "./catalog";
 
 /** 레벨 칭호 (그 레벨부터) */
 export const TITLES: [number, string][] = [
   [1, "초보 하이커"],
-  [5, "트레커"],
-  [10, "고산 트레커"],
-  [15, "산악인"],
-  [20, "히말라야 트레커"],
-  [25, "산악 가이드"],
-  [30, "마스터 가이드"],
+  [8, "트레커"],
+  [17, "고산 트레커"],
+  [26, "산악인"],
+  [34, "히말라야 트레커"],
+  [43, "산악 가이드"],
+  [52, "마스터 가이드"],
+  [75, "산맥 순례자"],
+  [100, "대륙 종주자"],
+  [130, "세계 명산 탐험가"],
+  [160, "전설의 가이드"],
+  [200, "진고월드 그랜드마스터"],
 ];
 
 export function titleOf(level: number) {
@@ -20,11 +25,12 @@ export function titleOf(level: number) {
 
 /** 레벨 능력 (그 레벨에서 새로 생김). 효과 계산은 profile.ts computeStats */
 export const PERKS: Record<number, string> = {
-  5: "자동 걷기 · 등산로 밖 비탈 28°까지",
-  10: "고소 적응 Ⅰ — 해발 3,000 m 위 오르막에서 더 드는 체력이 절반으로 · 패러글라이딩(G) · 등산로 밖 비탈 32°까지",
-  15: "등산로 밖 비탈 35°까지",
-  20: "고소 적응 Ⅱ — 해발 3,000 m 위 오르막에서 더 드는 체력이 1/4 로 · 등산로 밖 비탈 38°까지",
-  25: "등산로 밖 비탈 40°까지",
+  8: "자동 걷기 · 등산로 밖 비탈 28°까지",
+  17: "고소 적응 Ⅰ — 해발 3,000 m 위 오르막에서 더 드는 체력이 절반으로 · 패러글라이딩(G) · 등산로 밖 비탈 32°까지",
+  26: "등산로 밖 비탈 35°까지",
+  34: "고소 적응 Ⅱ — 해발 3,000 m 위 오르막에서 더 드는 체력이 1/4 로 · 등산로 밖 비탈 38°까지",
+  43: "등산로 밖 비탈 40°까지",
+  200: "능력치 완성 — 속도 +20% · 최대 체력 +100 (이후 레벨업은 능력치가 조금씩만 오름)",
 };
 
 /** 이 레벨에 처음 열리는 것: 능력·칭호·코스·장비 */
@@ -41,7 +47,7 @@ export function unlocksAt(level: number): string[] {
 }
 
 /** 지금 레벨 다음으로 무언가가 열리는 레벨과 그 목록 (없으면 null) */
-export function nextUnlock(level: number, max = 30): { level: number; items: string[] } | null {
+export function nextUnlock(level: number, max = 200): { level: number; items: string[] } | null {
   for (let L = level + 1; L <= max; L++) {
     const items = unlocksAt(L);
     if (items.length) return { level: L, items };

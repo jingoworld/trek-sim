@@ -655,3 +655,17 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   box-shadow: inset 0 0 0 2px #b3261e, inset 0 0 0 3px rgba(251,243,230,.6); mix-blend-mode: multiply; }
 .seal span { letter-spacing: 1px; }
 @media (max-height: 520px) { .seal { bottom: 70px; right: 12px; transform: scale(.8) rotate(-2deg); } }
+
+/* ---------- v2.37 로그인: 게스트 · Google ---------- */
+.google { display: flex; align-items: center; justify-content: center; gap: 10px; font: inherit; font-size: 16px; font-weight: 700; min-height: 48px; border: 1px solid #dadce0; border-radius: 12px; background: #fff; color: #1f1f1f; cursor: pointer; padding: 0 16px; }
+.google:disabled { opacity: .55; cursor: not-allowed; }
+.auth-card .secondary { font: inherit; font-size: 15px; font-weight: 700; min-height: 46px; border: 1px solid rgba(0,0,0,.18); border-radius: 12px; background: transparent; color: inherit; cursor: pointer; }
+.guest-confirm { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: rgba(224, 86, 42, .1); }
+.guest-notice { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px; background: rgba(224, 86, 42, .12); font-size: 13px; line-height: 1.5; color: #3a2a20; }
+.guest-notice p { margin: 0; }
+.guest-notice .google { font-size: 14px; min-height: 40px; }
+.guest-notice.compact { padding: 8px; font-size: 12px; }
+/* 멀티: 지역별 접속자 · 다른 플레이어 이름표 */
+.online-count { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #2f8a5a; color: #fff; font-size: 11px; font-weight: 700; vertical-align: middle; }
+.peer-tag { pointer-events: none; transform: translate(-50%, -100%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #fff; background: rgba(30, 27, 24, .72); padding: 1px 6px; border-radius: 6px; }
+.account .google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-size: 12px; min-height: 32px; padding: 0 10px; gap: 6px; }

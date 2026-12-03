@@ -11,7 +11,9 @@ import { GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI
 import { isTouchDevice } from "../lookdev/touchInput";
 import { useLookDev } from "../lookdev/store";
 import { signOut, useAuth } from "../game/cloud";
+import { GoogleButton, GUEST_WARNING } from "../game/AuthScreen";
 import { useProfile } from "../game/profile";
+import { useMp } from "../game/multiplayer";
 
 /** 오른쪽 위: 닉네임 · 저장 상태 · 로그아웃 */
 function AccountChip() {
@@ -20,8 +22,8 @@ function AccountChip() {
   return (
     <div className="account">
       <span className="nick">{nick ?? "트레커"}</span>
-      <small>{offline ? "체험 모드 · 이 기기에만 저장" : saving ? "저장 중…" : user ? "계정에 저장됨" : ""}</small>
-      {!offline && <button onClick={() => void signOut()}>로그아웃</button>}
+      <small title={offline ? GUEST_WARNING : undefined}>{offline ? "게스트 · 이 기기에만 저장" : saving ? "저장 중…" : user ? "Google 계정에 저장됨" : ""}</small>
+      {offline ? <GoogleButton linkGuest label="Google로 기록 보관" /> : <button onClick={() => void signOut()}>로그아웃</button>}
     </div>
   );
 }
@@ -293,6 +295,7 @@ function Rig({ focus, diving, onDived }: { focus: Region | null; diving: boolean
 // ---------- 화면 ----------
 export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) => void }) {
   const [sel, setSel] = useState<Region | null>(null);
+  const online = useMp((s) => s.counts);
   const [diving, setDiving] = useState(false);
   const [fade, setFade] = useState(false);
   const [gear, setGear] = useState(false);
@@ -365,7 +368,10 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
             );
           })()}
           {sel.active ? (
-            <button className="go" onClick={enter}>입장하기</button>
+            <>
+              {online[sel.id] ? <span className="online-count">지금 {online[sel.id]}명 걷는 중</span> : null}
+              <button className="go" onClick={enter}>입장하기</button>
+            </>
           ) : (
             <span className="soon">준비 중인 지역입니다</span>
           )}
@@ -378,6 +384,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
             <button key={r.id} className={`${r.active ? "active" : ""} ${sel?.id === r.id ? "sel" : ""}`} onClick={() => setSel(r)}>
               {r.name}
               {!r.active && <small>준비 중</small>}
+              {r.active && online[r.id] ? <span className="online-count" title={`지금 ${online[r.id]}명 접속 중`}>{online[r.id]}명</span> : null}
             </button>
           ))}
         </nav>

@@ -5,6 +5,7 @@ import { getRegion } from "../lookdev/region";
 import { CAI_INFO, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG_LABEL, WEAR_SLOTS, type Gear, type Slot } from "./catalog";
 import { defaultAppearance } from "./appearance";
 import CharacterPreview from "./CharacterPreview";
+import { GuestNotice } from "./AuthScreen";
 import { nextUnlock, stampProgress, STAMPS, titleOf, unlocksAt, type Stamp } from "./rewards";
 import {
   computeStats,
@@ -47,7 +48,7 @@ function useLevel() {
 export function PlayerBadge({ onGear, onCourses, onStamps }: { onGear: () => void; onCourses: () => void; onStamps?: () => void }) {
   const { level, frac, toNext } = useLevel();
   const points = useProfile((s) => s.points);
-  const next = nextUnlock(level, MAX_LEVEL);
+  const next = nextUnlock(level);
   return (
     <div className="badge">
       <div className="lv" aria-label={`레벨 ${level}`}>
@@ -132,7 +133,7 @@ export function LevelUpBanner() {
   }, [lv, clear]);
   if (lv === null) return null;
   const unlocks = unlocksAt(lv);
-  const next = nextUnlock(lv, MAX_LEVEL);
+  const next = nextUnlock(lv);
   return (
     <div className="levelup big" role="status" onClick={clear}>
       <div className="confetti" aria-hidden>
@@ -265,6 +266,7 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
             <p className="record">
               {look.nickname || "트레커"} · 레벨 {level} · 누적 {(p.totalM / 1000).toFixed(1)} km · 상승 {fmtInt(p.totalAscent)} m · 완주 {completed}회
             </p>
+            <GuestNotice compact />
             <dl className="statgrid">
               <div><dt>보행 속도</dt><dd>{pct(stats.speed)}</dd></div>
               <div><dt>내리막</dt><dd>{pct(stats.downhill)}</dd></div>

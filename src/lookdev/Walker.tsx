@@ -349,7 +349,7 @@ export default function Walker({ data }: { data: TerrainData }) {
         follow.recenter(walkState.heading);
         return;
       }
-      // 패러글라이딩 이륙 (G, 레벨 10+)
+      // 패러글라이딩 이륙 (G, GLIDE_LEVEL 이상)
       if (e.code === "KeyG" && !e.repeat) {
         glideReq.current = true;
         return;
@@ -611,7 +611,7 @@ export default function Walker({ data }: { data: TerrainData }) {
         st.showToast({ title: "비아페라타 구간", note: "헬멧과 하네스(비아페라타 세트)가 있어야 들어갈 수 있습니다. 장비 창에서 구입하세요." });
       }
       // 오를 수 있는 경사는 신발에 따라 다름 (운동화 0.8 ~ 어프로치화 1.1).
-      // 등산로 밖은 레벨별 한계 각도까지만 (v2.30, profile.offTrailDeg: Lv1 25° → Lv25 40°)
+      // 등산로 밖은 레벨별 한계 각도까지만 (v2.30, profile.offTrailDeg: Lv1 25° → Lv43 40°, v2.37)
       const trailAhead = slope <= 0 || gnd.onTrail(ws.pos.x + mv.x * 2, ws.pos.z + mv.z * 2);
       const limit = trailAhead ? stats.slopeLimit : Math.min(stats.slopeLimit, stats.offSlope);
       if (!roped && !blockedFerrata && !trailAhead && slope >= limit && slope < stats.slopeLimit && performance.now() - lastWarn.current > 4000) {

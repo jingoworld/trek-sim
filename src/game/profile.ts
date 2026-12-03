@@ -4,14 +4,43 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import { gearOf, LEGACY_GEAR, parseRef, STARTER, STARTER_OWNED, type Course, type Gear, type Slot, type Tag } from "./catalog";
 import type { Appearance } from "./appearance";
 
-// ---------- 레벨 ----------
-export const MAX_LEVEL = 30;
+// ---------- 레벨 (v2.37 재설계: 레벨 200 = 코스 3배 × 정·역방향 × 5회) ----------
+/**
+ * 근거 (README v2.37 표): 지금 걸을 수 있는 코스 82개의 정·역방향 1회 평균 보상 ≈ 2,200 XP
+ * (거리 10 m 당 1 + 오른 고도 1 m 당 1 + 체크포인트 30 + 완주 300).
+ * 코스가 3배(246개)로 늘었다고 보고 정·역방향 × 5회 = 2,460회 × 2,200 ≈ 541만 + 지역 도장 ≈ 3만 → 544만 XP 에서 레벨 200.
+ * 곡선은 2차식(초반은 빨리, 뒤로 갈수록 한 레벨이 길게). 200 위로도 같은 식으로 계속 오르고, 능력치만 조금씩 오른다.
+ */
+export const STAT_CAP_LEVEL = 200;
+export const XP_AT_CAP = 5_440_000;
+/** 화면·계산 안전용 상한 (사실상 끝없음) */
+export const MAX_LEVEL = 999;
 /** 레벨 L 에 도달하는 데 필요한 누적 경험치 */
-export const xpToReach = (L: number) => Math.round(150 * Math.pow(Math.max(0, L - 1), 1.5));
+export const xpToReach = (L: number) => Math.round(XP_AT_CAP * Math.pow(Math.max(0, L - 1) / (STAT_CAP_LEVEL - 1), 2));
 export function levelFromXp(xp: number) {
-  let L = 1;
+  let L = Math.max(1, Math.min(MAX_LEVEL, 1 + Math.floor((STAT_CAP_LEVEL - 1) * Math.sqrt(Math.max(0, xp) / XP_AT_CAP))));
   while (L < MAX_LEVEL && xpToReach(L + 1) <= xp) L++;
+  while (L > 1 && xpToReach(L) > xp) L--;
   return L;
+}
+
+// ---------- v2.36 이전 저장본 이전 ----------
+/** 예전 레벨 곡선 (최대 30) */
+const legacyXpToReach = (L: number) => Math.round(150 * Math.pow(Math.max(0, L - 1), 1.5));
+/** 예전 레벨 → 새 레벨: 예전 만렙 30 = 지금 코스를 정·역방향 한 번씩 다 걸은 정도(새 레벨 약 52). 코스·장비 필요 레벨도 같은 식으로 옮김 */
+export const remapLegacyLevel = (L: number) => Math.round(1 + ((L - 1) * 51) / 29);
+export const XP_VERSION = 2;
+/** 예전 경험치를 새 곡선 위의 같은 자리로 (레벨·다음 레벨까지 진행 비율 유지 → 열려 있던 코스·장비가 잠기지 않음) */
+export function migrateXp(oldXp: number) {
+  let L = 1;
+  while (L < 30 && legacyXpToReach(L + 1) <= oldXp) L++;
+  const lo = legacyXpToReach(L);
+  const extra = Math.max(0, oldXp - lo);
+  if (L >= 30) return xpToReach(remapLegacyLevel(30)) + extra * 4; // 예전 만렙 넘게 쌓은 경험치도 버리지 않음
+  const frac = extra / (legacyXpToReach(L + 1) - lo);
+  const a = xpToReach(remapLegacyLevel(L));
+  const b = xpToReach(remapLegacyLevel(L + 1));
+  return Math.round(a + frac * (b - a));
 }
 
 // ---------- 보상 규칙 (실제 거리·고도 기반) ----------
@@ -42,7 +71,7 @@ export interface Stats {
   acclim: number;
   /** 등산로 밖에서 오를 수 있는 최대 경사 (rise/run, v2.30 레벨 능력). 신발 한계(slopeLimit)와 둘 중 작은 값 */
   offSlope: number;
-  /** 패러글라이딩 가능 (v2.30, 레벨 10 능력) */
+  /** 패러글라이딩 가능 (v2.30, GLIDE_LEVEL 능력) */
   glide: boolean;
   tags: Set<Tag>;
 }
@@ -54,30 +83,44 @@ export interface Stats {
  */
 export const OFF_TRAIL_DEG: [number, number][] = [
   [1, 25],
-  [5, 28],
-  [10, 32],
-  [15, 35],
-  [20, 38],
-  [25, 40],
+  [8, 28],
+  [17, 32],
+  [26, 35],
+  [34, 38],
+  [43, 40],
 ];
 export function offTrailDeg(level: number) {
   let d = OFF_TRAIL_DEG[0][1];
   for (const [lv, deg] of OFF_TRAIL_DEG) if (level >= lv) d = deg;
   return d;
 }
-export const GLIDE_LEVEL = 10;
+export const GLIDE_LEVEL = 17;
+/** 고소 적응 Ⅰ·Ⅱ 레벨 (v2.37: 예전 10·20 → 17·34) */
+export const ACCLIM_LEVELS = [17, 34] as const;
+
+/**
+ * 레벨 능력치 증가분 (v2.37): 레벨 200 까지는 정상, 200 위로는 레벨당 10% 만.
+ * 200 에서 속도 +20%, 최대 체력 +100. 이후 100 레벨마다 속도 +1%, 체력 +5 정도.
+ */
+export function levelGrowth(level: number) {
+  const L = Math.max(1, level);
+  const normal = Math.min(L, STAT_CAP_LEVEL) - 1;
+  const over = Math.max(0, L - STAT_CAP_LEVEL);
+  const n = normal + 0.1 * over; // 200 위는 10%
+  return { speed: (0.2 / (STAT_CAP_LEVEL - 1)) * n, stamina: (100 / (STAT_CAP_LEVEL - 1)) * n };
+}
 
 export function computeStats(level: number, equipped: Record<Slot, string>, mastery: Record<string, number>): Stats {
   const s: Stats = {
     level,
-    speed: 1 + Math.min(0.2, 0.01 * (level - 1)), // 레벨당 +1%, 최대 +20%
+    speed: 1 + levelGrowth(level).speed, // 레벨 200 에서 +20%, 그 위는 조금씩
     downhill: 1,
     uphillStamina: 1,
     slopeLimit: 1,
-    staminaMax: 100 + 2 * (level - 1),
+    staminaMax: 100 + Math.round(levelGrowth(level).stamina),
     regen: 1,
     light: 0,
-    acclim: level >= 20 ? 0.75 : level >= 10 ? 0.5 : 0,
+    acclim: level >= ACCLIM_LEVELS[1] ? 0.75 : level >= ACCLIM_LEVELS[0] ? 0.5 : 0,
     offSlope: Math.tan((offTrailDeg(level) * Math.PI) / 180),
     glide: level >= GLIDE_LEVEL || DEV_MODE,
     tags: new Set(),
@@ -150,6 +193,8 @@ export interface SavedProfile {
   equipped: Record<Slot, string>;
   mastery: Record<string, number>;
   completed: Record<string, { count: number; best: number }>;
+  /** 경험치 곡선 버전 (없으면 v2.36 이전 → migrateXp) */
+  xpVer?: number;
 }
 
 interface ProfileState {
@@ -166,6 +211,7 @@ interface ProfileState {
   equipped: Record<Slot, string>; // 칸 → "상품id:색상id"
   mastery: Record<string, number>; // 상품 id → 장착하고 걸은 거리 (m)
   completed: Record<string, { count: number; best: number }>; // 코스 id → 완주 횟수, 최고 보행 시간(s)
+  xpVer: number;
   // 일시 상태 (저장 안 함)
   gains: Gain[];
   levelUp: number | null;
@@ -204,8 +250,11 @@ function migrateRefs(p: Partial<SavedProfile>): Partial<SavedProfile> {
     const g = parseRef(r).gear;
     if (g && g.slot === k) equipped[k as Slot] = r;
   }
+  // 경험치 곡선 이전 (v2.37): 진행 기록이 있는데 버전이 없으면 예전 곡선 기준
+  const xpPatch = p.xp !== undefined && (p.xpVer ?? 1) < XP_VERSION ? { xp: migrateXp(p.xp), xpVer: XP_VERSION } : { xpVer: XP_VERSION };
   return {
     ...p,
+    ...xpPatch,
     owned: [...new Set([...(p.owned ?? []).map(conv), ...STARTER_OWNED])].filter((r) => parseRef(r).gear),
     equipped,
     mastery,
@@ -221,6 +270,7 @@ const fresh = () => ({
   equipped: { ...STARTER },
   mastery: {} as Record<string, number>,
   completed: {} as Record<string, { count: number; best: number }>,
+  xpVer: XP_VERSION,
 });
 
 let gainSeq = 1;
@@ -315,6 +365,7 @@ export const useProfile = create<ProfileState>()(
         equipped: s.equipped,
         mastery: s.mastery,
         completed: s.completed,
+        xpVer: s.xpVer,
       }),
     }
   )
@@ -331,6 +382,7 @@ export function savedOf(s: SavedProfile): SavedProfile {
     equipped: s.equipped,
     mastery: s.mastery,
     completed: s.completed,
+    xpVer: XP_VERSION,
   };
 }
 

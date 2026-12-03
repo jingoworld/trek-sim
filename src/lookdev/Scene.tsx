@@ -6,6 +6,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
 import { useEffect, useMemo, useRef } from "react";
+import Peers from "./Peers";
 import * as THREE from "three";
 import { DEV_MODE } from "../game/profile";
 import { walkState } from "./walk";
@@ -778,6 +779,7 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
       <CameraRig data={data} />
       <LevelUpFx />
       <Walker data={data} />
+      <Peers />
       <Caves data={data} />
       <PhotoMarkers data={data} />
       <PhotoCamera data={data} />

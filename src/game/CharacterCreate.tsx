@@ -5,6 +5,7 @@ import { defaultAppearance, nicknameError, SKINS, type Appearance } from "./appe
 import { STARTER } from "./catalog";
 import CharacterPreview from "./CharacterPreview";
 import { createCharacter, koError, signOut, useAuth } from "./cloud";
+import { GuestNotice } from "./AuthScreen";
 import { levelFromXp, useProfile } from "./profile";
 
 /** 회원가입 뒤 처음 한 번: 피부, 닉네임 (머리 모양·색은 고르지 않음 — v2.30) */
@@ -38,7 +39,7 @@ export default function CharacterCreate() {
       <section className="create-card">
         <header>
           <h1>캐릭터 만들기</h1>
-          <p>{offline ? "체험 모드 · 이 브라우저에만 저장" : user?.email}</p>
+          <p>{offline ? "게스트 · 이 브라우저에만 저장" : user?.email}</p>
         </header>
         <div className="create-body">
           {/* 얼굴·머리가 보이게 모자는 벗긴 채로 */}
@@ -62,6 +63,7 @@ export default function CharacterCreate() {
                 이 기기에 있던 진행(레벨 {levelFromXp(local)})을 이 캐릭터로 가져오기
               </label>
             )}
+            <GuestNotice />
             {err && <p className="msg err" role="alert">{err}</p>}
             <button type="button" className="primary" disabled={busy} onClick={go}>
               {busy ? "만드는 중…" : "이 모습으로 시작"}
