@@ -2,29 +2,30 @@ import { isTouchDevice } from "./touchInput";
 
 /**
  * 렌더링 스타일 (화질과 별개). 7가지 — 한눈에 구별되도록 조명 모형·색·선·하늘·후처리를 스타일마다 다르게 한다.
- * - sable: Sable 애니 (PC 기본) — 큰 면 명암(σ 22 m 흐린 법선), 평면 두 색 조명, 색 덩어리 윤곽선·지층 붓선, 칼같은 잉크 테 구름
- * - lite: 경량 (휴대폰 기본) — 2단 셀 셰이딩 + 잉크
+ * - sable: 애니 (PC 기본) — 큰 면 명암(σ 22 m 흐린 법선), 평면 두 색 조명, 색 덩어리 윤곽선·지층 붓선, 칼같은 잉크 테 구름
+ * - lite: 표준 (휴대폰 기본) — 2단 셀 셰이딩 + 잉크
  * - real: 실사 (풍경 감상용) — Sentinel-2 위성 색, 부드러운 램버트 조명·구름 그림자, 표면 디테일, 볼류메트릭 구름, ACES.
  *   CLAUDE.md 의 Sable 규칙(PBR·법선맵 금지) 예외
  * - watercolor: 수채화 — 옅은 물감 번짐, 가장자리 짙어짐, 종이 결, 갈색 연필 밑선, 부드러운 구름
  * - sumuk: 수묵화(한국화) — 한지 위 먹의 농담, 짙은 안개 여백, 능선 붓선, 붉은 해
- * - poster: 빈티지 여행 포스터(석판화) — 몇 가지 평면 색(명도 단계 + 남색 그림자·크림색 밝은 면), 하늘 띠, 굵은 실루엣, 인쇄 종이
+ * - minhwa: 민화 (v2.34, 예전 '여행 포스터' 자리) — 청록산수·일월오봉도 화법: 위가 짙은 석청 봉우리, 석록 초지·황토 얼룩, 호분 눈·구름,
+ *   고른 굵기의 먹선, 대기 원근 거의 없음(먼 산도 제 색), 붉은 해·흰 달, 바랜 장지 바탕
  * - ghibli: 지브리풍 배경화 — 선 없는 부드러운 그러데이션, 짙푸른 하늘과 풍성한 뭉게구름, 선명한 초록, 붓 얼룩, 구름 그림자
  */
-export type RenderStyle = "sable" | "lite" | "real" | "watercolor" | "sumuk" | "poster" | "ghibli";
-export const STYLE_ORDER: RenderStyle[] = ["sable", "lite", "real", "watercolor", "sumuk", "poster", "ghibli"];
+export type RenderStyle = "sable" | "lite" | "real" | "watercolor" | "sumuk" | "minhwa" | "ghibli";
+export const STYLE_ORDER: RenderStyle[] = ["sable", "lite", "real", "watercolor", "sumuk", "minhwa", "ghibli"];
 export const STYLE_LABEL: Record<RenderStyle, string> = {
-  sable: "Sable 애니",
-  lite: "경량",
+  sable: "애니",
+  lite: "표준",
   real: "실사",
   watercolor: "수채화",
   sumuk: "수묵화",
-  poster: "여행 포스터",
+  minhwa: "민화",
   ghibli: "지브리풍",
 };
 
 /** 화면 후처리 종류 (StyleEffect.ts) */
-export type StylePost = "watercolor" | "sumuk" | "poster" | null;
+export type StylePost = "watercolor" | "sumuk" | "minhwa" | null;
 
 export interface StyleSpec {
   /** GLSL #define (재질·하늘 셰이더). SABLE_ANIME = 평면 색 덩어리 + 평면 두 색 조명 계열 */
@@ -82,14 +83,16 @@ export const STYLE_SPEC: Record<RenderStyle, StyleSpec> = {
     post: "sumuk",
     satellite: false,
   },
-  poster: {
-    defines: ["SABLE_ANIME", "STYLE_POSTER"],
+  minhwa: {
+    defines: ["SABLE_ANIME", "STYLE_MINHWA"],
     smoothNormals: true,
-    outline: { thickness: 2.6, threshold: 0.02, planar: true, color: "#1B2633", strength: 1 },
-    ink: "#1B2633",
-    fogMul: 1.1,
+    // 민화 먹선: 굵기가 고른 철선묘(붓 떨림·번짐 없음)
+    outline: { thickness: 2.4, threshold: 0.02, planar: true, color: "#2A231E", strength: 1 },
+    ink: "#2A231E",
+    // 민화는 대기 원근이 거의 없음 — 먼 봉우리도 제 색(석청)으로 겹쳐 보이게
+    fogMul: 0.55,
     charInk: 0.0032,
-    post: "poster",
+    post: "minhwa",
     satellite: false,
   },
   ghibli: { defines: ["STYLE_SOFT", "STYLE_GHIBLI"], smoothNormals: false, outline: null, ink: "#3A2E26", fogMul: 0.6, charInk: 0.0016, post: null, satellite: false },
@@ -100,6 +103,7 @@ const KEY = "trek-sim-style";
 export function initialStyle(): RenderStyle {
   try {
     const v = localStorage.getItem(KEY);
+    if (v === "poster") return "minhwa"; // v2.34: '여행 포스터' 를 '민화' 로 바꿈 — 예전 선택 이어받기
     if (v && (STYLE_ORDER as string[]).includes(v)) return v as RenderStyle;
   } catch {
     /* 저장소가 막혀 있으면 기기 기준 */

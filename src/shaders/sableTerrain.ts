@@ -484,6 +484,24 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   }
 #endif
 
+#ifdef STYLE_MINHWA
+  {
+    // 민화(청록산수, v2.34): 지역 색 대신 광물 안료 몇 가지 — 석록 초지 + 큰 황토 얼룩, 짙은 녹 숲,
+    // 바위는 석청으로 봉우리 위쪽일수록 짙게(바림: 위는 짙고 아래로 풀어짐), 눈은 호분. 길(아래)은 그대로 흙색
+    vec3 mMeadow = pow(vec3(0.60, 0.72, 0.40), vec3(2.2));
+    vec3 mOchre = pow(vec3(0.80, 0.63, 0.36), vec3(2.2));
+    vec3 mForest = pow(vec3(0.20, 0.40, 0.26), vec3(2.2));
+    vec3 mRockLo = pow(vec3(0.44, 0.68, 0.60), vec3(2.2));
+    vec3 mRockHi = pow(vec3(0.10, 0.32, 0.40), vec3(2.2));
+    vec3 mSnow = pow(vec3(0.96, 0.93, 0.85), vec3(2.2));
+    vec3 g = mix(mMeadow, mOchre, aastep(0.62, n2) * 0.85);
+    g = mix(g, mForest, terrainForest);
+    float up = smoothstep(uSlopeStops.w - 1500.0, uSlopeStops.w - 50.0, h + (n1 - 0.5) * 220.0);
+    g = mix(g, mix(mRockLo, mRockHi, up), rockAmt);
+    col = mix(g, mSnow, terrainSnow);
+  }
+#endif
+
 #ifdef TERRAIN_TRAILS
   // 등산로 (trails.png R): 흙길 색. 멀리서는 밉맵으로 옅어짐
   vec2 tuv = (p.xz - uTrailRect.xy) / uTrailRect.zw;
@@ -543,7 +561,7 @@ export function setSableStyle(style: RenderStyle) {
   const spec = STYLE_SPEC[style];
   const anime = spec.defines.includes("SABLE_ANIME");
   sable.uInkColor.value.set(spec.ink);
-  sable.uAnimeSat.value = style === "poster" ? 1.25 : 1.12;
+  sable.uAnimeSat.value = style === "minhwa" ? 1.25 : 1.12;
   // 애니: 경사 꺾임 잉크를 더 많이(사구·바위 꺾임선까지), 먼 곳 명암을 더 평탄하게(대기 원근)
   sable.uInkCrease.value = anime ? 0.026 : 0.045;
   sable.uInkRim.value = anime ? 0.12 : 0.09;

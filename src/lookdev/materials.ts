@@ -16,7 +16,7 @@ import { STYLE_SPEC, type RenderStyle } from "./style";
 /**
  * 재질 공장. 모든 화질이 같은 Sable / Ligne claire 스타일(2단 셀 셰이딩 + 잉크 + 높이 안개)을 쓴다.
  * 지형 색·조명·잉크·안개 GLSL 은 src/shaders/sableTerrain.ts, 여기서는 three 재질에 끼워 넣기만 한다.
- * 렌더링 스타일(style.ts) 7가지는 GLSL #define 으로 갈린다 (SABLE_ANIME · STYLE_REAL · STYLE_SOFT · STYLE_WATERCOLOR · STYLE_SUMUK · STYLE_POSTER · STYLE_GHIBLI).
+ * 렌더링 스타일(style.ts) 7가지는 GLSL #define 으로 갈린다 (SABLE_ANIME · STYLE_REAL · STYLE_SOFT · STYLE_WATERCOLOR · STYLE_SUMUK · STYLE_MINHWA · STYLE_GHIBLI).
  * 실사(STYLE_REAL)만 위성 색·디테일 법선·램버트 조명을 쓴다 (CLAUDE.md: Sable 규칙의 예외, 풍경 감상용).
  */
 /** 셰이더 노이즈 겹 수 (화질별). 재질을 만들기 전에 정한다 */
@@ -512,8 +512,8 @@ void main(){
   vec3 rd = normalize(vDir);
   float y = rd.y;
   float gy = pow(clamp(y, 0.0, 1.0), 0.5);
-#ifdef STYLE_POSTER
-  gy = floor(gy * 5.0 + 0.5) / 5.0; // 석판화: 하늘 그러데이션을 색 띠 몇 개로
+#ifdef STYLE_MINHWA
+  gy = floor(gy * 3.0 + 0.35) / 3.0; // 민화: 하늘은 바림 대신 평평한 띠 몇 단
 #endif
   vec3 zen = uZenith;
 #ifdef STYLE_GHIBLI
@@ -524,13 +524,15 @@ void main(){
   // 옅지만 맑은 파란 물감 하늘
   zen = max(mix(vec3(dot(zen, vec3(0.299, 0.587, 0.114))), zen, 1.5), 0.0);
 #endif
-#ifdef STYLE_POSTER
-  // 포스터: 진한 하늘색 잉크
-  zen = max(mix(vec3(dot(zen, vec3(0.299, 0.587, 0.114))), zen, 1.9), 0.0) * 0.9;
+#ifdef STYLE_MINHWA
+  // 민화: 위쪽만 맑은 쪽빛 (아래는 장지 바탕이 비치게 후처리에서 옅어짐)
+  zen = max(mix(vec3(dot(zen, vec3(0.299, 0.587, 0.114))), zen, 1.35), 0.0) * vec3(0.85, 0.95, 1.05);
 #endif
   vec3 col = mix(uHorizon, zen, gy);
   float s = max(dot(rd, uSunDir), 0.0);
-  col += uGlow * pow(s, 48.0) * 0.5;
+#ifndef STYLE_MINHWA
+  col += uGlow * pow(s, 48.0) * 0.5; // (민화: 해무리 없이 평평한 해만)
+#endif
   // 지평선은 지형 안개색과 같게
   col = mix(fogColor(rd), col, smoothstep(0.0, 0.22, y));
 #ifdef STYLE_SUMUK
@@ -550,6 +552,11 @@ void main(){
     vec3 cc = mix(uCloudLit, skyHaze(rd), (1.0 - smoothstep(0.02, 0.35, y)) * 0.5);
     float cedge = 1.0 - smoothstep(0.7, 1.6, abs(c - uCloudCover - 0.01) / max(fwidth(c), 1e-5));
     cloudInk = cedge * 0.75 * smoothstep(0.05, 0.3, y);
+  #ifdef STYLE_MINHWA
+    // 민화 구름(서운): 호분 흰 덩어리 + 고른 먹 테
+    cc = vec3(dot(uCloudLit, vec3(0.299, 0.587, 0.114))) * vec3(1.02, 0.99, 0.92);
+    cloudInk = min(1.0, cloudInk * 1.3);
+  #endif
   #ifdef STYLE_SUMUK
     // 수묵: 구름은 종이 그대로 남기고 테만 옅은 먹
     cc = fogColor(rd) * 1.04;
@@ -603,9 +610,9 @@ void main(){
   // 수묵화: 낮에는 붉은 해 (후처리가 이 붉은색만 남김), 밤에는 한지색 달
   float disc = smoothstep(0.99925, 0.99935, s);
   col = mix(col, mix(vec3(0.72, 0.035, 0.02), uHorizon * 1.6, step(0.5, uNight)), disc);
-#elif defined(STYLE_POSTER)
-  // 포스터: 크고 평평한 해
-  col = mix(col, uSunDisk * mix(1.3, 1.1, uNight), smoothstep(0.99880, 0.99890, s));
+#elif defined(STYLE_MINHWA)
+  // 민화(일월오봉도): 크고 평평한 붉은 해, 밤에는 흰 달
+  col = mix(col, mix(vec3(0.78, 0.07, 0.03), uHorizon * 1.7, step(0.5, uNight)), smoothstep(0.99860, 0.99870, s) * (1.0 - cov_out)); // 구름 뒤로
 #else
   col = mix(col, uSunDisk * mix(1.6, 1.1, uNight), smoothstep(mix(0.99955, 0.99965, uNight), mix(0.99975, 0.99985, uNight), s));
 #endif

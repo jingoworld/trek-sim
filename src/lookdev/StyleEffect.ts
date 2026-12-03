@@ -7,7 +7,7 @@ import type { StylePost } from "./style";
  * 종이 결은 화면 좌표에 고정(실제 종이처럼) — 시간에 따라 움직이지 않아 깜빡임이 없다.
  * - watercolor: 물감 번짐(종이 결 따라 1~2 px 흔들림) · 가장자리 짙어짐(물감이 마르며 테) · 옅은 물감(종이 쪽으로) · 입자 고임
  * - sumuk: 밝기 → 먹의 농담 (지평선 밝기 = 한지색 기준, 시간대가 바뀌어도 하늘·안개는 여백) · 먹 번짐 · 한지 결 · 붉은 해만 색
- * - poster: 명도 단계 + 채도 · 남색 그림자 / 크림색 밝은 면 (석판 잉크) · 인쇄 종이 결 · 잉크 빠진 점
+ * - minhwa: 민화 — 안료 색면(채도↑, 명도 4단계로 평평하게, 색상은 유지) · 안료 뭉침 얼룩 · 바랜 장지(누런 종이에 색이 스며 옅어짐)
  */
 const fragment = /* glsl */ `
 uniform float uRef;
@@ -88,20 +88,22 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   float red = smoothstep(0.25, 0.4, lc.r) * (1.0 - smoothstep(0.03, 0.07, max(lc.g, lc.b))) * step(0.9999, depth); // 하늘(해)만 — 옷 등 붉은 물체는 먹으로
   o = mix(o, vec3(0.74, 0.16, 0.1) * (0.94 + 0.08 * grain), red);
   outputColor = vec4(toL(o), inputColor.a);
-#elif defined(POST_POSTER)
+#elif defined(POST_MINHWA)
   vec3 cs = toS(inputColor.rgb);
   float l = lum3(cs);
-  // 명도 5단계 (석판 몇 장으로 찍은 평면 색)
-  float q = clamp((floor(l * 5.0) + 0.55) / 5.0, 0.08, 0.97);
-  vec3 col = q + (cs - l) * 1.7;
-  // 석판 잉크: 어두운 판은 남색, 밝은 판은 크림색
-  col = mix(col, vec3(0.13, 0.2, 0.31), (1.0 - smoothstep(0.25, 0.6, q)) * 0.6);
-  col = mix(col, vec3(0.98, 0.92, 0.77), smoothstep(0.72, 0.97, q) * 0.45);
-  // 색도 몇 단계로
-  col = floor(clamp(col, 0.0, 1.0) * 7.0 + 0.5) / 7.0;
-  // 인쇄 종이 결 + 잉크가 덜 묻은 점
-  col *= 0.95 + 0.06 * grain;
-  col = mix(col, vec3(0.96, 0.92, 0.82), smoothstep(0.9, 0.97, vn2(px * 0.9)) * 0.35);
+  // 광물 안료 색면: 채도를 올리고 명도만 4단계로 (색상은 그대로 — 석청·석록·황토·주홍이 평평한 면으로)
+  vec3 col = max(mix(vec3(l), cs, 1.3), 0.0);
+  float q = clamp((floor(l * 4.0) + 0.6) / 4.0, 0.1, 0.98);
+  col *= clamp(q / max(l, 0.03), 0.55, 1.6);
+  // 그늘은 쪽빛 쪽으로 (먹을 섞지 않은 맑은 그늘)
+  col = mix(col, col * vec3(0.78, 0.86, 1.04), (1.0 - smoothstep(0.25, 0.55, q)) * 0.5);
+  // 안료 뭉침: 붓으로 칠한 면 안의 짙고 옅은 얼룩 (화면=종이에 고정)
+  float blot = vn2(px * 0.018) * 0.6 + vn2(px * 0.07) * 0.4;
+  col *= mix(0.9, 1.07, blot);
+  // 바랜 장지: 누런 종이에 곱해지고, 오래되어 색이 종이 쪽으로 옅어짐
+  vec3 paper = vec3(0.94, 0.88, 0.74) * (0.965 + 0.05 * grain);
+  col = clamp(col, 0.0, 1.0) * mix(vec3(1.0), paper, 0.9);
+  col = mix(col, paper, 0.1);
   outputColor = vec4(toL(col), inputColor.a);
 #else
   outputColor = inputColor;
@@ -119,7 +121,7 @@ export const styleFx = {
 export class StyleEffect extends Effect {
   constructor(mode: Exclude<StylePost, null>) {
     super("StyleEffect", fragment, {
-      attributes: mode === "poster" ? EffectAttribute.NONE : mode === "sumuk" ? EffectAttribute.CONVOLUTION | EffectAttribute.DEPTH : EffectAttribute.CONVOLUTION,
+      attributes: mode === "sumuk" ? EffectAttribute.CONVOLUTION | EffectAttribute.DEPTH : EffectAttribute.CONVOLUTION,
       blendFunction: BlendFunction.NORMAL,
       defines: new Map([[`POST_${mode.toUpperCase()}`, "1"]]),
       uniforms: new Map<string, THREE.Uniform>([["uRef", styleFx.uRef], ["uFarInk", styleFx.uFarInk]]),
