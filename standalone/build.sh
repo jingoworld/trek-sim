@@ -6,6 +6,7 @@ rm -rf standalone/dist && mkdir -p standalone/dist/terrain standalone/dist/globe
 npx esbuild standalone/main.tsx --bundle --minify --format=iife --target=es2020 \
   --jsx=automatic --define:process.env.NODE_ENV='"production"' --outfile=standalone/dist/app.js
 cp standalone/index.html standalone/dist/
+cp standalone/_headers standalone/404.html standalone/dist/  # Cloudflare Pages: 캐시 헤더 · 없는 파일은 404 (v2.38)
 cp src/app/globals.css standalone/dist/
 for d in public/terrain/*/; do
   r=$(basename "$d")

@@ -1,0 +1,5 @@
+# Cloudflare Pages 응답 헤더 (v2.38): 지형·지구본 데이터는 브라우저에 하루 보관, 그 뒤 30일 동안은 바로 쓰고 뒤에서 새로 확인
+/terrain/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
+/globe/*
+  Cache-Control: public, max-age=86400, stale-while-revalidate=2592000
