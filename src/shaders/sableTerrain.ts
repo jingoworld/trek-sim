@@ -177,11 +177,6 @@ vec3 getGradientIrradiance( vec3 normal, vec3 lightDirection ) {
   float litR = max(d, 0.0) * sableCast * cloudSh;
   sableLit = litR;
   return vec3(litR);
-#elif defined(STYLE_GHIBLI)
-  // 지브리: 부드럽지만 또렷한 명암 경계 + 흘러가는 구름 그림자
-  float lit = smoothstep( uShadowThreshold - 0.1, uShadowThreshold + 0.28, d ) * smoothstep( 0.3, 0.7, sableCast ) * cloudSh;
-  sableLit = lit;
-  return mix( uShadowTint, vec3( 1.0 ), lit );
 #elif defined(STYLE_WATERCOLOR)
   // 수채화: 넓게 번진 명암 (물감이 마르며 번진 경계)
   float lit = smoothstep( uShadowThreshold - 0.22, uShadowThreshold + 0.45, d ) * smoothstep( 0.2, 0.8, sableCast );
@@ -435,8 +430,12 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
   {
     vec3 sat = texture2D(uSat, vuv).rgb;
     // v2.28: 코스 둘레는 항공사진(1 m/px, 색은 빌드 때 Sentinel 에 맞춤). 없는 곳은 Sentinel 그대로
-    vec4 aer = aerialSample(p);
-    sat = mix(sat, aer.rgb, aer.a);
+    vec3 aerB;
+    vec4 aer = aerialSample(p, aerB);
+    // v2.36: 항공사진(LINZ)은 측량마다 촬영 시기가 달라(2005~2024) 측량 경계에서 눈·풀색이 '일자로' 바뀜.
+    // 큰 색(계절·눈)은 한 시기 합성인 Sentinel(약 20 m)에서, 항공사진은 흐린 판과의 비(바위 결·나무·자갈 같은 잔 무늬)만 곱함
+    vec3 aerDetail = clamp(aer.rgb / max(aerB, vec3(0.02)), vec3(0.55), vec3(1.6));
+    sat = mix(sat, texture2D(uSat, vuv, 1.0).rgb * aerDetail, aer.a);
     if (uAerGrid.w > 1.5) sat = mix(vec3(1.0, 0.0, 1.0), aer.rgb, aer.a); // 확인용(__aerialOn(2)): 항공사진 없는 곳은 자홍 // 확인용(__aerialOn(2)): 항공사진 없는 곳은 자홍
     terrainAer = aer.a;
     // v2.29: 잔대비 살리기 — 10 m 위성은 밉맵으로 더 흐려져 넓은 비탈이 한 가지 색으로 뭉개졌음.
@@ -534,8 +533,8 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
 export const SABLE_INK = /* glsl */ `
 uniform vec3 uInkColor; uniform float uInkStrength; uniform float uInkCrease; uniform float uInkRim; uniform vec2 uInkFade;
 float sableInk(vec3 p, vec3 n, float slopeDeg){
-#if defined(STYLE_REAL) || defined(STYLE_GHIBLI)
-  return 0.0; // 실사·지브리 배경화: 지형에 선 없음
+#if defined(STYLE_REAL)
+  return 0.0; // 실사: 지형에 선 없음
 #endif
   vec3 V = cameraPosition - p;
   float dist = length(V);
@@ -565,7 +564,7 @@ export function setSableStyle(style: RenderStyle) {
   // 애니: 경사 꺾임 잉크를 더 많이(사구·바위 꺾임선까지), 먼 곳 명암을 더 평탄하게(대기 원근)
   sable.uInkCrease.value = anime ? 0.026 : 0.045;
   sable.uInkRim.value = anime ? 0.12 : 0.09;
-  sable.uFogFlatten.value = anime ? 0.92 : style === "real" ? 0 : style === "watercolor" ? 0.8 : style === "ghibli" ? 0.45 : 0.65;
+  sable.uFogFlatten.value = anime ? 0.92 : style === "real" ? 0 : style === "watercolor" ? 0.8 : style === "sketch" ? 0.7 : 0.65;
   // 셰이더 잉크는 화면 미분(fwidth)으로 꺾임을 찾으므로 먼 곳에서는 카메라가 움직일 때 지글거림 → 가까운 곳에만
   sable.uInkFade.value.set(anime ? 1800 : 1500, anime ? 5000 : 4500);
 }

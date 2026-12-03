@@ -344,12 +344,12 @@ export class FollowCamera {
     // 카메라를 '점'이 아니라 반지름 CLEARANCE 의 구로 보고 지면 위에 둔다 (근평면이 땅을 파고들어 땅 너머가 보이지 않게)
     const gy = this.groundUnder(f, camera.position.x, camera.position.z) + CLEARANCE;
     // 지면 위로 올리는 양도 부드럽게 (울퉁불퉁한 땅에서 떨리지 않게)
-    // 투시(v2.35)에서는 카메라가 산 속에 있어도 됨 — 시선을 가리는 산은 셰이더가 잘라 냄 (산 표면 위로 밀어 올리면 '산에 막힌' 시점이 됨)
-    const push = this.xray ? 0 : Math.max(0, gy - camera.position.y);
+    // v2.36: 투시에서도 카메라는 늘 지면·수면 위 (산 속·물속에 들어가면 지형 안쪽이 보여 환상이 깨짐). 가리는 산은 셰이더가 잘라 냄
+    const push = Math.max(0, gy - camera.position.y);
     // 터널 안에서는 바로 내려옴 (산 표면에 걸려 있지 않게)
     this.push = push > this.push || this.tunnel ? push : this.push + (push - this.push) * damp(4, dt);
     camera.position.y += this.push;
-    if (!this.xray && camera.position.y < gy) camera.position.y = gy;
+    if (camera.position.y < gy) camera.position.y = gy;
 
     // 1인칭 섞기: 눈높이(1.62 m)에서 시선 방향으로. 전환은 0.3초 정도에 부드럽게
     this.fpvBlend += ((this.fpv ? 1 : 0) - this.fpvBlend) * damp(9, dt);

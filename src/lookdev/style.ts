@@ -10,10 +10,11 @@ import { isTouchDevice } from "./touchInput";
  * - sumuk: 수묵화(한국화) — 한지 위 먹의 농담, 짙은 안개 여백, 능선 붓선, 붉은 해
  * - minhwa: 민화 (v2.34, 예전 '여행 포스터' 자리) — 청록산수·일월오봉도 화법: 위가 짙은 석청 봉우리, 석록 초지·황토 얼룩, 호분 눈·구름,
  *   고른 굵기의 먹선, 대기 원근 거의 없음(먼 산도 제 색), 붉은 해·흰 달, 바랜 장지 바탕
- * - ghibli: 지브리풍 배경화 — 선 없는 부드러운 그러데이션, 짙푸른 하늘과 풍성한 뭉게구름, 선명한 초록, 붓 얼룩, 구름 그림자
+ * - sketch: 스케치(연필, v2.36 — 예전 '지브리풍' 자리) — 흑연 빗금(밝기에 따라 1~3겹 사선·가로선), 종이 결에 끊기는 연필 선,
+ *   굵기가 변하는 연필 외곽선, 아주 옅은 색연필 기운, 흰 도화지 하늘
  */
-export type RenderStyle = "sable" | "lite" | "real" | "watercolor" | "sumuk" | "minhwa" | "ghibli";
-export const STYLE_ORDER: RenderStyle[] = ["sable", "lite", "real", "watercolor", "sumuk", "minhwa", "ghibli"];
+export type RenderStyle = "sable" | "lite" | "real" | "watercolor" | "sumuk" | "minhwa" | "sketch";
+export const STYLE_ORDER: RenderStyle[] = ["sable", "lite", "real", "watercolor", "sumuk", "minhwa", "sketch"];
 export const STYLE_LABEL: Record<RenderStyle, string> = {
   sable: "애니",
   lite: "표준",
@@ -21,11 +22,11 @@ export const STYLE_LABEL: Record<RenderStyle, string> = {
   watercolor: "수채화",
   sumuk: "수묵화",
   minhwa: "민화",
-  ghibli: "지브리풍",
+  sketch: "스케치",
 };
 
 /** 화면 후처리 종류 (StyleEffect.ts) */
-export type StylePost = "watercolor" | "sumuk" | "minhwa" | null;
+export type StylePost = "watercolor" | "sumuk" | "minhwa" | "sketch" | null;
 
 export interface StyleSpec {
   /** GLSL #define (재질·하늘 셰이더). SABLE_ANIME = 평면 색 덩어리 + 평면 두 색 조명 계열 */
@@ -95,7 +96,17 @@ export const STYLE_SPEC: Record<RenderStyle, StyleSpec> = {
     post: "minhwa",
     satellite: false,
   },
-  ghibli: { defines: ["STYLE_SOFT", "STYLE_GHIBLI"], smoothNormals: false, outline: null, ink: "#3A2E26", fogMul: 0.6, charInk: 0.0016, post: null, satellite: false },
+  sketch: {
+    defines: ["SABLE_ANIME", "STYLE_SKETCH"],
+    smoothNormals: true,
+    // 연필 외곽선: 굵기가 변하고(필압) 종이 결에 군데군데 끊기는 흑연 선 (붓 모드 재사용)
+    outline: { thickness: 1.7, threshold: 0.022, planar: true, color: "#3B3A38", strength: 0.9, brush: true },
+    ink: "#3B3A38",
+    fogMul: 0.9,
+    charInk: 0.0022,
+    post: "sketch",
+    satellite: false,
+  },
 };
 
 const KEY = "trek-sim-style";
@@ -104,6 +115,7 @@ export function initialStyle(): RenderStyle {
   try {
     const v = localStorage.getItem(KEY);
     if (v === "poster") return "minhwa"; // v2.34: '여행 포스터' 를 '민화' 로 바꿈 — 예전 선택 이어받기
+    if (v === "ghibli") return "sketch"; // v2.36: '지브리풍' 을 '스케치' 로 바꿈
     if (v && (STYLE_ORDER as string[]).includes(v)) return v as RenderStyle;
   } catch {
     /* 저장소가 막혀 있으면 기기 기준 */

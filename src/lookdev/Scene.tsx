@@ -28,13 +28,14 @@ import Walker from "./Walker";
 import { Caves, PhotoCamera, PhotoMarkers } from "./PhotoSpots3D";
 import { regionSpots } from "./photoSpots";
 import { OutlineEffect } from "./OutlineEffect";
+import Waterfalls from "./Waterfalls";
 import type { QualitySpec } from "./quality";
 import { AerialStream, aerialIndex, aerialUniforms } from "./aerial";
 import { isTouchDevice } from "./touchInput";
 import { getRegion } from "./region";
 import { moonAt, newBlended, paletteAt, sunAt, worldHour } from "./worldClock";
 import { useLookDev } from "./store";
-import { buildChunk, buildGeometry, heightAt, smoothTerrain, terrainHeight, vegTex, type TerrainData } from "./terrainData";
+import { buildChunk, buildGeometry, cameraFloor, heightAt, smoothTerrain, terrainHeight, vegTex, type TerrainData } from "./terrainData";
 
 // ---------- 지형 ----------
 // 근경 지형: 조각(청크)으로 나눠 화면 밖은 그리지 않고, 멀수록 거칠게 (LOD)
@@ -285,7 +286,6 @@ function Sky({ octaves, cloudSteps }: { octaves: number; cloudSteps: number }) {
 const animeLit = new THREE.Color();
 const animeSh = new THREE.Color();
 const animeTmp = new THREE.Color();
-const fogTmp = new THREE.Color();
 const lumC = (c: THREE.Color) => c.r * 0.299 + c.g * 0.587 + c.b * 0.114;
 // 실사 빛 세기 배율 (램버트 + 중립 톤매핑 기준 노출)
 // v2.29: 하늘빛(그늘을 채우는 빛)이 해의 절반 가까이라 비탈 명암이 평평했음 → 해 1.6·하늘 0.85 로 입체감 (밝은 석회암·너덜이 하얗게 날아가지 않게 전체 노출도 조금 낮춤)
@@ -372,8 +372,7 @@ function Atmosphere({
     atmo.uCloudCover.value += (p.cloudCover - atmo.uCloudCover.value) * k;
     // Sable 시간대: 그림자 색조·안개 색조·잉크 세기
     lerpC(sable.uShadowTint.value, pc.shadowTint);
-    // 지브리: 맑은 공기 — 누런 안개 색조를 하늘빛 쪽으로
-    lerpC(sable.uFogTint.value, style === "ghibli" ? fogTmp.copy(pc.fogTint).lerp(pc.zenith, 0.5) : pc.fogTint);
+    lerpC(sable.uFogTint.value, pc.fogTint);
     sable.uInkStrength.value += ((outlines ? p.ink : 0) - sable.uInkStrength.value) * k;
     if (anime) {
       // Sable 애니 평면 조명 색: 해를 받은 면 = 햇빛 색(세기 반영) + 하늘빛 조금, 그림자 = 하늘색과 그림자 색조를 섞은 차가운 중간톤
@@ -387,7 +386,7 @@ function Atmosphere({
     // 볼류메트릭 구름 덮임 정도 (팔레트의 셀 구름 문턱값 → 덮임 비율)
     if (realistic) real.uCloudCov.value = THREE.MathUtils.clamp((0.98 - atmo.uCloudCover.value) * 1.5, 0.15, 0.7);
     // 수묵화 기준 밝기: 지평선 색의 지각 밝기 → 하늘·안개는 한지(여백)
-    if (style === "sumuk") styleFx.uRef.value = Math.pow(Math.max(lumC(atmo.uHorizon.value), 1e-4), 1 / 2.2) * 0.97;
+    if (style === "sumuk" || style === "sketch") styleFx.uRef.value = Math.pow(Math.max(lumC(atmo.uHorizon.value), 1e-4), 1 / 2.2) * 0.97;
     atmo.uFogDensity.value += (p.fogDensity * fogMul * spec.fogMul - atmo.uFogDensity.value) * k;
     atmo.uNight.value += (p.night - atmo.uNight.value) * k;
     atmo.uTime.value += dt;
@@ -538,6 +537,11 @@ function CameraRig({ data }: { data: TerrainData }) {
       anim.current = { t: 0, fromP: camera.position.clone(), fromT: controls.current.target.clone() };
   }, [view, viewToken, views, camera]);
 
+  // 개발용(?dev): 자유 시점 조작 — __controls.target / __camFree
+  useEffect(() => {
+    if (typeof location !== "undefined" && location.search.includes("dev")) Object.assign(globalThis, { __controls: controls.current, __camFree: camera });
+  }, [camera, mode]);
+
   useFrame((_, dt) => {
     // 휠 줌: 목표 거리로 약 0.25초에 감속하며 (바라보는 점 쪽으로)
     if (mode !== "walk" && zoomGoal.current !== null && controls.current) {
@@ -577,20 +581,32 @@ function CameraRig({ data }: { data: TerrainData }) {
       controls.current.update();
       anim.current = null;
     }
-    // 자유 시점에서도 카메라가 땅속으로 들어가지 않게 (지면 + 3 m)
-    if (mode !== "walk") {
-      const g = terrainHeight(data, camera.position.x, camera.position.z) + 3;
-      if (camera.position.y < g) camera.position.y = g;
-    }
     const a = anim.current;
-    if (!a || !controls.current) return;
-    a.t = Math.min(1, a.t + dt / 2.5);
-    const s = a.t * a.t * (3 - 2 * a.t);
-    const v = views[view] ?? Object.values(views)[0];
-    camera.position.lerpVectors(a.fromP, v.pos, s);
-    controls.current.target.lerpVectors(a.fromT, v.target, s);
-    controls.current.update();
-    if (a.t >= 1) anim.current = null;
+    if (a && controls.current) {
+      a.t = Math.min(1, a.t + dt / 2.5);
+      const s = a.t * a.t * (3 - 2 * a.t);
+      const v = views[view] ?? Object.values(views)[0];
+      camera.position.lerpVectors(a.fromP, v.pos, s);
+      // 시점 사이를 옮겨 갈 때 산을 뚫고 지나가지 않게: 직선 경로 위로 둥글게 띄움 (가운데서 최대, 두 점 거리의 12 %)
+      camera.position.y += Math.sin(Math.PI * s) * a.fromP.distanceTo(v.pos) * 0.12;
+      controls.current.target.lerpVectors(a.fromT, v.target, s);
+      controls.current.update();
+      if (a.t >= 1) anim.current = null;
+    }
+    // 자유 시점에서도 카메라가 땅속·물속으로 들어가지 않게 (v2.36: 모든 움직임 뒤 마지막에, 카메라 둘레 6 m 도 재서
+    // 가파른 비탈이 화면 앞(근평면)을 파고들어 산 속이 보이지 않게)
+    if (mode !== "walk") {
+      const p = camera.position;
+      let g = cameraFloor(data, p.x, p.z);
+      for (let k = 0; k < 6; k++) {
+        const ang = (k / 6) * Math.PI * 2;
+        g = Math.max(g, cameraFloor(data, p.x + Math.cos(ang) * 6, p.z + Math.sin(ang) * 6));
+      }
+      if (p.y < g + 4) {
+        p.y = g + 4;
+        controls.current?.update();
+      }
+    }
   });
 
   return (
@@ -728,7 +744,7 @@ function AerialStreamer({ slots }: { slots: number }) {
 export default function Scene({ data, q, style }: { data: TerrainData; q: QualitySpec; style: RenderStyle }) {
   const spec = STYLE_SPEC[style];
   const anime = style === "sable";
-  // 스타일 외곽선: Sable·수묵·포스터는 굵은 실루엣, 수채화는 옅은 갈색 연필선, 경량은 얇게, 실사·지브리는 없음
+  // 스타일 외곽선: 애니·수묵·민화는 굵은 실루엣, 수채화는 옅은 갈색 연필선, 스케치는 필압이 변하는 흑연 선, 표준은 얇게, 실사는 없음
   const ol = spec.outline;
   const outline = useMemo(
     () => (ol ? new OutlineEffect(ol.thickness, ol.threshold, ol.planar, ol.color, ol.strength, ol.brush) : style === "lite" ? new OutlineEffect(1.2, 0.035, false) : null),
@@ -755,6 +771,7 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
       <Animals data={data} density={q.decimate === 1 ? 1 : 0.6} />
       <Huts buildings={data.features.buildings} viewDist={q.buildingDist} data={data} lod={q.lod} />
       <Lakes data={data} />
+      <Waterfalls data={data} />
       {data.sea && <Sea data={data} />}
       <RouteMarkers data={data} stride={q.corridorStride} />
       <Labels data={data} />

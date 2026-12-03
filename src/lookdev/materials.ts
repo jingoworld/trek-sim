@@ -16,7 +16,7 @@ import { STYLE_SPEC, type RenderStyle } from "./style";
 /**
  * 재질 공장. 모든 화질이 같은 Sable / Ligne claire 스타일(2단 셀 셰이딩 + 잉크 + 높이 안개)을 쓴다.
  * 지형 색·조명·잉크·안개 GLSL 은 src/shaders/sableTerrain.ts, 여기서는 three 재질에 끼워 넣기만 한다.
- * 렌더링 스타일(style.ts) 7가지는 GLSL #define 으로 갈린다 (SABLE_ANIME · STYLE_REAL · STYLE_SOFT · STYLE_WATERCOLOR · STYLE_SUMUK · STYLE_MINHWA · STYLE_GHIBLI).
+ * 렌더링 스타일(style.ts) 7가지는 GLSL #define 으로 갈린다 (SABLE_ANIME · STYLE_REAL · STYLE_SOFT · STYLE_WATERCOLOR · STYLE_SUMUK · STYLE_MINHWA · STYLE_SKETCH).
  * 실사(STYLE_REAL)만 위성 색·디테일 법선·램버트 조명을 쓴다 (CLAUDE.md: Sable 규칙의 예외, 풍경 감상용).
  */
 /** 셰이더 노이즈 겹 수 (화질별). 재질을 만들기 전에 정한다 */
@@ -78,14 +78,6 @@ const STYLE_CLOUD_SHADOW = /* glsl */ `
 float cloudSh = 1.0;
 #if defined(STYLE_REAL)
 float styleCloudShadow(vec3 p){ return cloudShadow(p); }
-#elif defined(STYLE_GHIBLI)
-// 지브리: 바람에 흘러가는 뭉게구름 그림자 (2.6 km 덩어리, 부드러운 경계)
-float styleCloudShadow(vec3 p){
-  if (uSunDir.y < 0.05) return 1.0;
-  vec2 q = (p.xz + uSunDir.xz / uSunDir.y * (4200.0 - p.y) + vec2(uTime * 9.0, uTime * 3.0)) / 2600.0;
-  float c = vnoise(vec3(q, 0.0)) * 0.62 + vnoise(vec3(q * 2.3, 1.7)) * 0.38;
-  return mix(1.0, 0.5, smoothstep(0.6, 0.7, c));
-}
 #endif
 `;
 
@@ -236,7 +228,7 @@ export function injectAtmosphere(
       #include <fog_fragment>`
     ).replace("void main() {", "uniform vec3 uZenith;\n#define uZenithW uZenith\nvoid main() {");
   // 구름 그림자 (실사: 볼류메트릭 구름 층, 지브리: 흘러가는 뭉게구름 그림자)
-  frag = frag.replace("void main() {", "void main() {\n  #if defined(STYLE_REAL) || defined(STYLE_GHIBLI)\n  cloudSh = styleCloudShadow(vWPos);\n  #endif");
+  frag = frag.replace("void main() {", "void main() {\n  #if defined(STYLE_REAL)\n  cloudSh = styleCloudShadow(vWPos);\n  #endif");
 
   frag = frag.replace(
     "#include <fog_fragment>",
@@ -261,18 +253,6 @@ export function injectAtmosphere(
         gl_FragColor.rgb = c * mix(0.86, 1.1, wash);
       }
       #endif
-      #ifdef STYLE_GHIBLI
-      {
-        // 지브리풍 배경화: 선명한 초록·따뜻한 햇빛, 붓 얼룩 (풀밭·바위에 크고 작은 두 겹)
-        vec3 c = gl_FragColor.rgb;
-        float l = dot(c, vec3(0.299, 0.587, 0.114));
-        c = max(mix(vec3(l), c, 1.32), 0.0);
-        float green = smoothstep(0.0, 0.06, c.g - max(c.r, c.b) * 0.92);
-        c = mix(c, c * vec3(0.82, 1.12, 0.7), green * 0.55);
-        float brush = vnoise(vWPos * 0.1) * 0.55 + vnoise(vWPos * 0.6) * 0.45;
-        gl_FragColor.rgb = c * mix(0.9, 1.07, brush);
-      }
-      #endif
       ${opts.terrain ? "gl_FragColor.rgb = max(gl_FragColor.rgb, diffuseColor.rgb * vec3(0.80, 0.86, 0.97) * terrainSnow * (1.0 - 0.6 * uNight)); // 그늘진 눈도 하늘빛을 받아 밝은 푸른 흰색 (v2.24)" : ""}
       ${opts.terrain ? "gl_FragColor.rgb = mix(gl_FragColor.rgb, uInkColor, sableInk(vWPos, normalize(vWNor), terrainSlopeDeg));" : ""}
       vec3 V = vWPos - cameraPosition;
@@ -282,6 +262,9 @@ export function injectAtmosphere(
       ${opts.terrain ? "f *= 1.0 - 0.75 * terrainSnow; // 눈 덮인 봉우리는 먼 곳에서도 하얗게 (안개에 덜 묻힘)" : ""}
       // 안개 속에서는 그림자 띠도 흐려져 산줄기가 평평한 실루엣 층으로
       gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, diffuseColor.rgb * 0.9, 0.35), f * uFogFlatten);
+      #ifdef STYLE_SUMUK
+      f *= 1.0 - 0.6 * smoothstep(0.25, 0.8, -rd.y); // 수묵화: 내려다볼 때 짙은 안개가 땅을 다 지우지 않게 (v2.36)
+      #endif
       gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor(rd), f);
       #ifdef STYLE_SUMUK
       ${opts.terrain ? `{
@@ -306,9 +289,13 @@ export function injectAtmosphere(
         // 가까운 곳(발밑 300 m)은 그대로, 경계는 천천히 흐르는 노이즈로 뭉게뭉게
         float mistN = vnoise(vec3(vWPos.x * 0.0012 + uTime * 0.002, vWPos.y * 0.004, vWPos.z * 0.0012)) - 0.5;
         // 운해 윗면: 지역 기준(골짜기~정상 사이) 또는 카메라보다 150 m 아래 중 높은 쪽 — 높은 곳에서 보면 발아래 골짜기가 구름바다
-        float mTop = max(uMistTop, cameraPosition.y - 150.0);
+        // v2.36: 카메라를 따라 올라가는 양은 지역 기준 +450 m 까지만 (높은 곳에서 내려다보면 땅 전체가 운해에 묻혀 하얗게 되던 문제)
+        float mTop = max(uMistTop, min(cameraPosition.y - 150.0, uMistTop + 450.0));
         float mist = 1.0 - smoothstep(mTop - 260.0, mTop + 120.0, vWPos.y + mistN * 300.0);
         mist *= smoothstep(300.0, 2200.0, dist);
+        // 내려다볼수록(시선이 아래로 가파를수록) 운해·안개를 걷어 발아래 산이 보이게 — 산수화의 부감(내려다본) 구도
+        float down = smoothstep(0.25, 0.8, -rd.y);
+        mist *= 1.0 - 0.8 * down;
         gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor(rd), mist * 0.92);
       }
       #endif
@@ -447,10 +434,10 @@ export function makeTrailMaterial() {
         if (across < ragged * 0.55) discard;`,
       // 가장자리: 밟혀 다져진 흙 → 중앙: 밝은 흙길, 군데군데 자갈 (평평한 두 톤)
       // Sable 애니: 자갈 네모·얼룩 없이 깨끗한 두 톤 흙길
-      // 수채화·지브리: 자갈 네모 없이 부드러운 두 톤 흙길
+      // 수채화: 자갈 네모 없이 부드러운 두 톤 흙길
       albedo: isAnimeStyle()
         ? `mix(srgb(0.58, 0.49, 0.35), srgb(0.84, 0.73, 0.55), aastep(0.4, across))`
-        : STYLE === "watercolor" || STYLE === "ghibli"
+        : STYLE === "watercolor"
         ? `mix(srgb(0.6, 0.5, 0.36), srgb(0.86, 0.75, 0.56), smoothstep(0.2, 0.6, across)) * mix(0.94, 1.04, vnoise(vWPos * 0.35))`
         : STYLE === "real"
         ? // 실사: 다져진 흙·자갈길 (밝은 석회암 자갈)
@@ -527,10 +514,6 @@ void main(){
   gy = floor(gy * 3.0 + 0.35) / 3.0; // 민화: 하늘은 바림 대신 평평한 띠 몇 단
 #endif
   vec3 zen = uZenith;
-#ifdef STYLE_GHIBLI
-  // 지브리: 짙고 맑은 파란 하늘 (천정 채도·깊이를 올림)
-  zen = max(mix(vec3(dot(zen, vec3(0.299, 0.587, 0.114))), zen, 1.45), 0.0) * 0.92;
-#endif
 #ifdef STYLE_WATERCOLOR
   // 옅지만 맑은 파란 물감 하늘
   zen = max(mix(vec3(dot(zen, vec3(0.299, 0.587, 0.114))), zen, 1.5), 0.0);
@@ -582,18 +565,6 @@ void main(){
     vec3 cc = mix(mix(uCloudShade, uHorizon, 0.45), uCloudLit * 1.04, lit);
     cc *= 1.0 - 0.12 * smoothstep(0.25, 0.5, cov) * (1.0 - smoothstep(0.5, 0.8, cov));
     cc = mix(cc, skyHaze(rd), (1.0 - smoothstep(0.02, 0.35, y)) * 0.5);
-#elif defined(STYLE_GHIBLI)
-    // 지브리 뭉게구름: 풍성한 덩어리, 해 쪽은 눈부신 흰색, 아래·그늘은 푸른 회색, 두꺼운 속은 살짝 어둡게
-    vec2 uvG = uv * 1.05;
-    float c = fbm2(uvG) * 0.75 + fbm2(uvG * 2.7 + 3.1) * 0.25;
-    float cov = smoothstep(uCloudCover - 0.06, uCloudCover - 0.03, c) * smoothstep(0.02, 0.16, y);
-    float c2 = fbm2(uvG + normalize(uSunDir.xz + 1e-4) * 0.07) * 0.75 + fbm2((uvG + normalize(uSunDir.xz + 1e-4) * 0.07) * 2.7 + 3.1) * 0.25;
-    float lit = smoothstep(-0.04, 0.03, c - c2 + 0.005);
-    float thick = smoothstep(uCloudCover - 0.03, uCloudCover + 0.2, c);
-    vec3 shadeC = mix(uCloudShade, zen, 0.35);
-    vec3 cc = mix(shadeC, uCloudLit * 1.1, clamp(lit * 0.8 + (1.0 - thick) * 0.35, 0.0, 1.0));
-    cc = mix(cc, uCloudLit * 1.15, pow(s, 6.0) * 0.5);
-    cc = mix(cc, skyHaze(rd), (1.0 - smoothstep(0.02, 0.3, y)) * 0.55);
 #else
     // 경량: 셀 셰이딩 구름
     float c = fbm2(uv * 1.6);

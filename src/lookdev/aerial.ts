@@ -242,7 +242,8 @@ float aerSlot(ivec2 c){
   if (c.x < 0 || c.y < 0 || c.x >= int(uAerN.x) || c.y >= int(uAerN.y)) return 0.0;
   return floor(texelFetch(uAerIdx, c, 0).r * 255.0 + 0.5);
 }
-vec4 aerialSample(vec3 p){
+vec4 aerialSample(vec3 p, out vec3 blur){
+  blur = vec3(0.5);
   // 미분은 분기 전에 (타일 경계에서도 이어지는 좌표로 밉 단계 계산 → 경계선 없음)
   vec2 g = (p.xz - uAerGrid.xy) / uAerGrid.z;
   vec2 gdx = dFdx(g), gdy = dFdy(g);
@@ -252,6 +253,8 @@ vec4 aerialSample(vec3 p){
   float s = aerSlot(c);
   if (s < 0.5) return vec4(0.0);
   vec3 col = textureGrad(uAer, vec3(f, s - 1.0), gdx, gdy).rgb;
+  // v2.36: 약 23 m 로 흐린 판 (밉 4.5단계) — 계절·색은 Sentinel 에서, 항공사진은 이 판과의 비(잔 무늬)만 씀
+  blur = textureGrad(uAer, vec3(f, s - 1.0), gdx * 24.0 + vec2(24.0 / uAerGrid.z, 0.0), gdy * 24.0 + vec2(0.0, 24.0 / uAerGrid.z)).rgb;
   // 이웃 칸에 사진이 없으면 그쪽 가장자리 40 m 에서 Sentinel 로 섞음
   float E = 40.0 / uAerGrid.z;
   float w = 1.0 - smoothstep(uAerFade.x, uAerFade.y, length(p.xz - cameraPosition.xz));

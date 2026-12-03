@@ -3,7 +3,7 @@
 # trek-sim Visual, Motion & Architecture Guidelines (Sable Style)
 
 ## 0. Render Styles & Scope of These Rules (v2.11)
-- The app has 7 selectable render styles (`src/lookdev/style.ts`): 애니(sable), 표준(lite), 실사(real), 수채화(watercolor), 수묵화(sumuk), 민화(minhwa — Korean folk painting, replaced the travel poster in v2.34; stored "poster" migrates), 지브리풍(ghibli). Phones default to **표준**, PC to **애니**.
+- The app has 7 selectable render styles (`src/lookdev/style.ts`): 애니(sable), 표준(lite), 실사(real), 수채화(watercolor), 수묵화(sumuk), 민화(minhwa — Korean folk painting, replaced the travel poster in v2.34; stored "poster" migrates), 스케치(sketch — pencil, replaced 지브리풍 in v2.36; stored "ghibli" migrates). Phones default to **표준**, PC to **애니**.
 - Sections 1–3 (Sable / Ligne claire look, no PBR / normal maps / photo textures) apply to the **stylized** styles. Each stylized style must stay visually distinct at a glance (own lighting model, palette, line treatment, sky, and post pass).
 - **Exception — 실사 (real):** requested by the owner for scenery viewing. It may use the Sentinel-2 satellite albedo (`public/terrain/<region>/sat.jpg`, credit "Contains modified Copernicus Sentinel data 2023/2024"), triplanar detail normals, Lambert lighting, volumetric clouds and ACES/AO/bloom post (`src/lookdev/realism.ts`). The character keeps its code-built toon mesh but loses the ink hull and cel band in this style.
 - Section 6 performance budget applies to **all** styles (60 FPS mobile, 80–120 draw calls; heavy extras such as AO only on 최상급).

@@ -61,6 +61,11 @@ export interface RegionConfig {
   forest: { kind: "alpine" | "lenga"; treeLine: number; density?: number };
   /** 바다 (v2.24): 해수면 고도(m). 피오르드랜드처럼 바다·피오르가 있는 지역만 */
   sea?: { level: number };
+  /**
+   * 폭포 (v2.36): 지형 위 위치(m, 이 지역 좌표)와 알려진 낙차(m). drop 0 = 지형으로 정함(최대 60 m).
+   * 위치는 OSM 폭포 지점(밀포드 사운드 두 곳은 위키보이지 좌표). 지형을 따라 아래(물웅덩이)·위(낙구)를 찾아 물줄기를 그림
+   */
+  falls?: { name: string; x: number; z: number; drop: number; width: number }[];
   /** 바람 세기(m/s, 서풍): 옷·배낭 흔들림. 기본 3 */
   wind?: number;
   /** 길 표지 색 (기둥 띠 두 색). 기본 빨강·흰색(알프스) */
@@ -296,6 +301,8 @@ const FIORDLAND: RegionConfig = {
       keysummit: { label: "키 서밋", pos: eye(ks.x, ks.z, 5), target: new THREE.Vector3(ch.x, ch.y - 500, ch.z) },
       // 프레시워터 만 앞 물 위에서 피오르 바깥(북서, 태즈먼해 쪽)을 봄: 왼쪽 마이터 피크, 오른쪽 보웬 폭포 쪽 절벽
       sound: { label: "밀포드 사운드 (마이터 피크)", pos: eye(ms.x - 1260, ms.z - 1460, 16), target: new THREE.Vector3(ms.x - 6700, 250, ms.z - 7800) },
+      // 폭포 아래 아서강 골짜기에서 580 m 물줄기를 올려다봄 (Waterfalls.tsx 가 그린 낙구~물웅덩이 기준)
+      sutherland: { label: "서덜랜드 폭포", pos: new THREE.Vector3(L["Sutherland Falls"].x + 593, 650, L["Sutherland Falls"].z - 1053), target: new THREE.Vector3(L["Sutherland Falls"].x + 123, 662, L["Sutherland Falls"].z - 218) },
       milford: { label: "샌드플라이 포인트 (밀포드 사운드)", pos: eye(sp.x + 420, sp.z - 150, 60), target: new THREE.Vector3(mp.x, mp.y - 900, mp.z) },
       aerial: { label: "항공 뷰", pos: new THREE.Vector3(mk.x + 9000, 3800, mk.z + 9000), target: new THREE.Vector3(mk.x + 6000, 900, mk.z - 2000) },
     };
@@ -311,6 +318,15 @@ const FIORDLAND: RegionConfig = {
   },
   forest: { kind: "lenga", treeLine: 1050, density: 0.45 }, // 지도의 절반이 숲 → 나무 간격을 넓혀 삼각형 예산 안으로
   sea: { level: 0 }, // 밀포드 사운드(피오르)·태즈먼해
+  falls: [
+    { name: "Sutherland Falls", x: -2897.3, z: -142.2, drop: 580, width: 16 }, // 3단, 뉴질랜드 최고 낙차
+    { name: "Lady Bowen Falls", x: 12591, z: -15187, drop: 162, width: 18 }, // 밀포드 사운드 프레시워터 만
+    { name: "Stirling Falls", x: 8322, z: -21318, drop: 151, width: 16 }, // 밀포드 사운드 북쪽 벽 (바다로 떨어짐)
+    { name: "Earland Falls", x: 31039.6, z: 167.8, drop: 174, width: 10 }, // 루트번 트랙
+    { name: "Hirere Falls", x: 6856.4, z: 7183.4, drop: 0, width: 8 },
+    { name: "Mackay Falls", x: 2523.9, z: -7859.0, drop: 0, width: 8 },
+    { name: "Giant Gate Falls", x: 6842.9, z: -10828.4, drop: 0, width: 10 },
+  ],
   wind: 5,
   // DOC 길 표지: 주황색 삼각형
   trailMark: ["#e8742a", "#e8742a"],

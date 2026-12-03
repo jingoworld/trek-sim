@@ -7,6 +7,7 @@ import type { StylePost } from "./style";
  * 종이 결은 화면 좌표에 고정(실제 종이처럼) — 시간에 따라 움직이지 않아 깜빡임이 없다.
  * - watercolor: 물감 번짐(종이 결 따라 1~2 px 흔들림) · 가장자리 짙어짐(물감이 마르며 테) · 옅은 물감(종이 쪽으로) · 입자 고임
  * - sumuk: 밝기 → 먹의 농담 (지평선 밝기 = 한지색 기준, 시간대가 바뀌어도 하늘·안개는 여백) · 먹 번짐 · 한지 결 · 붉은 해만 색
+ * - sketch: 연필 — 밝기 → 흑연 빗금 1~3겹(사선 / 반대 사선 / 가로, 종이에 고정·필압 흔들림) + 옅은 문지름, 종이 결에 선이 끊김, 색연필 기운 12 %
  * - minhwa: 민화 — 안료 색면(채도↑, 명도 4단계로 평평하게, 색상은 유지) · 안료 뭉침 얼룩 · 바랜 장지(누런 종이에 색이 스며 옅어짐)
  */
 const fragment = /* glsl */ `
@@ -87,6 +88,36 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
   vec3 lc = inputColor.rgb;
   float red = smoothstep(0.25, 0.4, lc.r) * (1.0 - smoothstep(0.03, 0.07, max(lc.g, lc.b))) * step(0.9999, depth); // 하늘(해)만 — 옷 등 붉은 물체는 먹으로
   o = mix(o, vec3(0.74, 0.16, 0.1) * (0.94 + 0.08 * grain), red);
+  outputColor = vec4(toL(o), inputColor.a);
+#elif defined(POST_SKETCH)
+  vec3 cs = toS(inputColor.rgb);
+  float l = lum3(cs);
+  // 어둡기 (지평선 밝기 = 흰 종이 기준 — 시간대가 바뀌어도 하늘은 도화지)
+  float tone = 1.0 - clamp(l / max(uRef, 0.05), 0.0, 1.0);
+  // 연필 빗금: 화면(종이)에 고정된 선. 손 떨림처럼 선 간격·위치를 천천히 흔듦
+  vec2 q = px * 0.5;
+  float wob = (vn2(q * 0.035) - 0.5) * 2.4;
+  float press = mix(0.55, 1.0, vn2(q * vec2(0.02, 0.09)));        // 필압 (선마다 진하기가 다름)
+  float s1 = abs(fract((q.x + q.y + wob) / 5.0) - 0.5) * 2.0;     // 사선 /
+  float s2 = abs(fract((q.x - q.y - wob) / 5.0) - 0.5) * 2.0;     // 반대 사선 (역방향)
+  float s3 = abs(fract((q.y + wob * 0.5) / 3.6) - 0.5) * 2.0;     // 가로 (가장 어두운 곳)
+  float h1 = 1.0 - smoothstep(0.18, 0.42, s1);
+  float h2 = 1.0 - smoothstep(0.18, 0.42, s2);
+  float h3 = 1.0 - smoothstep(0.2, 0.45, s3);
+  float g = h1 * smoothstep(0.12, 0.32, tone);
+  g = max(g, h2 * smoothstep(0.38, 0.58, tone));
+  g = max(g, h3 * smoothstep(0.66, 0.88, tone) * 0.75);
+  g *= press;
+  // 흑연 문지름(옅은 바탕 톤) + 종이 결(골에는 흑연이 덜 묻음)
+  g = max(g, tone * 0.26);
+  g = min(g, 0.82); // 가장 어두운 곳도 흑연이 꽉 차지 않게 (종이가 비침)
+  g *= mix(0.62, 1.08, smoothstep(0.25, 0.75, grain));
+  vec3 paper = vec3(0.965, 0.955, 0.93) * (0.975 + 0.03 * grain);
+  vec3 graphite = vec3(0.27, 0.27, 0.29);
+  vec3 o = mix(paper, graphite, clamp(g, 0.0, 1.0));
+  // 색연필 기운: 원래 색상을 아주 옅게 (흑백 그림에 살짝 칠한 정도)
+  vec3 hue = cs / max(l, 0.05);
+  o *= mix(vec3(1.0), clamp(hue, 0.6, 1.4), 0.12 * (1.0 - g * 0.5));
   outputColor = vec4(toL(o), inputColor.a);
 #elif defined(POST_MINHWA)
   vec3 cs = toS(inputColor.rgb);

@@ -78,7 +78,7 @@ export default function LookDev() {
   const styleSelect = (
     <label
       className="qsel"
-      title="스타일: 애니(평면 색·윤곽 잉크) / 표준(휴대폰 기본) / 실사(위성 사진 색·사실적 구름) / 수채화 / 수묵화 / 민화(청록산수·오방색) / 지브리풍"
+      title="스타일: 애니(평면 색·윤곽 잉크) / 표준(휴대폰 기본) / 실사(위성 사진 색·사실적 구름) / 수채화 / 수묵화 / 민화(청록산수·오방색) / 스케치(연필)"
     >
       스타일
       <select value={style} onChange={(e) => changeStyle(e.target.value as RenderStyle)}>

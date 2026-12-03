@@ -556,3 +556,43 @@ export function terrainLodPlan(d: TerrainData, lod: number[], inHeroArea: boolea
   const ldist = (big ? [...lod, Math.max(lod[2] * 2.2, 12000)] : lod).slice(0, steps.length);
   return { h: d.near.h, g, chunk: ck, levels: steps.map((step, k) => ({ step, dist: ldist[k] })) };
 }
+
+// ---------------------------------------------------------------- 수면 (카메라가 물속으로 들어가지 않게, v2.36)
+type LakeBox = { y: number; ring: [number, number][]; x0: number; z0: number; x1: number; z1: number };
+const lakeBoxes = new WeakMap<TerrainData, LakeBox[]>();
+
+/** (x, z) 의 수면 높이 (바다·호수). 물이 아니면 -Infinity */
+export function waterLevel(d: TerrainData, x: number, z: number): number {
+  let lv = -Infinity;
+  if (d.sea) lv = d.sea.level;
+  let boxes = lakeBoxes.get(d);
+  if (!boxes) {
+    boxes = (d.features.lakes ?? []).map((l) => {
+      let x0 = Infinity, z0 = Infinity, x1 = -Infinity, z1 = -Infinity;
+      for (const [px, pz] of l.ring) {
+        x0 = Math.min(x0, px); x1 = Math.max(x1, px);
+        z0 = Math.min(z0, pz); z1 = Math.max(z1, pz);
+      }
+      return { y: l.y, ring: l.ring, x0, z0, x1, z1 };
+    });
+    lakeBoxes.set(d, boxes);
+  }
+  for (const b of boxes) {
+    if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1 || b.y <= lv) continue;
+    // 점이 다각형 안인가 (짝홀 규칙)
+    let inside = false;
+    const r = b.ring;
+    for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      const [xi, zi] = r[i];
+      const [xj, zj] = r[j];
+      if (zi > z !== zj > z && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    }
+    if (inside) lv = b.y + 0.4; // 호수면 메시 높이와 같게
+  }
+  return lv;
+}
+
+/** 카메라가 있을 수 있는 가장 낮은 높이의 바닥: 지면과 수면 중 높은 쪽 */
+export function cameraFloor(d: TerrainData, x: number, z: number): number {
+  return Math.max(terrainHeight(d, x, z), waterLevel(d, x, z));
+}

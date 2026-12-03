@@ -25,7 +25,7 @@ import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
 import { getGround } from "./ground";
 import { atmo, seeThrough } from "./materials";
-import type { TerrainData } from "./terrainData";
+import { waterLevel, type TerrainData } from "./terrainData";
 import { buildRouteModel, ferrataSpeed, formatClock, locate, nearestD, toblerKmh, walkState, type RouteModel } from "./walk";
 
 // 걸음 주기 길이는 경사에 따라 (slopeGait.cycleLength: 평지 1.44 m, 오르막 짧게, 내리막 짧고 잦게)
@@ -964,7 +964,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       moving: ws.moving,
       moveYaw: ws.moving ? (auto ? routeAt(ws.d + 25).heading : ws.heading) : null,
       // 터널 안에서는 터널 바닥 기준, 밖에서는 산 표면 기준으로 카메라를 지면 위에 둠
-      ground: kindHere === 2 ? (x, z) => gnd.cameraGround(x, z) : (x, z) => gnd.surface(x, z),
+      ground: kindHere === 2 ? (x, z) => gnd.cameraGround(x, z) : (x, z) => Math.max(gnd.surface(x, z), waterLevel(data, x, z) + 0.6),
     });
     // 시야를 가리는 산장·바위·나무 같은 작은 물체만 점무늬로 비워 보여줌.
     // 지형은 카메라를 올리거나 당겨서 피함(followCamera, v2.29) — 터널·클라이밍 때만 지형도 비움
