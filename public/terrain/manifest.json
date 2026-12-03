@@ -1,0 +1,128 @@
+{
+ "alai": {
+  "files": {
+   "meta.json": 3978,
+   "features.json": 475308,
+   "near.webp": 2484978,
+   "far.webp": 563718,
+   "trails.webp": 101262,
+   "veg.webp": 1392672,
+   "ice.webp": 145638
+  },
+  "real": {
+   "sat.jpg": 1563877
+  }
+ },
+ "annapurna": {
+  "files": {
+   "meta.json": 6275,
+   "features.json": 3854687,
+   "near.webp": 4920454,
+   "far.webp": 548486,
+   "trails.webp": 305530,
+   "veg.webp": 3089626,
+   "ice.webp": 152078
+  },
+  "real": {
+   "sat.jpg": 2547615
+  }
+ },
+ "dolomiti": {
+  "files": {
+   "meta.json": 3324,
+   "features.json": 462573,
+   "near.webp": 1474442,
+   "far.webp": 501498,
+   "trails.webp": 267580,
+   "veg.webp": 947138,
+   "hero.webp": 539496
+  },
+  "real": {
+   "sat.jpg": 646315
+  }
+ },
+ "everest": {
+  "files": {
+   "meta.json": 6483,
+   "features.json": 1115696,
+   "near.webp": 2152054,
+   "far.webp": 518560,
+   "trails.webp": 125608,
+   "veg.webp": 2248458,
+   "ice.webp": 423472
+  },
+  "real": {
+   "sat.jpg": 2822785
+  }
+ },
+ "fiordland": {
+  "files": {
+   "meta.json": 5409,
+   "features.json": 440959,
+   "near.webp": 3599922,
+   "far.webp": 421430,
+   "trails.webp": 91266,
+   "veg.webp": 5241196,
+   "ice.webp": 139278
+  },
+  "real": {
+   "sat.jpg": 2931782
+  }
+ },
+ "fitzroy": {
+  "files": {
+   "meta.json": 4862,
+   "features.json": 365499,
+   "near.webp": 1675624,
+   "far.webp": 393108,
+   "trails.webp": 103332,
+   "veg.webp": 715188,
+   "ice.webp": 82570
+  },
+  "real": {
+   "sat.jpg": 771770
+  }
+ },
+ "hauteroute": {
+  "files": {
+   "meta.json": 10728,
+   "features.json": 3908084,
+   "near.webp": 5075976,
+   "far.webp": 482540,
+   "trails.webp": 1315992,
+   "veg.webp": 4457074,
+   "ice.webp": 284010
+  },
+  "real": {
+   "sat.jpg": 3275673
+  }
+ },
+ "inca": {
+  "files": {
+   "meta.json": 4547,
+   "features.json": 484126,
+   "near.webp": 2665966,
+   "far.webp": 538664,
+   "trails.webp": 99760,
+   "veg.webp": 1349954,
+   "ice.webp": 18992
+  },
+  "real": {
+   "sat.jpg": 910198
+  }
+ },
+ "tmb": {
+  "files": {
+   "meta.json": 9176,
+   "features.json": 7853395,
+   "near.webp": 3362600,
+   "far.webp": 510332,
+   "trails.webp": 1118444,
+   "veg.webp": 5435590,
+   "ice.webp": 220386
+  },
+  "real": {
+   "sat.jpg": 3591952
+  }
+ }
+}

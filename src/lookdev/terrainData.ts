@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { getRegion, terrainBase } from "./region";
+import { cachedFetch } from "./regionDownload";
 
 export interface Grid {
   width: number;
@@ -156,7 +157,7 @@ function decimate(h: Float32Array, g: Grid, f: number): { h: Float32Array; grid:
 
 export async function loadTerrain(decimateBy = 1, withHero = false): Promise<TerrainData> {
   const BASE = terrainBase();
-  const meta = await fetch(`${BASE}meta.json`).then((r) => r.json());
+  const meta = await cachedFetch(`${BASE}meta.json`).then((r) => r.json());
   // v2.20: 솎기 배율은 12.5 m 격자 기준 — 25 m 격자 큰 지도를 또 3배 솎으면(75 m) 좁은 골짜기에서
   // 그려진 지면이 실제 길보다 수십 m 높아져 카메라를 덮음(알라이·오트 루트 모바일). 솎은 간격이 약 40 m 를 넘지 않게
   const dec = Math.max(1, Math.floor((decimateBy * 12.5) / meta.near.cell + 1e-6));
@@ -164,7 +165,7 @@ export async function loadTerrain(decimateBy = 1, withHero = false): Promise<Ter
   const [nearBuf, farBuf, features, trails, veg, heroBuf, ice] = await Promise.all([
     decodeHeightPng(`${BASE}near.png`),
     decodeHeightPng(`${BASE}far.png`),
-    fetch(`${BASE}features.json`).then((r) => r.json()),
+    cachedFetch(`${BASE}features.json`).then((r) => r.json()),
     loadDataTexture(`${BASE}trails.png`),
     loadDataTexture(`${BASE}veg.png`).catch(() => null),
     useHero ? decodeHeightPng(`${BASE}hero.png`).catch(() => null) : Promise.resolve(null),
@@ -197,7 +198,7 @@ async function fetchDataImage(pngUrl: string): Promise<ImageBitmap> {
   const opts: ImageBitmapOptions = { colorSpaceConversion: "none", premultiplyAlpha: "none" };
   if (pngUrl.endsWith(".png")) {
     try {
-      const r = await fetch(pngUrl.slice(0, -4) + ".webp");
+      const r = await cachedFetch(pngUrl.slice(0, -4) + ".webp");
       if (r.ok) return await createImageBitmap(await r.blob(), opts);
     } catch {
       /* PNG 로 */
@@ -405,7 +406,7 @@ export function buildChunk(
 /** 위성 알베도(sat.jpg, 10 m/px, sRGB, 식생 래스터와 같은 격자) — 실사 스타일에서만. 출처: Contains modified Copernicus Sentinel data */
 export async function loadSatellite(): Promise<THREE.Texture | null> {
   try {
-    const res = await fetch(`${terrainBase()}sat.jpg`);
+    const res = await cachedFetch(`${terrainBase()}sat.jpg`);
     if (!res.ok) return null;
     const bmp = await createImageBitmap(await res.blob(), { colorSpaceConversion: "none" });
     const tex = new THREE.Texture(bmp);

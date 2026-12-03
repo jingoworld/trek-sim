@@ -669,3 +669,42 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .online-count { display: inline-block; margin-left: 6px; padding: 1px 7px; border-radius: 999px; background: #2f8a5a; color: #fff; font-size: 11px; font-weight: 700; vertical-align: middle; }
 .peer-tag { pointer-events: none; transform: translate(-50%, -100%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #fff; background: rgba(30, 27, 24, .72); padding: 1px 6px; border-radius: 6px; }
 .account .google { background: #fff; color: #1f1f1f; border-color: #dadce0; font-size: 12px; min-height: 32px; padding: 0 10px; gap: 6px; }
+
+/* ---------- v2.38 지역 데이터 다운로드 · 안내 ---------- */
+.dl-bar { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 7; display: flex; align-items: center; gap: 10px;
+  width: min(440px, calc(100% - 32px)); padding: 8px 10px 8px 14px; border-radius: 14px; background: rgba(250, 246, 238, .95); color: #2a241e;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .3); font-size: 13px; }
+.dl-bar b { white-space: nowrap; }
+.dl-gauge { flex: 1; min-width: 60px; height: 10px; border-radius: 99px; background: rgba(0, 0, 0, .12); overflow: hidden; }
+.dl-gauge i { display: block; height: 100%; background: linear-gradient(90deg, #e0562a, #f0a04a); transition: width .2s; }
+.dl-text { white-space: nowrap; font-variant-numeric: tabular-nums; opacity: .8; }
+.dl-btn { font: inherit; font-weight: 800; border: 0; border-radius: 10px; padding: 0 14px; min-height: 36px; background: #e0562a; color: #fff; cursor: pointer; white-space: nowrap; }
+.dl-btn:disabled { opacity: .6; cursor: progress; }
+.dl-help { font: inherit; font-weight: 800; width: 32px; height: 32px; border-radius: 50%; border: 1px solid rgba(0, 0, 0, .2); background: #fff; cursor: pointer; }
+/* 넓은 화면은 맨 위 가운데, 좁은 화면(제목·계정·지역 카드와 겹침)은 지역 카드 안에 */
+.dl-bar.incard { display: none; position: static; transform: none; width: auto; margin-top: 12px; box-shadow: none; background: rgba(0, 0, 0, .05); flex-wrap: wrap; }
+@media (max-width: 1050px) { .dl-bar.top { display: none; } .dl-bar.incard { display: flex; } }
+.dl-bar.incard b { display: none; }
+.guide-backdrop { position: fixed; inset: 0; z-index: 40; background: rgba(10, 12, 20, .55); display: grid; place-items: center; padding: 16px; }
+.guide { width: min(640px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; background: #faf6ee; color: #2a241e; border-radius: 18px; box-shadow: 0 20px 60px rgba(0, 0, 0, .4); overflow: hidden; }
+.guide header { display: flex; align-items: center; gap: 8px; padding: 12px 12px 0; }
+.guide .tabs { flex: 1; display: grid; grid-template-columns: 1fr 1fr; background: rgba(0, 0, 0, .06); border-radius: 12px; padding: 4px; }
+.guide .tabs button, .guide .seg button { font: inherit; font-weight: 700; border: 0; background: none; border-radius: 9px; min-height: 38px; cursor: pointer; color: inherit; }
+.guide .tabs button.on, .guide .seg button.on { background: #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .12); }
+.guide .x { font: inherit; border: 0; background: none; font-size: 18px; width: 36px; height: 36px; cursor: pointer; }
+.guide-body { overflow: auto; padding: 12px 16px; }
+.guide .seg { display: inline-flex; background: rgba(0, 0, 0, .06); border-radius: 10px; padding: 3px; margin-bottom: 8px; }
+.guide .seg button { min-height: 32px; padding: 0 12px; font-size: 13px; }
+.guide-pic { width: 100%; height: auto; display: block; }
+.guide .fine { font-size: 12px; opacity: .7; line-height: 1.5; margin: 8px 0 0; }
+.guide footer { display: flex; align-items: center; gap: 10px; padding: 12px 16px; border-top: 1px solid rgba(0, 0, 0, .08); flex-wrap: wrap; }
+.guide footer .go { font: inherit; font-weight: 800; border: 0; border-radius: 12px; min-height: 44px; padding: 0 20px; background: #e0562a; color: #fff; cursor: pointer; }
+.guide footer .go:disabled { opacity: .5; cursor: progress; }
+.tiers-lead { margin: 0 0 10px; font-size: 14px; line-height: 1.6; }
+.tiers ol { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.tiers li { display: flex; gap: 10px; align-items: flex-start; padding: 8px; border-radius: 10px; background: #fff; }
+.tiers li div { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.tiers li small { opacity: .75; }
+.tier-badge { display: inline-block; flex: none; min-width: 92px; padding: 4px 8px; border-radius: 8px; color: #fff; font-weight: 800; font-size: 13px; text-align: center; }
+.tier-badge.sm { min-width: 0; padding: 1px 6px; font-size: 11px; border-radius: 6px; vertical-align: middle; }
+.rc-summary .link { font: inherit; font-size: 12px; margin-left: 8px; border: 0; background: none; color: #2f5e8a; text-decoration: underline; cursor: pointer; padding: 0; }

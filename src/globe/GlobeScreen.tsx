@@ -14,7 +14,9 @@ import { signOut, useAuth } from "../game/cloud";
 import { GoogleButton, GUEST_WARNING } from "../game/AuthScreen";
 import { useProfile } from "../game/profile";
 import { useMp } from "../game/multiplayer";
-import { prefetchRegion } from "../lookdev/region";
+import { downloadRegion, mb, useDownload } from "../lookdev/regionDownload";
+import GuideModal from "../game/GuideModal";
+import { tierOf } from "../game/difficulty";
 
 /** 오른쪽 위: 닉네임 · 저장 상태 · 로그아웃 */
 function AccountChip() {
@@ -297,10 +299,15 @@ function Rig({ focus, diving, onDived }: { focus: Region | null; diving: boolean
 export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) => void }) {
   const [sel, setSel] = useState<Region | null>(null);
   const online = useMp((s) => s.counts);
-  // 지역 카드를 열면 그 지역 지형을 미리 받아 둠 (입장 대기 단축, v2.38)
-  useEffect(() => {
-    if (sel?.active) prefetchRegion(sel.id);
-  }, [sel]);
+  // 지역 데이터 다운로드 (v2.38): 위쪽 게이지가 차야 입장. 받는 동안 조작법·난이도 안내
+  const dl = useDownload();
+  const [guide, setGuide] = useState<null | "download" | "tiers">(null);
+  const selReady = !!sel && !!dl.ready[sel.id];
+  const startDownload = () => {
+    if (!sel?.active) return;
+    void downloadRegion(sel.id);
+    setGuide("download");
+  };
   const [diving, setDiving] = useState(false);
   const [fade, setFade] = useState(false);
   const [gear, setGear] = useState(false);
@@ -310,8 +317,44 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
 
   const enter = () => {
     if (!sel?.active) return;
+    if (!useDownload.getState().ready[sel.id]) return startDownload();
+    setGuide(null);
     setDiving(true);
   };
+  const dlHere = !!sel && dl.region === sel.id;
+  const pct = dlHere && dl.total ? Math.round((dl.loaded / dl.total) * 100) : selReady ? 100 : 0;
+
+  /** 지역 데이터 게이지 + 다운로드 버튼: 넓은 화면은 맨 위, 좁은 화면은 지역 카드 안 (v2.38) */
+  const dlBar = (where: "top" | "incard") =>
+    sel && (
+      <div className={`dl-bar ${where}`} role="status">
+        <b>{sel.name}</b>
+        <div className="dl-gauge">
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <span className="dl-text">
+          {selReady
+            ? "준비 완료"
+            : dlHere && dl.status === "downloading"
+              ? `${pct}% · ${mb(dl.loaded)} / ${mb(dl.total)} MB`
+              : dlHere && dl.status === "error"
+                ? "받지 못했습니다"
+                : "지형 데이터 필요"}
+        </span>
+        {selReady ? (
+          <button className="dl-btn" onClick={enter}>
+            입장하기
+          </button>
+        ) : (
+          <button className="dl-btn" disabled={dlHere && dl.status === "downloading"} onClick={startDownload}>
+            {dlHere && dl.status === "error" ? "다시 받기" : dlHere && dl.status === "downloading" ? "받는 중…" : "다운로드"}
+          </button>
+        )}
+        <button className="dl-help" onClick={() => setGuide("tiers")} aria-label="조작법·난이도 안내">
+          ?
+        </button>
+      </div>
+    );
 
   return (
     <div className="globe-stage">
@@ -344,6 +387,16 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
       <GainsFeed />
       <LevelUpBanner />
 
+      {sel?.active && !diving && dlBar("top")}
+      {guide && !diving && (
+        <GuideModal
+          regionName={sel?.name}
+          startTab={guide === "tiers" ? "tiers" : "controls"}
+          onEnter={guide === "download" && sel?.active ? enter : undefined}
+          onClose={() => setGuide(null)}
+        />
+      )}
+
       {sel && !diving && (
         <aside className="region-card" role="dialog" aria-label={sel.name}>
           <button className="x" onClick={() => setSel(null)} aria-label="닫기">✕</button>
@@ -359,23 +412,30 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
               <>
                 <p className="rc-summary">
                   걸을 수 있는 코스 {ready}개{list.length > ready ? ` · 준비 중 ${list.length - ready}개` : ""}
+                  <button className="link" onClick={() => setGuide("tiers")}>난이도 안내</button>
                 </p>
                 <ul className="rc-courses">
-                  {list.map((c) => (
-                    <li key={c.id}>
-                      <span className={`cai cai-${c.cai}`}>{c.cai}</span>
-                      <span className="nm">{c.name}</span>
-                      <span className="st">{c.playable ? CAI_INFO[c.cai].stars : "준비 중"}</span>
-                    </li>
-                  ))}
+                  {list.map((c) => {
+                    const t = tierOf(c);
+                    return (
+                      <li key={c.id}>
+                        <span className="tier-badge sm" style={{ background: t.color }} title={`${t.what} · 한국으로 치면 ${t.korea}`}>
+                          {t.name}
+                        </span>
+                        <span className="nm">{c.name}</span>
+                        <span className="st">{c.playable ? CAI_INFO[c.cai].label : "준비 중"}</span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </>
             );
           })()}
           {sel.active ? (
             <>
+              {dlBar("incard")}
               {online[sel.id] ? <span className="online-count">지금 {online[sel.id]}명 걷는 중</span> : null}
-              <button className="go" onClick={enter}>입장하기</button>
+              <button className="go" onClick={enter}>{selReady ? "입장하기" : "데이터 받고 입장"}</button>
             </>
           ) : (
             <span className="soon">준비 중인 지역입니다</span>

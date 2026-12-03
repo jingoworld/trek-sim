@@ -6,6 +6,7 @@ import { CAI_INFO, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG
 import { defaultAppearance } from "./appearance";
 import CharacterPreview from "./CharacterPreview";
 import { GuestNotice } from "./AuthScreen";
+import { tierOf } from "./difficulty";
 import { nextUnlock, stampProgress, STAMPS, titleOf, unlocksAt, type Stamp } from "./rewards";
 import {
   computeStats,
@@ -420,8 +421,10 @@ export function CoursePicker({
                   <small>{CAI_INFO[c.cai].stars}</small>
                 </div>
                 <div className="info">
-                  <strong>{c.name}</strong>
-                  <small>{c.nameLocal} · {CAI_INFO[c.cai].label}</small>
+                  <strong>
+                    <span className="tier-badge sm" style={{ background: tierOf(c).color }}>{tierOf(c).name}</span> {c.name}
+                  </strong>
+                  <small>{c.nameLocal} · {CAI_INFO[c.cai].label} · 한국으로 치면 {tierOf(c).korea}</small>
                   <p>{c.desc}</p>
                   <p className="fx">
                     {c.km} km · 상승 {c.ascent} m · {c.hours}

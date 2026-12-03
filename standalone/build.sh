@@ -21,4 +21,5 @@ for d in public/terrain/*/; do
   if [ -d "$d"aerial ]; then cp -r "$d"aerial "standalone/dist/terrain/$r/"; fi  # 코스 둘레 항공사진 묶음: 실사 (v2.28)
 done
 cp public/globe/* standalone/dist/globe/
+cp public/terrain/manifest.json standalone/dist/terrain/  # 지역별 입장 데이터 목록·크기 (v2.38 다운로드 게이지)
 ls -la standalone/dist standalone/dist/terrain/*
