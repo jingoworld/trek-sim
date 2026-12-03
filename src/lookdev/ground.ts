@@ -1,5 +1,6 @@
 import { terrainHeight, type TerrainData } from "./terrainData";
 import { buildRouteModel, locate } from "./walk";
+import { limitGrade } from "./trailGrade";
 
 /**
  * 지면 높이의 단일 기준.
@@ -97,6 +98,11 @@ export class Ground {
       // 비아페라타·터널 구간 표시
       const cd = data.features.courses[id];
       for (const [a, b] of cd.ferrata ?? []) for (let k = Math.ceil(a / STEP); k <= Math.floor(b / STEP) && k < cnt; k++) this.kind[o + k] = 1;
+      // 경사 정비 (v2.35, trailGrade.ts): 격자 지형의 가짜 급경사를 걸을 수 있는 50 % 이하로. 비아페라타·터널(±10 m)은 그대로
+      const fixed = new Uint8Array(cnt);
+      for (const [a, b] of [...(cd.ferrata ?? []), ...(cd.tunnels ?? [])])
+        for (let k = Math.max(0, Math.floor((a - 10) / STEP)); k <= Math.min(cnt - 1, Math.ceil((b + 10) / STEP)); k++) fixed[k] = 1;
+      limitGrade(this.bed, o, o + cnt, STEP, (i) => fixed[i - o] === 1);
       for (const [a, b] of cd.tunnels ?? []) {
         const k0 = Math.max(0, Math.floor(a / STEP));
         const k1 = Math.min(cnt - 1, Math.ceil(b / STEP));

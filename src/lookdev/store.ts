@@ -44,6 +44,8 @@ interface LookDevState {
   preset: PresetId;
   view: ViewId;
   labels: boolean;
+  /** 투시 (v2.35): 카메라와 캐릭터 사이를 가리는 산·나무·건물을 잘라 내고, 카메라는 산에 막히지 않고 원하는 각도 그대로 */
+  xray: boolean;
   outlines: boolean;
   route: boolean;
   mode: Mode;
@@ -77,6 +79,7 @@ interface LookDevState {
   setPreset: (p: PresetId) => void;
   setView: (v: ViewId) => void;
   toggleLabels: () => void;
+  toggleXray: () => void;
   toggleOutlines: () => void;
   toggleRoute: () => void;
   setMode: (m: Mode) => void;
@@ -109,6 +112,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   preset: "midday",
   view: "locatelli",
   labels: true,
+  xray: true,
   outlines: true,
   route: true,
   mode: "free",
@@ -145,6 +149,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   setPreset: (preset) => set({ preset }),
   setView: (view) => set((s) => ({ view, mode: "free", viewToken: s.viewToken + 1 })),
   toggleLabels: () => set((s) => ({ labels: !s.labels })),
+  toggleXray: () => set((s) => ({ xray: !s.xray })),
   toggleOutlines: () => set((s) => ({ outlines: !s.outlines })),
   toggleRoute: () => set((s) => ({ route: !s.route })),
   setMode: (mode) => set({ mode, playing: false, photo: null }),

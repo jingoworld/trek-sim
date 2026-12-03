@@ -956,6 +956,8 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
 
     // 카메라 (followCamera.ts: 마우스 시점 + 완만한 자동 좌우 추적)
+    const xray = st.xray && kindHere !== 2;
+    follow.xray = xray;
     follow.update(camera, {
       dt,
       pos: ws.pos,
@@ -967,7 +969,8 @@ export default function Walker({ data }: { data: TerrainData }) {
     // 시야를 가리는 산장·바위·나무 같은 작은 물체만 점무늬로 비워 보여줌.
     // 지형은 카메라를 올리거나 당겨서 피함(followCamera, v2.29) — 터널·클라이밍 때만 지형도 비움
     seeThrough.uSeeOn.value = 1;
-    seeThrough.uSeeTerrain.value = kindHere === 2 || climbAmt.current > 0.3 ? 1 : 0;
+    seeThrough.uSeeTerrain.value = xray || kindHere === 2 || climbAmt.current > 0.3 ? 1 : 0;
+    seeThrough.uSeeMode.value = xray ? 1 : 0;
     seeThrough.uSeeR.value = 1 + 2.2 * climbAmt.current;
     seeThrough.uSeeA.value.copy(camera.position);
     seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);

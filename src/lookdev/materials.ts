@@ -59,6 +59,8 @@ export const seeThrough = {
   uSeeR: { value: 1 },
   /** 지형도 비울지 (v2.29: 평소 0 — 지형 가림은 카메라를 올리거나 당겨서 해결, 터널·클라이밍 때만 1) */
   uSeeTerrain: { value: 0 },
+  /** 0: 시선 둘레 가는 관만 점무늬로 비움. 1: 투시(v2.35) — 캐릭터보다 카메라 쪽에 있으며 시선 높이로 솟은 것을 모두 잘라 냄 */
+  uSeeMode: { value: 0 },
 };
 
 /**
@@ -315,7 +317,7 @@ export function injectAtmosphere(
   // 시야 가림 디더링: 시선(카메라→캐릭터) 둘레 원뿔 안의 조각을 점무늬로 버림 (그림자 계산에는 영향 없음)
   if (!opts.noSeeThrough) frag = frag.replace(
     "void main() {",
-    `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn; uniform float uSeeR; uniform float uSeeTerrain;
+    `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn; uniform float uSeeR; uniform float uSeeTerrain; uniform float uSeeMode;
     void main() {
       if (uSeeOn > 0.5${opts.terrain ? " && uSeeTerrain > 0.5" : ""}) {
         vec3 ab = uSeeB - uSeeA;
@@ -328,8 +330,17 @@ export function injectAtmosphere(
         // 시선보다 아래에 있는 땅(캐릭터 앞 바닥)은 시야를 가리지 않으니 남기고, 시선 높이로 솟은 것만 비움
         float above = vWPos.y - (uSeeA.y + ab.y * t);
         fade *= smoothstep(-0.7, -0.1, above);
+        if (uSeeMode > 0.5) {
+          // 투시(v2.35): 시선 방향으로 캐릭터보다 앞(카메라 쪽)에 있고, 그 자리의 시선 높이보다 솟은 것은 옆으로 멀어도 모두 잘라 냄
+          // → 가리던 능선·나무·산장 너머의 풍경이 보임. 캐릭터 둘레(시선의 마지막 10 %)와 시선 아래 땅은 남김
+          float tu = dot(vWPos - uSeeA, ab) / L2;
+          float aboveU = vWPos.y - (uSeeA.y + ab.y * clamp(tu, 0.0, 1.0));
+          fade = (1.0 - smoothstep(0.84, 0.93, tu)) * smoothstep(-0.8, 0.2, aboveU);
+          // 카메라가 산 속에 있을 때 보이는 땅·물체의 뒷면(밑면)도 캐릭터 앞쪽이면 잘라 냄
+          if (!gl_FrontFacing) fade = max(fade, 1.0 - smoothstep(0.84, 0.93, tu));
+        }
         float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
-        if (fade * 0.85 > ign) discard;
+        if (fade * mix(0.85, 1.02, uSeeMode) > ign) discard;
       }`
   );
   if (caves)

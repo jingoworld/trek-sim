@@ -227,6 +227,7 @@ export default function LookDev() {
                 <span className="sep" />
                 <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
                 <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
+                <button className={s.xray ? "on" : ""} onClick={s.toggleXray} title="켜면: 카메라와 캐릭터 사이를 가리는 산·나무·건물을 잘라 내고 그 너머 풍경을 보여 줌 (카메라가 산에 막히지 않음). 끄면: 예전처럼 카메라가 산을 피해 올라감">투시</button>
                 <button onClick={() => openPanel("album")}>앨범</button>
                 {qualitySelect}
                 {styleSelect}
@@ -246,7 +247,7 @@ export default function LookDev() {
                   </button>
                 ))}
               </div>
-              <div className="row views">
+              <div className="row views" title="키보드: W A S D·방향키 = 이동, Q E = 회전, R F = 기울기, + − 또는 PageUp PageDown = 확대·축소, Shift = 빠르게">
                 <span className="cap">시점</span>
                 {viewLabels.map(([id, label]) => (
                   <button key={id} className={s.view === id ? "on" : ""} onClick={() => s.setView(id)}>
@@ -254,6 +255,12 @@ export default function LookDev() {
                   </button>
                 ))}
               </div>
+              {!isTouchDevice() && (
+                <div className="row">
+                  <span className="cap">키보드</span>
+                  <span style={{ fontSize: 12, opacity: 0.8 }}>WASD·방향키 이동 · Q E 회전 · R F 기울기 · + − 확대 · Shift 빠르게</span>
+                </div>
+              )}
               <div className="row">
                 <span className="cap">표시</span>
                 <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>

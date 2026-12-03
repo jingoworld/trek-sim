@@ -458,6 +458,11 @@ function useViewpoints(data: TerrainData) {
   }, [data]);
 }
 
+const CAM_KEYS = new Set([
+  "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
+  "KeyQ", "KeyE", "KeyR", "KeyF", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "PageUp", "PageDown", "ShiftLeft", "ShiftRight",
+]);
+
 function CameraRig({ data }: { data: TerrainData }) {
   const view = useLookDev((s) => s.view);
   const viewToken = useLookDev((s) => s.viewToken);
@@ -470,6 +475,34 @@ function CameraRig({ data }: { data: TerrainData }) {
   const { gl } = useThree();
   /** 휠 줌 목표 거리 (v2.29): OrbitControls 의 휠 줌은 한 칸 4% 라 수 km 를 가려면 수십 칸 → 한 칸 ×1.45, 부드럽게 감속 */
   const zoomGoal = useRef<number | null>(null);
+  /** 키보드 시점 조작 (v2.35, 걷기가 아닐 때): 누르고 있는 키 */
+  const keys = useRef(new Set<string>());
+
+  useEffect(() => {
+    if (mode === "walk") return;
+    const typing = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      return !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable);
+    };
+    const down = (e: KeyboardEvent) => {
+      if (typing(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (CAM_KEYS.has(e.code)) {
+        keys.current.add(e.code);
+        if (e.code.startsWith("Arrow") || e.code.startsWith("Page")) e.preventDefault(); // 화면 스크롤 대신
+      }
+    };
+    const up = (e: KeyboardEvent) => keys.current.delete(e.code);
+    const clear = () => keys.current.clear();
+    window.addEventListener("keydown", down);
+    window.addEventListener("keyup", up);
+    window.addEventListener("blur", clear);
+    return () => {
+      window.removeEventListener("keydown", down);
+      window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", clear);
+      clear();
+    };
+  }, [mode]);
 
   useEffect(() => {
     const host = gl.domElement.parentElement;
@@ -513,6 +546,36 @@ function CameraRig({ data }: { data: TerrainData }) {
       const next = cur + (zoomGoal.current - cur) * (1 - Math.exp(-12 * Math.min(dt, 0.1)));
       camera.position.sub(tg).multiplyScalar(next / Math.max(cur, 1e-3)).add(tg);
       if (Math.abs(next - zoomGoal.current) < zoomGoal.current * 0.002) zoomGoal.current = null;
+    }
+    // 키보드 시점 조작 (지구본 앱처럼): WASD·방향키 = 앞뒤·좌우 이동, Q/E = 회전, R/F = 기울기, +/−·PageUp/PageDown = 확대·축소, Shift = 3배 빠르게
+    const k = keys.current;
+    if (mode !== "walk" && k.size && controls.current) {
+      const tg = controls.current.target;
+      const off = camera.position.clone().sub(tg);
+      const dist = off.length();
+      const step = Math.min(dt, 0.1) * (k.has("ShiftLeft") || k.has("ShiftRight") ? 3 : 1);
+      const on = (...c: string[]) => (c.some((x) => k.has(x)) ? 1 : 0);
+      const fwdIn = on("KeyW", "ArrowUp") - on("KeyS", "ArrowDown");
+      const sideIn = on("KeyD", "ArrowRight") - on("KeyA", "ArrowLeft");
+      if (fwdIn || sideIn) {
+        const fwd = new THREE.Vector3(-off.x, 0, -off.z).normalize();
+        const right = new THREE.Vector3(-fwd.z, 0, fwd.x);
+        const mv = fwd.multiplyScalar(fwdIn).addScaledVector(right, sideIn).normalize().multiplyScalar(Math.max(40, dist * 0.7) * step);
+        tg.add(mv);
+        // 바라보는 점은 지면을 따라 (산을 넘어가면 같이 올라감)
+        tg.y += (terrainHeight(data, tg.x, tg.z) - tg.y) * Math.min(1, step * 5);
+      }
+      const sph = new THREE.Spherical().setFromVector3(off);
+      sph.theta += (on("KeyQ") - on("KeyE")) * 1.1 * step;
+      sph.phi = THREE.MathUtils.clamp(sph.phi + (on("KeyF") - on("KeyR")) * 0.8 * step, 0.08, Math.PI / 2 - 0.02);
+      const zIn = on("Equal", "NumpadAdd", "PageUp") - on("Minus", "NumpadSubtract", "PageDown");
+      if (zIn) {
+        sph.radius = THREE.MathUtils.clamp(sph.radius * Math.exp(-zIn * 1.6 * step), 30, 25000);
+        zoomGoal.current = null;
+      }
+      camera.position.copy(tg).add(off.setFromSpherical(sph));
+      controls.current.update();
+      anim.current = null;
     }
     // 자유 시점에서도 카메라가 땅속으로 들어가지 않게 (지면 + 3 m)
     if (mode !== "walk") {
