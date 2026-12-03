@@ -281,8 +281,40 @@ export class PartBuilder {
     geo.dispose();
   }
 
+  /**
+   * 외곽선 법선을 **조각 사이에서도** 한 번 더 맞춤 (v2.31): 같은 자리·같은 뼈 묶음의 정점은 어느 조각에서 왔든 같은 방향으로 부풀어
+   * 잉크 테가 이음매에서 갈라지지 않게. 같은 자리라도 뼈 묶음이 다르면(예: 옷자락과 바지) 따로 움직이므로 섞지 않음
+   */
+  private smoothInk() {
+    const key = (i: number) =>
+      `${this.pos[i * 3].toFixed(4)},${this.pos[i * 3 + 1].toFixed(4)},${this.pos[i * 3 + 2].toFixed(4)}|${this.si.slice(i * 4, i * 4 + 4).join(",")}|${this.sw
+        .slice(i * 4, i * 4 + 4)
+        .map((v) => v.toFixed(2))
+        .join(",")}`;
+    const n = this.pos.length / 3;
+    const acc = new Map<string, [number, number, number]>();
+    const keys: string[] = new Array(n);
+    for (let i = 0; i < n; i++) {
+      const k = (keys[i] = key(i));
+      const a = acc.get(k);
+      if (a) {
+        a[0] += this.ink[i * 3];
+        a[1] += this.ink[i * 3 + 1];
+        a[2] += this.ink[i * 3 + 2];
+      } else acc.set(k, [this.ink[i * 3], this.ink[i * 3 + 1], this.ink[i * 3 + 2]]);
+    }
+    for (let i = 0; i < n; i++) {
+      const [x, y, z] = acc.get(keys[i])!;
+      const l = Math.hypot(x, y, z) || 1;
+      this.ink[i * 3] = x / l;
+      this.ink[i * 3 + 1] = y / l;
+      this.ink[i * 3 + 2] = z / l;
+    }
+  }
+
   /** 하나의 BufferGeometry 로 (스키닝 속성 포함) */
   build() {
+    this.smoothInk();
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
@@ -355,7 +387,7 @@ function sculpt(x: number, y: number, z: number): [number, number, number] {
  * 삼각형을 자르지 않고 정점을 가라앉혀 경계를 만들므로 머리카락 선·수염·모자 테가 톱니 없이 매끈하다.
  * 세 정점이 모두 가라앉은 삼각형은 버림 (삼각형 예산)
  */
-function headShell(h: HeadFrame, inflate: number, mask?: (x: number, y: number, z: number) => number, seg = 22) {
+function headShell(h: HeadFrame, inflate: number, mask?: (x: number, y: number, z: number) => number, seg = 19) {
   const g = new THREE.SphereGeometry(1, seg, Math.round(seg * 0.7));
   const p = g.attributes.position;
   const m = new Float32Array(p.count);
@@ -381,7 +413,7 @@ function headShell(h: HeadFrame, inflate: number, mask?: (x: number, y: number, 
 /** 두상 타원을 따라 감는 띠 (끈·테): 높이 y(단위), 두께 hgt(m), 바깥으로 off(m) */
 function headBand(h: HeadFrame, y: number, hgt: number, off: number, open = true, thetaStart = 0, thetaLen = Math.PI * 2) {
   const s = Math.sqrt(Math.max(0.05, 1 - y * y));
-  const g = new THREE.CylinderGeometry(1, 1, hgt, 24, 1, open, thetaStart, thetaLen);
+  const g = new THREE.CylinderGeometry(1, 1, hgt, 20, 1, open, thetaStart, thetaLen);
   g.scale(h.a * s * (1 - 0.3 * ss(-0.05, -0.95, y)) + off, 1, h.d * s + off);
   return g;
 }
@@ -490,17 +522,17 @@ function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
       const rx = h.a + 0.015;
       const rz = h.d + 0.015;
       const rot = new THREE.Euler(-tilt, 0, 0);
-      const side = new THREE.CylinderGeometry(safari ? 0.93 : 0.9, 1, wall, 28, 1, true);
+      const side = new THREE.CylinderGeometry(safari ? 0.93 : 0.9, 1, wall, 20, 1, true);
       side.scale(rx, 1, rz);
       b.put(side, c, "head", bandC.clone().add(V(0, wall / 2 - 0.004, 0)), rot);
-      const dome = new THREE.SphereGeometry(1, 28, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+      const dome = new THREE.SphereGeometry(1, 20, 5, 0, Math.PI * 2, 0, Math.PI / 2);
       dome.scale(rx * (safari ? 0.93 : 0.9), (safari ? 0.24 : 0.3) * h.b, rz * (safari ? 0.93 : 0.9));
       b.put(dome, c, "head", bandC.clone().add(V(0, wall - 0.004, 0)), rot);
       if (safari) b.put(headBand(h, 0, 0.016, 0.018, false), shade(c, 0.72), "head", bandC.clone().add(V(0, 0.01, 0)), rot); // 띠
       // 챙: 안쪽은 크라운에 붙고 바깥으로 갈수록 아래로 (얇은 원뿔대, 닫힌 도형)
       const reach = safari ? 0.062 : 0.05;
       const droop = safari ? 0.012 : 0.03;
-      const brim = new THREE.CylinderGeometry(1, (1 + reach / rx) * 1.0, droop + 0.006, 30);
+      const brim = new THREE.CylinderGeometry(1, (1 + reach / rx) * 1.0, droop + 0.006, 22);
       brim.scale(rx, 1, rz);
       b.put(brim, c, "head", bandC.clone().add(V(0, -droop / 2 - 0.002, 0)), rot);
     }
@@ -508,7 +540,7 @@ function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
   // 헬멧: 두상을 2.2 cm 부풀린 껍질(이마 위~뒤통수) + 테 + 통풍구
   if (helmet) {
     const line = (z: number) => -0.12 + 0.46 * ss(-0.9, 0.9, z);
-    b.put(headShell(h, 0.022, (x, y, z) => ss(line(z) - 0.03, line(z) + 0.01, y)), w.safety.c, "head", h.c);
+    b.put(headShell(h, 0.022, (x, y, z) => ss(line(z) - 0.03, line(z) + 0.01, y), 16), w.safety.c, "head", h.c);
     const tilt = Math.atan2((line(1) - line(-1)) * h.b, 2 * h.d);
     const my = (line(1) + line(-1)) / 2;
     b.put(headBand(h, my + 0.04, 0.012, 0.024, false), shade(w.safety.c, 0.7), "head", at(0, my + 0.04, 0), new THREE.Euler(-tilt, 0, 0));
@@ -552,7 +584,7 @@ function limbTube(
   b.tube(rings, seg);
   // 관절 구: 무릎·팔꿈치 자리를 아래 뼈에 붙은 공으로 채움 → 굽혀도 살이 꺾이거나 가늘어지지 않음 (공은 관절 중심이라 돌아도 제자리)
   const near = prof.reduce((best, p) => (Math.abs(p[0] - tm) < Math.abs(best[0] - tm) ? p : best));
-  b.put(new THREE.SphereGeometry(near[1] * 1.02, seg, 5), near[2], bones[1], M.clone());
+  b.put(new THREE.SphereGeometry(near[1] * 0.96, 6, 4), near[2], bones[1], M.clone()); // v2.31: 1.02 → 0.96 (공의 잉크 테가 무릎에서 가시처럼 삐져나오던 것)
 }
 
 // ------------------------------------------------------------------ slot_torso
@@ -616,37 +648,65 @@ function slotTorso(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
     ring(y, rx, rz, y > hem ? shirt : pants, y > hem);
   }
   b.tube(rings, 10);
-  // 옷자락: 엉덩이 둘레로 살짝 벌어지는 천 (뒤가 조금 더 김) — 선이 긴 실루엣
+  // 옷자락 (v2.31 다시 만듦 — 진우님 "상의가 골반·엉덩이에서 어색하게 이어지고 찢어진다"):
+  // 예전엔 위아래가 뚫린 원통 한 장을 몸통 밖에 따로 붙이고 아래쪽을 허벅지에 75~90 % 묶어서
+  //  ① 걸을 때 좌우 천이 반대로 끌려 가운데가 찢어지듯 벌어지고 ② 뚫린 아래 테에는 잉크 외곽선이 없어 '만들다 만' 조각처럼 보였다.
+  // 이제는 몸통 안쪽(옷자락 3 cm 위)에서 시작해 → 옷자락 → 엉덩이를 덮으며 살짝 벌어지는 밑단 → 안쪽으로 접힌 단(두께) → 바닥까지 닫힌 한 덩어리.
+  // 가중치는 골반(hips) 중심, 밑단만 허벅지에 최대 30 % (다리를 내디디면 천이 살짝 밀리기만 함). 뒤는 엉덩이를 덮게 조금 더 김
   {
     const zh = zone(hem / k);
-    const r0 = (jacketOn ? 0.158 : 0.15) * fat * (f ? 1.04 : 1) * zh.sx;
-    const g = new THREE.CylinderGeometry(r0, r0 * (jacketOn ? 1.12 : 1.06), jacketOn ? 0.09 : 0.05, 12, 1, true);
-    const pz = g.attributes.position;
-    for (let i = 0; i < pz.count; i++) if (pz.getY(i) < 0 && pz.getZ(i) < 0) pz.setY(i, pz.getY(i) - 0.035 * (-pz.getZ(i) / r0));
-    g.computeVertexNormals();
-    // 옷자락이 다리를 따라 움직이게: 왼쪽 천은 왼 허벅지, 오른쪽은 오른 허벅지에 (아래로 갈수록 많이) 묶음
-    // → 다리를 앞뒤로 내디뎌도 허벅지가 천을 뚫지 않고 천이 밀려 나감
-    const hgt = jacketOn ? 0.09 : 0.05;
+    const hgt = jacketOn ? 0.1 : 0.05;
+    const flare = jacketOn ? 1.1 : 1.05;
+    const r0 = (jacketOn ? 0.162 : 0.152) * fat * (f ? 1.04 : 1) * zh.sx;
+    const kz = (jacketOn ? 0.8 : 0.76) * zh.sz / zh.sx;
+    const cz = 0.004 + zh.dz;
+    const seg = 12;
     const R = b.rig.index;
-    const si: number[] = [], sw: number[] = [], cl: number[] = [];
     const sc = new THREE.Color(shade(shirt, 0.94));
-    for (let i = 0; i < pz.count; i++) {
-      const xs = pz.getX(i) / r0;
-      const down = THREE.MathUtils.clamp(0.5 - pz.getY(i) / hgt, 0, 1.4); // 0 = 위 테(몸에 붙음) → 1 = 아래 끝
-      // 뒤쪽 천은 뒤로 뻗는 다리에 더 많이 끌려감 (엉덩이 아래)
-      // 겉옷만 (티셔츠 옷자락은 고관절보다 위라 다리를 따라가면 오히려 반대로 움직임)
-      const k2 = !jacketOn ? 0 : Math.min(0.9, 0.75 * down * (pz.getZ(i) < 0 ? 1 + 0.7 * Math.min(1, -pz.getZ(i) / r0) : 1));
-      const wl = k2 * ss(0.35, -0.35, xs);
-      const wr = k2 * ss(-0.35, 0.35, xs);
+    const lip = new THREE.Color(shade(shirt, 0.62));
+    // [y(위 기준 아래로), 반지름 배율, 뒤쪽 처짐 배율, 색]
+    const rows: [number, number, number, THREE.Color][] = [
+      [hem + 0.03, 0.9, 0, sc],
+      [hem, 1, 0, sc],
+      [hem - hgt * 0.6, 1 + (flare - 1) * 0.7, 0.6, sc],
+      [hem - hgt, flare, 1, sc],
+      [hem - hgt + 0.012, flare * 0.9, 1, lip],
+    ];
+    const pos: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], idx: number[] = [];
+    const vert = (x: number, y: number, z: number, cc: THREE.Color, down: number) => {
+      pos.push(x, y, z);
+      col.push(cc.r, cc.g, cc.b);
+      // 겉옷만 밑단을 다리 쪽으로 조금 (티셔츠 옷자락은 고관절보다 위라 허리에만)
+      const k2 = jacketOn ? 0.3 * down * (z < cz ? 1.2 : 1) : 0;
+      const xs = x / r0;
+      const wl = k2 * ss(0.35, -0.35, xs), wr = k2 * ss(-0.35, 0.35, xs);
       si.push(R.hips, R.thigh_L, R.thigh_R, 0);
       sw.push(1 - wl - wr, wl, wr, 0);
-      cl.push(sc.r, sc.g, sc.b);
-    }
-    _m.compose(V(0, hem - (jacketOn ? 0.035 : 0.015), 0.004 + zh.dz), _q.identity(), V(1, 1, (jacketOn ? 0.8 : 0.76) * zh.sz / zh.sx));
-    g.applyMatrix4(_m);
-    g.setAttribute("color", new THREE.Float32BufferAttribute(cl, 3));
+    };
+    rows.forEach(([y, rk, sag, cc], ri) => {
+      for (let j = 0; j < seg; j++) {
+        const a = (j / seg) * Math.PI * 2;
+        const x = Math.sin(a) * r0 * rk, zz = Math.cos(a) * r0 * rk * kz;
+        const back = zz < 0 ? -zz / (r0 * kz) : 0;
+        vert(x, y - 0.035 * back * sag, cz + zz, cc, ri / (rows.length - 2));
+      }
+    });
+    for (let i = 0; i + 1 < rows.length; i++)
+      for (let j = 0; j < seg; j++) {
+        const a0 = i * seg + j, b0 = i * seg + ((j + 1) % seg), c0 = a0 + seg, d0 = b0 + seg;
+        idx.push(a0, c0, b0, b0, c0, d0);
+      }
+    const ctr = pos.length / 3;
+    vert(0, hem - hgt + 0.03, cz, lip, 1);
+    const last = (rows.length - 1) * seg;
+    for (let j = 0; j < seg; j++) idx.push(ctr, last + ((j + 1) % seg), last + j);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     g.setAttribute("skinIndex", new THREE.Float32BufferAttribute(si, 4));
     g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+    g.setIndex(idx);
+    g.computeVertexNormals();
     b.addSkinned(g);
   }
   if (!jacketOn) b.put(new THREE.TorusGeometry(1, 0.1, 3, 14), shade(pants, 0.7), "hips", V(0, J.hips.y + 0.012, 0.004), new THREE.Euler(Math.PI / 2, 0, 0), V(0.148 * B.hip, 0.106 * B.hip, 0.12));
@@ -659,8 +719,8 @@ function slotTorso(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
   if (kind === "shell") b.put(new THREE.TorusGeometry(0.075, 0.03, 4, 8, Math.PI), c, "chest", J.neck.clone().add(V(0, -0.02, -0.05)), new THREE.Euler(-0.5, 0, 0));
   if (kind === "soft" || kind === "wind") b.put(new THREE.CylinderGeometry(0.055, 0.07, 0.06, 8, 1, true), c, "chest", J.neck.clone().add(V(0, -0.025, 0)));
   if (puff)
-    [-0.13, 0.0, 0.12].forEach((dy) =>
-      b.put(new THREE.TorusGeometry(1, 0.08, 3, 14), shade(c, 0.8), "chest", V(0, J.chest.y + dy, 0.004), new THREE.Euler(Math.PI / 2, 0, 0), V(0.16 * fat * B.chest, 0.115 * fat * B.chestD, 0.1))
+    [-0.11, 0.07].forEach((dy) =>
+      b.put(new THREE.TorusGeometry(1, 0.08, 3, 8), shade(c, 0.8), "chest", V(0, J.chest.y + dy, 0.004), new THREE.Euler(Math.PI / 2, 0, 0), V(0.16 * fat * B.chest, 0.115 * fat * B.chestD, 0.1))
     );
 
   // 알파인 클래식 세트: 멜빵 두 줄 (옷자락 위 → 어깨 너머)
@@ -691,7 +751,7 @@ function slotTorso(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
     limbTube(b, A.clone().add(V(sd === "L" ? 0.025 : -0.025, -0.035, 0)), M, Cw, [`upperarm_${sd}`, `forearm_${sd}`], prof, 0.95, 7);
     // 손: 작은 벙어리장갑 모양 + 엄지 (하네스를 차면 장갑)
     const hc = harness ? DARK : skin;
-    b.put(new THREE.SphereGeometry(1, 8, 6), hc, `hand_${sd}`, Cw.clone().add(V(0, -0.045, 0.004)), null, V(0.022, 0.048, 0.036).multiplyScalar(S.handR / 0.047));
+    b.put(new THREE.SphereGeometry(1, 6, 5), hc, `hand_${sd}`, Cw.clone().add(V(0, -0.045, 0.004)), null, V(0.022, 0.048, 0.036).multiplyScalar(S.handR / 0.047));
     b.put(new THREE.SphereGeometry(1, 6, 4), hc, `hand_${sd}`, Cw.clone().add(V(sd === "L" ? 0.012 : -0.012, -0.03, 0.03)), new THREE.Euler(0.5, 0, 0), V(0.012, 0.022, 0.012));
     // 스틱 (pole 뼈): 손잡이(보조색, 손 안) → 대 → 바스켓 → 끝. 매 프레임 끝이 땅을 향하게 겨눔(poseRig.aimPole)
     if (w.poles.kind !== "none") {
@@ -755,17 +815,17 @@ function slotLegs(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
       prof.length = 0;
       const R = (r: number) => r * tr + 0.022;
       const q = shade(pants, 0.78);
-      prof.push([-0.04, R(0.07), pants], [0.06, R(0.082), pants], [0.17, R(0.084), pants], [0.19, R(0.078), q], [0.21, R(0.084), pants], [0.34, R(0.076), pants], [0.36, R(0.07), q], [0.38, R(0.074), pants]);
+      prof.push([-0.04, R(0.07), pants], [0.06, R(0.082), pants], [0.2, R(0.084), pants], [0.34, R(0.076), pants], [0.36, R(0.07), q], [0.38, R(0.074), pants]); // v2.31: 허벅지 누빔 골 한 줄 뺌 (삼각형 예산)
       prof.push([0.52, R(0.064), pants], [0.62, R(0.066), pants], [0.64, R(0.06), q], [0.66, R(0.064), pants], [0.84, 0.072, pants], [0.97, 0.074, pants], [0.97, 0.074, shade(pants, 0.7)], [1.0, 0.074, shade(pants, 0.7)]);
     } else if (shorts) prof.push([0.4, 0.07 * tr, shade(pants, 0.86)], [0.4, 0.06 * tr, skin], [0.48, 0.054 * tr, skin], [0.53, 0.052 * tr, skin], [0.62, 0.059 * tr, skin], [0.72, 0.056 * tr, skin], [0.87, 0.042 * tr, skin], [1.0, 0.036 * tr, skin]);
     // 긴 바지: 등산 바지처럼 아래가 곧게 떨어지고 밑단(반지름 약 6 cm)이 신발·중등산화 목(4.4~5 cm)을 바깥에서 덮음
     else prof.push([0.48, 0.058 * tr + loose, pants], [0.53, 0.056 * tr + loose, pants], [0.62, 0.061 * tr + loose, pants], [0.74, Math.max(0.058 * tr + loose, 0.056), pants], [0.88, 0.058, pants], [0.97, 0.062, pants], [0.97, 0.062, shade(pants, 0.8)], [1.0, 0.063, shade(pants, 0.8)]);
     limbTube(b, A.clone().add(V(sd === "L" ? 0.02 : -0.02, 0, 0)), M, C, [`thigh_${sd}`, `shin_${sd}`], prof, 0.94, 8, "hips");
-    if (harness) b.put(new THREE.TorusGeometry(S.thighR * 1.12, 0.012, 3, 10), w.safety.c2, `thigh_${sd}`, A.clone().lerp(M, 0.16), new THREE.Euler(Math.PI / 2 + 0.25, 0, 0));
+    if (harness) b.put(new THREE.TorusGeometry(S.thighR * 1.12, 0.012, 3, 8), w.safety.c2, `thigh_${sd}`, A.clone().lerp(M, 0.16), new THREE.Euler(Math.PI / 2 + 0.25, 0, 0));
   }
   if (harness) {
     // 허리띠
-    b.put(new THREE.TorusGeometry(1, 0.13, 3, 14), w.safety.c2, "hips", J.hips.clone().add(V(0, 0.06, 0.004)), new THREE.Euler(Math.PI / 2, 0, 0), V(0.16 * S.shape.hip, 0.115 * S.shape.hip, 0.2));
+    b.put(new THREE.TorusGeometry(1, 0.13, 3, 10), w.safety.c2, "hips", J.hips.clone().add(V(0, 0.06, 0.004)), new THREE.Euler(Math.PI / 2, 0, 0), V(0.16 * S.shape.hip, 0.115 * S.shape.hip, 0.2));
     // 랜야드 두 줄: 아래 끝은 하네스(hips), 위 끝은 카라비너(clip_A/B) — 길이가 늘어나는 끈
     const tie = J.hips.clone().add(V(0, 0.02, 0.11 * S.shape.hip));
     for (const clip of ["clip_A", "clip_B"] as const) {
@@ -783,96 +843,166 @@ function slotLegs(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
 
 // ------------------------------------------------------------------ slot_feet
 /**
- * 신발 (종류별 실제 모양):
- * - sneaker  기본 운동화: 낮은 갑피, 얇고 평평한 흰 밑창, 둥근 앞코, 신발끈
- * - runner   HOKA Speedgoat: 아주 두꺼운 쿠션 미드솔(앞뒤가 들린 로커), 낮은 목
- * - hiker    경등산화 Salomon X Ultra: 낮지만 조금 높은 목, 굵은 홈 밑창, 앞코 범퍼, 뒤꿈치 지지대
- * - mid      중등산화 Merrell Moab Mid·LOWA Renegade: 발목까지 올라오는 두툼한 목(패드), 끈 고리, 두꺼운 밑창, 앞코 덧댐 (LOWA 는 누벅 가죽 결)
- *            SCARPA Zodiac: 중등산화 + 어프로치 고무 테
- * - approach La Sportiva TX4: 낮은 목, 앞코부터 옆까지 감싼 고무 테, 평평한 등반용 밑창, 앞코까지 이어진 끈
+ * 신발 (v2.31 다시 만듦 — 진우님 "신발 모양이 어색하다, 실제 등산화 모양으로"):
+ * 발바닥 윤곽(뒤꿈치 둥글게 · 아치에서 잘록 · 앞볼 넓게 · 엄지 쪽으로 살짝 휜 '바나나 라스트')을 높이별로 쌓은
+ * **한 덩어리 로프트**(밑창 → 미드솔 → 갑피 → 발목 칼라)라 이음매·외곽선 끊김이 없다.
+ *  - 밑창: 아래 테두리를 짝/홀 정점마다 높낮이를 줘 옆에서 러그(톱니)가 보임, 앞코는 위로 휨(토 스프링), 뒤꿈치는 비스듬히 깎음
+ *  - 갑피: 앞코(토 박스)는 낮고 둥글게, 발등을 따라 올라가 발목에서 칼라로. 높이마다 앞 끝이 뒤로 물러나 발등 경사가 생김
+ *  - 색은 정점 색으로만(삼각형 추가 없음): 앞코 고무 범퍼 · 어프로치 고무 테(러버 랜드) · 뒤꿈치 힐컵 · 칼라 패드 · 신발 입구 안쪽
+ *  - 끈: 발등 위 가로줄 몇 개(중등산화는 칼라 쪽 금속 고리 한 쌍 더)
+ * 종류별: sneaker(낮고 흰 평평한 밑창) · runner(두꺼운 로커 미드솔) · hiker(로우컷 러그 밑창 + 범퍼 + 힐컵) ·
+ *        mid(발목을 감싸는 미드컷 칼라, 앞뒤가 높고 복사뼈 쪽이 낮은 곡선) · approach(로우컷 + 고무 테 + 앞코 클라이밍 존)
  */
 function slotFeet(b: PartBuilder, w: Record<Slot, Worn>) {
   const S = b.rig.spec;
   const { kind, c, c2, id } = w.shoes;
   const L = S.footLen / 0.27;
-  const spec = {
-    sneaker: { sole: 0.022, mid: 0.014, up: 0.05, collar: 0.0, lug: false, rand: false, toeCap: false },
-    runner: { sole: 0.046, mid: 0.036, up: 0.05, collar: 0.0, lug: true, rand: false, toeCap: false },
-    hiker: { sole: 0.03, mid: 0.012, up: 0.058, collar: 0.03, lug: true, rand: false, toeCap: true },
-    mid: { sole: 0.034, mid: 0.014, up: 0.062, collar: 0.1, lug: true, rand: id === "scarpa_zodiac", toeCap: true },
-    approach: { sole: 0.026, mid: 0.008, up: 0.052, collar: 0.012, lug: false, rand: true, toeCap: false },
-  }[kind as "sneaker"] ?? { sole: 0.026, mid: 0.01, up: 0.055, collar: 0, lug: false, rand: false, toeCap: false };
-  const outsole = kind === "sneaker" ? c2 : DARK;
-  const midsole = kind === "runner" || kind === "sneaker" ? c2 : shade(c2, 1.1);
+  const R = b.rig.index;
+  type Spec = { out: number; sole: number; lug: number; collar: number; toeCap: boolean; rand: boolean; heelCup: boolean; spring: number; bevel: number };
+  const SPEC: Record<string, Spec> = {
+    sneaker: { out: 0.008, sole: 0.022, lug: 0, collar: 0.074, toeCap: false, rand: false, heelCup: false, spring: 0.008, bevel: 0.003 },
+    runner: { out: 0.008, sole: 0.044, lug: 0.004, collar: 0.074, toeCap: false, rand: false, heelCup: false, spring: 0.02, bevel: 0.012 },
+    hiker: { out: 0.014, sole: 0.03, lug: 0.006, collar: 0.08, toeCap: true, rand: false, heelCup: true, spring: 0.012, bevel: 0.006 },
+    mid: { out: 0.016, sole: 0.034, lug: 0.007, collar: 0.14, toeCap: true, rand: id === "scarpa_zodiac", heelCup: true, spring: 0.012, bevel: 0.006 },
+    approach: { out: 0.016, sole: 0.026, lug: 0.004, collar: 0.075, toeCap: false, rand: true, heelCup: false, spring: 0.01, bevel: 0.004 },
+  };
+  const sp = SPEC[kind] ?? SPEC.sneaker;
+  const outsole = kind === "sneaker" ? shade(c2, 0.92) : DARK;
+  // 미드솔: 러닝화·운동화는 보조색, 등산화는 짙은 아웃솔 위 밝은 회갈색 띠 (보조색이 짙어도 밑창 두 겹이 읽히게)
+  const c2l = new THREE.Color(c2);
+  const midsole = kind === "runner" || kind === "sneaker" ? c2 : c2l.r + c2l.g + c2l.b < 0.6 ? "#8a8276" : kind === "approach" ? shade(c2, 0.85) : shade(c2, 1.15);
+  const bumper = kind === "approach" || sp.rand ? c2 : shade(c2, 1.1);
+  const inner = shade(c, 0.4);
+  const pad = shade(c, 0.72);
+  const zH = -0.066 * L; // 뒤꿈치 끝
+  const zT = 0.21 * L; // 앞코 끝
+  // 발바닥 반폭 (t: 0 뒤꿈치 → 1 앞코)
+  const halfW = (t: number) => 0.035 + 0.006 * ss(0, 0.22, t) - 0.004 * ss(0.22, 0.45, t) * (1 - ss(0.45, 0.68, t)) + 0.012 * ss(0.45, 0.7, t) - 0.009 * ss(0.82, 1, t);
+  const N = 12;
   for (const sd of ["L", "R"] as const) {
-    const x = S.joint[`foot_${sd}`].x;
+    const x0 = S.joint[`foot_${sd}`].x;
+    const med = sd === "L" ? 1 : -1; // 엄지(안쪽) 방향 +x 부호
     const fb: BoneName = `foot_${sd}`;
     const tb: BoneName = `toe_${sd}`;
-    const ring = (z: number, y: number, rx: number, ry: number, col: string): Ring => ({ c: V(x, y, z * L), rx, rz: ry, col, b0: fb, b1: tb, w: ss(0.09 * L, 0.15 * L, z * L) });
-    const base = spec.sole;
-    // 갑피: 뒤꿈치 → 발목 → 발등 → 앞코 (위아래 반지름이 높이)
-    const u = spec.up;
-    const rings: Ring[] = [
-      ring(-0.06, base + u * 0.48, 0.038, u * 0.42, c),
-      ring(-0.035, base + u * 0.55, 0.045, u * 0.55, c),
-      ring(0.02, base + u * 0.58, 0.049, u * 0.58, c),
-      ring(0.09, base + u * 0.45, 0.051, u * 0.42, c),
-    ];
-    if (spec.toeCap || spec.rand) rings.push(ring(0.12, base + u * 0.36, 0.05, u * 0.34, c), ring(0.12, base + u * 0.36, 0.0505, u * 0.345, c2));
-    rings.push(ring(0.155, base + u * 0.3, 0.047, u * 0.27, spec.toeCap || spec.rand ? c2 : c), ring(0.2, base + u * 0.22, 0.034, u * 0.18, spec.toeCap || spec.rand ? c2 : c));
-    b.tube(rings, 8);
-    // 갑피 윗면 높이(z 에서): 고리 중심 + 세로 반지름을 선형 보간 → 끈·덧댐을 표면에 정확히 얹음
-    const topAt = (zm: number) => {
-      const top = rings.map((r) => [r.c.z, r.c.y + r.rz] as const);
-      for (let i = 0; i + 1 < top.length; i++)
-        if (zm <= top[i + 1][0]) {
-          const t = THREE.MathUtils.clamp((zm - top[i][0]) / Math.max(1e-6, top[i + 1][0] - top[i][0]), 0, 1);
-          return top[i][1] + (top[i + 1][1] - top[i][1]) * t;
-        }
-      return top[top.length - 1][1];
+    const sb: BoneName = `shin_${sd}`;
+    const base = sp.sole;
+    // 높이별 단면: [y, 앞 끝 z, 뒤 끝 z, 폭 배율, 색 함수 이름, 들뜸]
+    type Slice = { y: number; zf: number; zb: number; wk: number; col: (z: number, a: number) => string; lugs?: boolean };
+    const solid = (col: string) => () => col;
+    const upperCol = (yRel: number) => (z: number, a: number) => {
+      const heel = z < zH + 0.035 * L && Math.abs(Math.sin(a)) < 0.75;
+      if (sp.rand && yRel < 0.03) return bumper; // 고무 테: 갑피 아래 둘레 전체
+      if ((sp.toeCap || sp.rand) && yRel < 0.032 && z > 0.135 * L) return bumper; // 앞코 범퍼
+      if (sp.heelCup && heel && yRel < 0.05) return shade(c2, 1.15); // 힐컵
+      return c;
     };
-    // 신발 입구: 발목을 두르는 패드 테 (맨다리·짧은 목일 때 발목이 신발 속으로 들어가는 경계를 깔끔하게)
-    if (spec.collar < 0.05)
-      b.put(new THREE.TorusGeometry(1, 0.16, 3, 12), shade(c, 0.72), fb, V(x, base + u * 1.0 + spec.collar * 0.6, -0.014), new THREE.Euler(Math.PI / 2 + 0.12, 0, 0), V(0.04, 0.045, 0.045));
-    // 밑창: 미드솔(밝은) + 아웃솔(짙은), 러닝화는 앞뒤가 들린 로커
-    const len = 0.275 * L;
-    const midG = new THREE.CylinderGeometry(1, 1, spec.mid, 10);
-    midG.scale(0.052, 1, len / 2);
-    b.put(midG, midsole, fb, V(x, spec.sole - spec.mid / 2, 0.07 * L), kind === "runner" ? new THREE.Euler(-0.04, 0, 0) : null);
-    const outG = new THREE.CylinderGeometry(1, 1, spec.sole - spec.mid, 10);
-    outG.scale(0.054, 1, len / 2 + 0.004);
-    b.put(outG, outsole, fb, V(x, (spec.sole - spec.mid) / 2, 0.07 * L));
-    if (spec.lug) for (const z of [-0.04, 0.02, 0.08, 0.14]) b.put(new THREE.BoxGeometry(0.1, 0.008, 0.016), DARK, z > 0.1 ? tb : fb, V(x, 0.002, z * L)); // 홈 무늬
-    if (spec.rand) {
-      const randG = new THREE.CylinderGeometry(1, 1, 0.024, 12, 1, true);
-      randG.scale(0.054, 1, len / 2 + 0.006);
-      b.put(randG, c2, fb, V(x, spec.sole + 0.01, 0.07 * L)); // 고무 테
-    }
-    // 신발끈: 발등 곡면을 따라 짧은 가로줄 몇 개 (어프로치화는 앞코 가까이까지)
-    const laceZ = kind === "approach" ? [0.02, 0.055, 0.09, 0.125] : [0.02, 0.05, 0.08];
-    for (const z of laceZ) {
-      const zm = z * L;
-      b.put(new THREE.BoxGeometry(0.026, 0.006, 0.008), kind === "mid" ? shade(c2, 1.4) : "#e8e4da", zm > 0.1 * L ? tb : fb, V(x, topAt(zm) - 0.0028, zm));
-    }
-    // 목: 경등산화 조금, 중등산화는 발목 위까지 두툼하게(패드 테)
-    if (spec.collar > 0) {
-      const top = base + u + spec.collar;
-      b.tube(
-        [
-          // 아래는 발(foot), 위 테는 정강이와 반반 → 발을 굽혀도 목이 바지 밑단(반지름 약 5.8 cm) 밖으로 튀어나오지 않음
-          { c: V(x, base + u * 0.7, -0.01), rx: 0.05, rz: 0.054, col: c, b0: fb },
-          { c: V(x, top, -0.004), rx: 0.044, rz: 0.046, col: c, b0: fb, b1: `shin_${sd}`, w: 0.5 },
-          { c: V(x, top + 0.012, -0.004), rx: 0.046, rz: 0.048, col: shade(c, 0.75), b0: fb, b1: `shin_${sd}`, w: 0.5 },
-        ],
-        10,
-        false,
-        true
+    const top = base + sp.collar;
+    const slices: Slice[] = [
+      { y: 0, zf: zT - 0.006, zb: zH + 0.006, wk: 0.93, col: solid(outsole), lugs: sp.lug > 0 },
+      { y: sp.out, zf: zT, zb: zH, wk: 1, col: solid(outsole) },
+      { y: sp.out, zf: zT, zb: zH, wk: 1, col: solid(midsole) },
+      { y: base, zf: zT - 0.002, zb: zH + 0.001, wk: 0.985, col: solid(midsole) },
+      { y: base, zf: zT - 0.002, zb: zH + 0.001, wk: 0.985, col: upperCol(0) },
+      // 토 박스: 앞코가 뭉툭하고 둥글게 (높이 4.5 cm 까지 거의 수직으로 올라가 위에서 둥글게 덮임)
+      { y: base + 0.028, zf: zT - 0.012, zb: zH + 0.002, wk: 0.99, col: upperCol(0.028) },
+      { y: base + 0.045, zf: 0.165 * L, zb: zH + 0.003, wk: 0.95, col: upperCol(0.045) },
+      // 발등: 끈 자리를 따라 발목으로 올라감
+      { y: base + 0.062, zf: 0.105 * L, zb: zH + 0.005, wk: 0.92, col: upperCol(0.062) },
+    ];
+    if (sp.collar > 0.1) {
+      // 미드컷: 복사뼈를 덮고 발목을 감싸 올라감 (칼라 반폭 약 4.6 cm — 양말·정강이보다 굵고, 긴 바지 밑단 6 cm 안)
+      slices.push(
+        { y: base + 0.085, zf: 0.07 * L, zb: zH + 0.01, wk: 1.02, col: upperCol(0.085) },
+        { y: top - 0.022, zf: 0.052 * L, zb: -0.054 * L, wk: 1.12, col: () => c },
+        { y: top - 0.022, zf: 0.052 * L, zb: -0.054 * L, wk: 1.12, col: () => pad },
+        { y: top, zf: 0.056 * L, zb: -0.058 * L, wk: 1.16, col: () => pad }
+      );
+    } else {
+      slices.push(
+        { y: top - 0.008, zf: 0.06 * L, zb: zH + 0.01, wk: 0.95, col: upperCol(0.07) },
+        { y: top - 0.008, zf: 0.06 * L, zb: zH + 0.01, wk: 0.95, col: () => pad },
+        { y: top, zf: 0.055 * L, zb: zH + 0.012, wk: 0.97, col: () => pad }
       );
     }
-    if (kind === "hiker") b.put(new THREE.BoxGeometry(0.07, 0.026, 0.02), c2, fb, V(x, base + 0.016, -0.068 * L)); // 뒤꿈치 지지대 (갑피 폭 안)
+    const pos: number[] = [], col: number[] = [], si: number[] = [], sw: number[] = [], idx: number[] = [];
+    const cc = new THREE.Color();
+    const push = (x: number, y: number, z: number, colHex: string) => {
+      pos.push(x, y, z);
+      cc.set(colHex);
+      col.push(cc.r, cc.g, cc.b);
+      // 앞볼(발가락 관절) 앞은 toe 뼈, 칼라 윗부분은 정강이와 반반 (발을 굽혀도 바지 밑단 밖으로 튀어나오지 않게)
+      const wt = ss(0.09 * L, 0.15 * L, z);
+      const ws = sp.collar > 0.1 ? 0.5 * ss(base + 0.07, top, y) : 0;
+      si.push(R[fb], R[tb], R[sb], 0);
+      sw.push(1 - wt - ws, wt, ws, 0);
+    };
+    for (const sl of slices) {
+      for (let j = 0; j < N; j++) {
+        const a = (j / N) * Math.PI * 2;
+        const t = (1 - Math.cos(a)) / 2; // 0 뒤꿈치 → 1 앞코
+        const z = sl.zb + (sl.zf - sl.zb) * t;
+        const tf = (z - zH) / (zT - zH); // 발바닥 기준 위치 (폭 윤곽)
+        const x = x0 + Math.sin(a) * halfW(THREE.MathUtils.clamp(tf, 0, 1)) * sl.wk + med * 0.007 * ss(0.4, 0.95, tf);
+        let y = sl.y;
+        // 칼라 곡선: 앞(혀)·뒤(아킬레스)가 높고 복사뼈 쪽이 낮음
+        if (sl.y >= top - 0.023) y += (sp.collar > 0.1 ? 0.012 : 0.006) * Math.cos(a) ** 2 - 0.004;
+        if (sl.y < top - 0.023 && sl.y > base + 0.06) y += 0.006 * Math.max(0, -Math.cos(a)); // 뒤꿈치 쪽이 조금 높게
+        // 러그: 바닥 테두리 정점을 번갈아 들어 올림 (앞코 클라이밍 존은 매끈)
+        if (sl.lugs && j % 2 === 1 && !(kind === "approach" && tf > 0.7)) y += sp.lug;
+        // 토 스프링·뒤꿈치 깎음
+        y += sp.spring * ss(0.62, 1, tf) ** 1.5 * (sl.y < base + 0.04 ? 1 : 0.6);
+        if (sl.y <= sp.out) y += sp.bevel * ss(0.14, 0, tf);
+        push(x, y, z, sl.col(z, a));
+      }
+    }
+    for (let i = 0; i + 1 < slices.length; i++)
+      for (let j = 0; j < N; j++) {
+        const a0 = i * N + j, b0 = i * N + ((j + 1) % N), c0 = (i + 1) * N + j, d0 = (i + 1) * N + ((j + 1) % N);
+        idx.push(a0, c0, b0, b0, c0, d0);
+      }
+    // 바닥 (가운데 점 부채꼴) · 신발 입구 (안쪽으로 오목, 어두운 안감)
+    const bottom = pos.length / 3;
+    push(x0 + med * 0.004, 0.002, (zH + zT) / 2, outsole);
+    for (let j = 0; j < N; j++) idx.push(bottom, j, (j + 1) % N);
+    const last = (slices.length - 1) * N;
+    const lid = pos.length / 3;
+    push(x0, top - 0.02, -0.004, inner);
+    for (let j = 0; j < N; j++) idx.push(lid, last + ((j + 1) % N), last + j);
+    // 입구 바로 안쪽 테를 안감색으로 (칼라 위가 비어 보이게) — 마지막 단면을 복제하지 않고 정점 색만
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    g.setAttribute("skinIndex", new THREE.Float32BufferAttribute(si, 4));
+    g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    b.addSkinned(g);
+    // 끈: 발등 경사를 따라 가로줄 (어프로치는 앞코 가까이까지), 중등산화는 칼라 옆 금속 고리 한 쌍
+    const instep = (zm: number) => {
+      // 갑피 윗면 높이: 발등 단면들의 앞 끝(zf)과 높이를 이어 선형 보간
+      const pts = slices.slice(5).map((s2) => [s2.zf, s2.y] as const).sort((p1, p2) => p1[0] - p2[0]);
+      for (let i = 0; i + 1 < pts.length; i++)
+        if (zm <= pts[i + 1][0]) {
+          const t = THREE.MathUtils.clamp((zm - pts[i][0]) / Math.max(1e-6, pts[i + 1][0] - pts[i][0]), 0, 1);
+          return { y: pts[i + 1][1] + (pts[i][1] - pts[i + 1][1]) * t, slope: Math.atan2(pts[i][1] - pts[i + 1][1], pts[i + 1][0] - pts[i][0]) };
+        }
+      return { y: pts[pts.length - 1][1], slope: 0 };
+    };
+    const laceZ = kind === "approach" ? [0.035, 0.07, 0.1, 0.13] : kind === "mid" ? [0.045, 0.075, 0.1] : [0.045, 0.075, 0.105];
+    const lace = kind === "mid" || kind === "hiker" ? shade(c2, 1.6) : "#e8e4da";
+    for (const z of laceZ) {
+      const zm = z * L;
+      const st = instep(zm);
+      b.put(new THREE.BoxGeometry(0.03, 0.005, 0.009), lace, zm > 0.1 * L ? tb : fb, V(x0 + med * 0.004, st.y + 0.0005, zm), new THREE.Euler(-st.slope, 0, 0));
+    }
+    if (kind === "mid") {
+      // 칼라 앞 금속 고리 + 끈 (칼라처럼 발 55 % · 정강이 45 %)
+      _q.setFromEuler(new THREE.Euler(-0.5, 0, 0));
+      _m.compose(V(x0, top - 0.024, 0.05 * L), _q, V(1, 1, 1));
+      b.add(new THREE.BoxGeometry(0.05, 0.006, 0.008), "#9aa0a8", fb, _m.clone(), sb, () => 0.45);
+    }
   }
 }
-
 // ------------------------------------------------------------------ slot_pack
 /**
  * 배낭 (상품별 실제 모양):
@@ -980,10 +1110,10 @@ function slotPack(b: PartBuilder, w: Record<Slot, Worn>) {
   const front = (y: number) => -rzAt(y) * k; // 앞면(몸에서 먼 쪽) z
   if (id === "gregory_zulu30" || id === "osprey_stratos34") {
     // 위 덮개 (떠 있는 뚜껑, 보조색 띠)
-    const lid = new THREE.SphereGeometry(1, 12, 6);
+    const lid = new THREE.SphereGeometry(1, 10, 5);
     lid.scale(0.125 * k, 0.05 * k, 0.085 * k);
     b.put(lid, shade(c, 0.85), "pack", P(0, top + 0.03, -0.005 + arch(top)));
-    b.put(new THREE.TorusGeometry(1, 0.08, 3, 14), c2, "pack", P(0, top + 0.02, arch(top)), new THREE.Euler(Math.PI / 2, 0, 0), V(0.126 * k, 0.086 * k, 0.12)); // 덮개 테
+    b.put(new THREE.TorusGeometry(1, 0.08, 3, 8), c2, "pack", P(0, top + 0.02, arch(top)), new THREE.Euler(Math.PI / 2, 0, 0), V(0.126 * k, 0.086 * k, 0.12)); // 덮개 테
   }
   if (id === "deuter_speedlite") {
     // 앞면 X자 번지 줄 + 옆 그물 주머니
@@ -998,14 +1128,14 @@ function slotPack(b: PartBuilder, w: Record<Slot, Worn>) {
     b.put(new THREE.TorusGeometry(0.02, 0.005, 3, 8, Math.PI), c2, "pack", P(0, top + 0.005, -0.01)); // 손잡이 고리
   } else {
     // 앞면 신축 '쇼빗' 주머니 (몸통보다 짙은 그물색, 아래 2/3)
-    const sh = new THREE.SphereGeometry(1, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2);
+    const sh = new THREE.SphereGeometry(1, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2);
     sh.scale(0.11 * k, 0.03, 0.15 * k);
     b.put(sh, mesh, "pack", P(0, -0.06, front(-0.06) / k + 0.006 + arch(-0.06)), new THREE.Euler(-Math.PI / 2, 0, 0));
   }
   // 옆 그물 주머니 (데이팩 제외)
   if (id !== "pack15")
     for (const sx of [-1, 1]) {
-      const sp = new THREE.SphereGeometry(1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+      const sp = new THREE.SphereGeometry(1, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2);
       sp.scale(0.06 * k, 0.025, 0.08 * k);
       b.put(sp, mesh, "pack", P(sx * (prof[1][1] - 0.005), -0.13, -0.01), new THREE.Euler(0, 0, -sx * Math.PI / 2));
     }
@@ -1013,18 +1143,24 @@ function slotPack(b: PartBuilder, w: Record<Slot, Worn>) {
   if (suspended) {
     const panel = new THREE.BoxGeometry(0.22 * k, 0.4 * k, 0.008);
     b.put(panel, shade(c2, 0.9), "pack", V(0, back.y + 0.0, bodyBack - 0.006));
-    for (const sx of [-1, 1]) b.seg("pack", V(sx * 0.11 * k, back.y - 0.2 * k, bodyBack - 0.01), V(sx * 0.11 * k, back.y + 0.2 * k, bodyBack - 0.01 - gap * 0.7), 0.006, DARK, 4);
+    for (const sx of [-1, 1]) {
+      // 프레임 막대: 얇은 상자 (v2.31: 캡슐 → 상자, 삼각형 예산)
+      const fa = V(sx * 0.11 * k, back.y - 0.2 * k, bodyBack - 0.01), fbv = V(sx * 0.11 * k, back.y + 0.2 * k, bodyBack - 0.01 - gap * 0.7);
+      _q.setFromUnitVectors(UP, fbv.clone().sub(fa).normalize());
+      _m.compose(fa.clone().add(fbv).multiplyScalar(0.5), _q, V(1, fa.distanceTo(fbv), 1));
+      b.add(new THREE.BoxGeometry(0.01, 1, 0.01), DARK, "pack", _m.clone());
+    }
   }
   if (id === "osprey_stratos34") b.put(new THREE.BoxGeometry(0.12 * k, 0.03 * k, 0.05 * k), c2, "pack", P(0, prof[0][0] - 0.01, front(prof[0][0]) / k * 0.5)); // 레인커버 주머니
   // 어깨끈: 어깨 위로 넘어와 가슴 앞으로
   for (const sx of [-1, 1]) {
     // 몸 앞뒤 표면보다 1 cm 바깥 (옷에 묻히지 않게)
     const tp = J.chest.clone().add(V(sx * 0.082 * S.shape.chest, 0.05, 0.004));
-    b.put(new THREE.TorusGeometry(0.12 * S.shape.chestD * fat + 0.01, 0.012, 3, 10, Math.PI), shade(c, 0.7), "chest", tp, new THREE.Euler(0, Math.PI / 2, 0), V(1, 1.3, 1));
+    b.put(new THREE.TorusGeometry(0.12 * S.shape.chestD * fat + 0.01, 0.012, 3, 8, Math.PI), shade(c, 0.7), "chest", tp, new THREE.Euler(0, Math.PI / 2, 0), V(1, 1.3, 1));
   }
   // 허리 벨트: 22 L 이상 (Talon 은 날개형 패드, 큰 배낭은 두꺼운 패드)
   if (liters >= 22) {
-    b.put(new THREE.TorusGeometry(1, 0.1, 3, 14, Math.PI * 1.3), shade(c, 0.7), "hips", J.hips.clone().add(V(0, 0.09, 0)), new THREE.Euler(Math.PI / 2, 0, Math.PI * 0.85), V(0.16 * S.shape.hip, 0.12 * S.shape.hip, 0.2));
+    b.put(new THREE.TorusGeometry(1, 0.1, 3, 10, Math.PI * 1.3), shade(c, 0.7), "hips", J.hips.clone().add(V(0, 0.09, 0)), new THREE.Euler(Math.PI / 2, 0, Math.PI * 0.85), V(0.16 * S.shape.hip, 0.12 * S.shape.hip, 0.2));
     if (liters >= 22 && id !== "deuter_speedlite")
       for (const sx of [-1, 1]) b.put(new THREE.BoxGeometry(0.012, 0.05, 0.08), id === "osprey_talon22" ? c2 : shade(c, 0.6), "hips", J.hips.clone().add(V(sx * 0.15 * S.shape.hip, 0.09, -0.02)));
   }

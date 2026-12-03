@@ -7,15 +7,17 @@ import { INK_HEX, sable } from "./sableTerrain";
  * - 본체: 정점 색(팔레트) × 2단 셀 셰이딩 (지형과 같은 그림자 경계·그림자 색조 uniform 을 공유 → 시간대가 바뀌면 함께 바뀜)
  *   PBR·법선맵·반사광 없음. 높이 안개도 지형과 같게
  * - 잉크 외곽선: Inverted Hull — 같은 기하를 뒷면만, 정점 셰이더에서 '외곽선 법선(inkNormal, 매끈하게 평균)' 방향으로 부풀림.
- *   두께는 카메라 거리에 비례(화면에서 거의 일정한 픽셀 두께), 색 #1E1B18. 후처리 없음 → 모바일 부담 없음
+ *   두께는 카메라 거리 × 화각 보정에 비례(화면에서 일정한 픽셀 두께 — 미리보기처럼 화각이 좁아도 굵어지지 않음), 색 #1E1B18. 후처리 없음 → 모바일 부담 없음
+ *   v2.31 (진우님 "외곽선이 찢어지고 만들다 만 느낌"): 기본 시점(10.5 m)에서 상한 2.2 cm 에 걸려 선이 1~2 px 로 가늘어져
+ *   낮은 폴리곤 실루엣에서 군데군데 끊기던 것 → 상한을 올리고 화각 보정. 외곽선 법선은 slots.ts 에서 조각 사이까지 평균
  * 둘 다 SkinnedMesh 용 (three 의 스키닝 청크가 위치·법선을 먼저 변형한 뒤에 부풀림).
  */
 export const toonChar = {
   /** 외곽선 두께: 카메라 거리 1 m 당 (m) */
   uInkWidth: { value: 0.0026 },
-  /** 두께 하한·상한 (m) */
+  /** 두께 하한·상한 (m, 화각 52° 기준) */
   uInkMin: { value: 0.0035 },
-  uInkMax: { value: 0.022 },
+  uInkMax: { value: 0.06 },
   uInkColorC: { value: new THREE.Color(INK_HEX) },
   /** 외곽선 켜기 (실사 = 0: 사진 같은 풍경에 만화 선이 뜨지 않게) */
   uHullOn: { value: 1 },
@@ -71,7 +73,9 @@ export function makeInkHullMaterial() {
           "#include <project_vertex>",
           `{
             vec4 mv0 = modelViewMatrix * vec4(transformed, 1.0);
-            float wdt = clamp(-mv0.z * uInkWidth, uInkMin, uInkMax);
+            // 화각 보정: 게임 카메라(52°, projectionMatrix[1][1] ≈ 2.05)에서 1, 화각이 좁으면(확대) 그만큼 얇게 → 화면 픽셀 두께 일정
+            float fovK = 2.05 / projectionMatrix[1][1];
+            float wdt = clamp(-mv0.z * uInkWidth, uInkMin, uInkMax) * fovK;
             transformed += normalize(objectNormal) * wdt;
           }
           #include <project_vertex>`

@@ -53,11 +53,11 @@ export const STYLE_SPEC: Record<RenderStyle, StyleSpec> = {
     outline: { thickness: 2.1, threshold: 0.02, planar: true, color: INK, strength: 1 },
     ink: INK,
     fogMul: 1.2,
-    charInk: 0.003,
+    charInk: 0.0038, // v2.31: 0.003 → 0.0038 (선이 끊겨 보이지 않게 약 3 px)
     post: null,
     satellite: false,
   },
-  lite: { defines: [], smoothNormals: false, outline: null, ink: INK, fogMul: 1, charInk: 0.0026, post: null, satellite: false },
+  lite: { defines: [], smoothNormals: false, outline: null, ink: INK, fogMul: 1, charInk: 0.0033, post: null, satellite: false },
   real: { defines: ["STYLE_REAL"], smoothNormals: false, outline: null, ink: INK, fogMul: 0.62, charInk: 0, post: null, satellite: true },
   watercolor: {
     defines: ["STYLE_SOFT", "STYLE_WATERCOLOR"],
