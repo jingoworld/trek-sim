@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { GLIDE_LEVEL, levelFromXp, useProfile } from "../game/profile";
 import { canUseAuto, useLookDev } from "./store";
+import { MOUNTS, mountOf } from "../animation/mount";
 import { touchInput } from "./touchInput";
 
 /**
@@ -119,6 +120,7 @@ export default function MobileControls() {
   }, []);
 
   const autoOk = canUseAuto(level);
+  const mount = useLookDev((s) => s.mount);
 
 
   return (
@@ -133,6 +135,17 @@ export default function MobileControls() {
         <button className={run ? "tb on" : "tb"} onClick={toggleRun} aria-label="걷기/빨리 걷기 전환">
           {run ? "빨리" : "걷기"}
         </button>
+        {level >= MOUNTS[0].level && (
+          <button className={mount ? "tb small on" : "tb small"} onClick={() => (touchInput.mount = true)} aria-label="탈것 타기·바꾸기·내리기">
+            {mount ? (mountOf(mount)?.name ?? "탈것") : "탈것"}
+          </button>
+        )}
+        {mount === "eagle" && (
+          <>
+            <button className="tb small" onPointerDown={() => (touchInput.lift = 1)} onPointerUp={() => (touchInput.lift = 0)} onPointerLeave={() => (touchInput.lift = 0)} aria-label="올라가기">▲</button>
+            <button className="tb small" onPointerDown={() => (touchInput.lift = -1)} onPointerUp={() => (touchInput.lift = 0)} onPointerLeave={() => (touchInput.lift = 0)} aria-label="내려가기">▼</button>
+          </>
+        )}
         {level >= GLIDE_LEVEL && (
           <button className="tb small" onClick={() => (touchInput.glide = true)} aria-label="패러글라이딩 이륙">
             활공

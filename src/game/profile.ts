@@ -218,7 +218,8 @@ interface ProfileState {
   /** 방금 받은 지역 완주 도장 id (알림용, 저장 안 함) */
   stampEarned: string | null;
   clearStamp: () => void;
-  addWalk: (meters: number, ascent: number, offTrailFrac?: number) => void;
+  /** mult: 탈것 배율 (v2.38, 땅 탈것 0.5 · 독수리 0) */
+  addWalk: (meters: number, ascent: number, offTrailFrac?: number, mult?: number) => void;
   award: (xp: number, pt: number, label?: string) => void;
   /** assisted: 패러글라이딩을 쓴 완주 (v2.30) — 횟수만 세고 최고 기록에는 넣지 않음 */
   completeCourse: (id: string, seconds: number, assisted?: boolean) => void;
@@ -293,7 +294,7 @@ export const useProfile = create<ProfileState>()(
         stampEarned: null,
         setCharacter: (character) => set({ character }),
         load: (character, saved) => set({ ...fresh(), ...migrateRefs(saved ?? {}), character, gains: [], levelUp: null }),
-        addWalk: (meters, ascent, offTrailFrac = 0) => {
+        addWalk: (meters, ascent, offTrailFrac = 0, mult = 1) => {
           const s = get();
           const mastery = { ...s.mastery };
           for (const ref of Object.values(s.equipped)) {
@@ -302,7 +303,7 @@ export const useProfile = create<ProfileState>()(
           }
           set({ totalM: s.totalM + meters, totalAscent: s.totalAscent + ascent, mastery });
           // 등산로 밖에서 걸은 몫은 보상 25%
-          const f = 1 - offTrailFrac * (1 - REWARD.offTrailFactor);
+          const f = (1 - offTrailFrac * (1 - REWARD.offTrailFactor)) * mult;
           addXp((meters * REWARD.xpPerMeter + ascent * REWARD.xpPerAscent) * f, (meters * REWARD.ptPerMeter + ascent * REWARD.ptPerAscent) * f);
         },
         award: (xp, pt, label) => {

@@ -1,3 +1,4 @@
+import type { MountId } from "../animation/mount";
 import { create } from "zustand";
 import { DEV_MODE } from "../game/profile";
 import { getRegion, setRegionConfig } from "./region";
@@ -50,6 +51,9 @@ interface LookDevState {
   route: boolean;
   mode: Mode;
   playing: boolean; // 자동 걷기 켜짐
+  /** 지금 타고 있는 탈것 (v2.38, animation/mount.ts) — 걸으면 null */
+  mount: MountId | null;
+  setMount: (m: MountId | null) => void;
   run: boolean; // 빨리 걷기 (토글)
   fpv: boolean; // 1인칭 (직접 켬)
   fpvAuto: boolean; // 비아페라타 급경사에서 자동 1인칭
@@ -116,6 +120,8 @@ export const useLookDev = create<LookDevState>((set) => ({
   outlines: true,
   route: true,
   mode: "free",
+  mount: null,
+  setMount: (mount) => set({ mount }),
   playing: false,
   run: false,
   fpv: false,
@@ -139,7 +145,7 @@ export const useLookDev = create<LookDevState>((set) => ({
   enterRegion: (id) => {
     setRegionConfig(id);
     const r = getRegion();
-    set({ region: r.id, course: r.defaultCourse, reverse: false, view: r.defaultView, screen: "region", mode: "free", panel: null, playing: false, finished: false, photo: null });
+    set({ region: r.id, course: r.defaultCourse, reverse: false, view: r.defaultView, screen: "region", mode: "free", mount: null, panel: null, playing: false, finished: false, photo: null });
   },
   panel: null,
   photo: null,

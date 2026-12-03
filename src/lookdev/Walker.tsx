@@ -13,6 +13,8 @@ import { newClimbState, stepClimb, type ClimbPose, type ClimbState } from "../an
 import { newSecondary, stepSecondary } from "../animation/secondary";
 import { canLaunch, GLIDE, newGlide, stepGlide } from "../animation/glide";
 import { disposeParaglider, makeParaglider } from "./paraglider";
+import { MOUNTS, mountOf, newFly, nextMount, stepFly, type MountId } from "../animation/mount";
+import { disposeMount, makeMount, poseMount, type MountRig } from "./mountMesh";
 import { applyClimb, applyClipGait, applyGait, applySecondary, blendFrom, snapPose, stowPoles, type PoseSnap } from "../character/poseRig";
 import { getRegion } from "./region";
 import { FollowCamera } from "./followCamera";
@@ -120,6 +122,13 @@ export default function Walker({ data }: { data: TerrainData }) {
   useEffect(() => {
     if (DEV_MODE) Object.assign(globalThis, { __glide: glide.current, __glideReq: () => (glideReq.current = true) });
   });
+  // 탈것 (v2.38, animation/mount.ts): T 키·터치 버튼으로 걷기 → 탈 수 있는 탈것 차례로
+  const mountReq = useRef(false);
+  const fly = useRef(newFly());
+  const mountUsed = useRef(false); // 이번 코스에서 탈것을 쓴 적 있는지 → 완주 보상 절반
+  const mountT = useRef(0);
+  const mounts = useMemo(() => Object.fromEntries(MOUNTS.map((m) => [m.id, makeMount(m.id)])) as Record<MountId, MountRig>, []);
+  useEffect(() => () => Object.values(mounts).forEach(disposeMount), [mounts]);
   const restAmt = useRef(0);
   const climbAmt = useRef(0);
   // 클라이밍 IK·보조 물리 상태 (src/animation)
@@ -249,6 +258,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     nextJunction.current = 0;
     finished.current = false;
     glide.current = newGlide();
+    mountUsed.current = !!useLookDev.getState().mount;
     camera.position.add(r.p.clone().sub(before));
     checkpointToast(0, " (이어 걷기)");
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -267,6 +277,9 @@ export default function Walker({ data }: { data: TerrainData }) {
     nextJunction.current = 0;
     finished.current = false;
     glide.current = newGlide();
+    fly.current = newFly();
+    mountUsed.current = false;
+    useLookDev.getState().setMount(null);
     stamina.current = currentStats().staminaMax;
     exhausted.current = false;
     // 캐릭터에 가까이 다가가도 잘리지 않게 (자유 시점은 2 m)
@@ -318,6 +331,17 @@ export default function Walker({ data }: { data: TerrainData }) {
     const down = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === "INPUT") return;
       if (useLookDev.getState().photo) return; // 사진 찍기 화면은 PhotoOverlay 가 키를 받음
+      // 독수리 비행 중: Space 올라가기 · Shift 내려가기 (누르고 있는 동안)
+      if (fly.current.on && (e.code === "Space" || e.code === "ShiftLeft" || e.code === "ShiftRight")) {
+        e.preventDefault();
+        keys.current.add(e.code);
+        return;
+      }
+      // 탈것 (T): 걷기 → 말 → 아이벡스 → 해태 → 독수리 → 걷기 (레벨로 열린 것만)
+      if (e.code === "KeyT" && !e.repeat) {
+        mountReq.current = true;
+        return;
+      }
       if (e.code === "Space") {
         e.preventDefault();
         const s = useLookDev.getState();
@@ -506,7 +530,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       touchInput.zoomMul = 1;
     }
     const stats = currentStats();
-    const sprint = st.run && !exhausted.current ? SPRINT : 1;
+    const sprint = st.run && !exhausted.current && !st.mount ? SPRINT : 1;
     // 어둠: 터널 안이나 밤에 헤드랜턴이 없으면 발밑이 안 보여 느려짐
     const kindNow = gnd.kindAt(ws.pos.x, ws.pos.z);
     const night = atmo.uNight.value > 0.6;
@@ -519,7 +543,7 @@ export default function Walker({ data }: { data: TerrainData }) {
         note: "헤드랜턴이 없어 더듬으며 천천히 걷습니다. 장비 창의 '조명' 칸에서 헤드랜턴을 구입하세요.",
       });
     }
-    const gearSpeed = stats.speed * darkSlow;
+    let gearSpeedM = 1; // 탈것 속도 배율 (v2.38)
     // 탈진: 주저앉아 쉬는 동안(체력 70% 회복까지)은 움직일 수 없음
     const resting = exhausted.current;
     const auto = st.playing && canUseAuto(stats.level) && touchMag === 0 && !resting;
@@ -558,7 +582,65 @@ export default function Walker({ data }: { data: TerrainData }) {
         });
       }
     }
-    if (G.on) {
+    // --- 탈것 (v2.38): 타기·바꾸기·내리기
+    const F = fly.current;
+    let mDef = mountOf(st.mount);
+    const dismountFly = () => {
+      F.on = false;
+      ws.pos.y = ground(ws.pos.x, ws.pos.z);
+      const n = nearestD(model, ws.pos);
+      ws.d = n.d;
+      offRoute.current = n.dist;
+    };
+    if (mountReq.current || touchInput.mount) {
+      mountReq.current = false;
+      touchInput.mount = false;
+      const want = nextMount(st.mount, stats.level);
+      const why = G.on
+        ? "패러글라이딩 중에는 탈것을 부를 수 없습니다."
+        : !MOUNTS.some((m) => stats.level >= m.level)
+          ? `레벨 ${MOUNTS[0].level}부터 탈것(말)을 선물로 받습니다.`
+          : want && kindNow !== 0 && !mountOf(want)!.fly
+            ? "비아페라타·터널에서는 탈것을 탈 수 없습니다."
+            : null;
+      if (why) st.showToast({ title: "탈것", note: why });
+      else {
+        if (F.on && want !== "eagle") dismountFly();
+        const w = mountOf(want);
+        if (w?.fly) {
+          Object.assign(F, { on: true, x: ws.pos.x, y: ws.pos.y + 2, z: ws.pos.z, heading: ws.heading, speed: 10, dist: 0 });
+          st.setPlaying(false);
+        }
+        if (w) mountUsed.current = true;
+        st.setMount(want);
+        if (st.run) st.setRun(false);
+        mDef = w;
+        st.showToast(
+          w
+            ? {
+                title: `${w.name} 타기`,
+                note: w.fly
+                  ? "W 빠르게 · S 느리게 · A·D 선회 · Space 올라가기 · Shift 내려가기 · T 내리기. 나는 거리는 경험치가 없고, 체크포인트는 내려서 걸어 들어가야 인정됩니다. 이 코스는 완주 보상이 절반이 됩니다."
+                  : `${w.desc}. 탄 채 이동하면 경험치·포인트가 절반, 이 코스는 완주 보상이 절반이 됩니다. T 로 바꾸기·내리기.`,
+              }
+            : { title: "내렸습니다", note: "다시 두 발로 걷습니다." }
+        );
+      }
+    }
+    // 땅 탈것은 비아페라타·터널 앞에서 자동으로 내림
+    if (mDef && !mDef.fly && kindNow !== 0) {
+      st.setMount(null);
+      mDef = null;
+      st.showToast({ title: "탈것에서 내렸습니다", note: "비아페라타·터널은 걸어서 지나가야 합니다." });
+    }
+    if (mDef && !mDef.fly) gearSpeedM = mDef.speed;
+    const gearSpeed = stats.speed * darkSlow * gearSpeedM;
+    if (F.on) {
+      stepFly(F, { turn: ax, throttle: az, lift: (k.has("Space") ? 1 : 0) - (k.has("ShiftLeft") || k.has("ShiftRight") ? 1 : 0) + touchInput.lift, dt: dt * Math.min(st.timeScale, 2) }, ground);
+      ws.pos.set(F.x, F.y, F.z);
+      ws.heading = F.heading;
+      speed = F.speed;
+    } else if (G.on) {
       const landed = stepGlide(G, { turn: ax, brake: Math.max(0, -az), tired: stamina.current <= 0.5, dt: dt * Math.min(st.timeScale, 2) }, ground);
       ws.pos.set(G.x, G.y, G.z);
       ws.heading = G.heading;
@@ -613,8 +695,10 @@ export default function Walker({ data }: { data: TerrainData }) {
       // 오를 수 있는 경사는 신발에 따라 다름 (운동화 0.8 ~ 어프로치화 1.1).
       // 등산로 밖은 레벨별 한계 각도까지만 (v2.30, profile.offTrailDeg: Lv1 25° → Lv43 40°, v2.37)
       const trailAhead = slope <= 0 || gnd.onTrail(ws.pos.x + mv.x * 2, ws.pos.z + mv.z * 2);
-      const limit = trailAhead ? stats.slopeLimit : Math.min(stats.slopeLimit, stats.offSlope);
-      if (!roped && !blockedFerrata && !trailAhead && slope >= limit && slope < stats.slopeLimit && performance.now() - lastWarn.current > 4000) {
+      // 아이벡스·해태: 신발·레벨 한계보다 가파른 비탈도 (v2.38)
+      const mSlope = mDef && !mDef.fly ? mDef.slope : 0;
+      const limit = Math.max(trailAhead ? stats.slopeLimit : Math.min(stats.slopeLimit, stats.offSlope), mSlope);
+      if (!roped && !blockedFerrata && !trailAhead && slope >= limit && slope < stats.slopeLimit && !mSlope && performance.now() - lastWarn.current > 4000) {
         lastWarn.current = performance.now();
         st.showToast({ title: "너무 가파릅니다", note: `등산로 밖에서는 레벨 ${stats.level} 기준 ${Math.round((Math.atan(stats.offSlope) * 180) / Math.PI)}°까지 오를 수 있습니다. 레벨이 오르면 더 가파른 비탈도 오릅니다.` });
       }
@@ -665,6 +749,8 @@ export default function Walker({ data }: { data: TerrainData }) {
     if (ws.moving && drainSlope > 0.15) drain += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * thin * (trail || kindNow === 1 ? 1 : 1.6);
     if (ws.moving && !trail) drain += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
     if (G.on) drain += GLIDE.drainPerSec; // 브레이크 줄을 잡고 버팀
+    if (F.on) drain = 0; // 독수리가 남
+    else if (mDef) drain *= mDef.drain; // 탈것이 짐을 짐 (해태는 0)
     // 회복 지연 없음 (v2.30 진우님 결정: 체력은 아직 자유롭게 — v2.29 의 1.2초 지연을 뺌)
     if (drain > 0) stamina.current -= drain * dt;
     else stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;
@@ -687,7 +773,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
     walkAcc.current.t += dtRaw;
     if (walkAcc.current.t > 1 && walkAcc.current.m > 0) {
-      useProfile.getState().addWalk(walkAcc.current.m, walkAcc.current.up, walkAcc.current.off / walkAcc.current.m);
+      useProfile.getState().addWalk(walkAcc.current.m, walkAcc.current.up, walkAcc.current.off / walkAcc.current.m, F.on ? 0 : mDef ? mDef.xp : 1);
       walkAcc.current = { m: 0, up: 0, t: 0, off: 0 };
     }
 
@@ -716,7 +802,7 @@ export default function Walker({ data }: { data: TerrainData }) {
 
     // 체크포인트: 순서대로, 반경 안에 들어오면
     const next = ws.lastCheckpoint + 1;
-    if (G.on) {
+    if (G.on || F.on) {
       /* 비행 중에는 체크포인트·완주를 세지 않음 (내려서 걸어 들어가야 인정) */
     } else if (next < checkpoints.length) {
       const c = cpPos[next];
@@ -731,9 +817,11 @@ export default function Walker({ data }: { data: TerrainData }) {
       st.setFinished(true);
       const pr = useProfile.getState();
       // 패러글라이딩을 쓴 코스: 완주 보상 절반, 최고 기록 제외 (v2.30)
-      const half = G.used ? 0.5 : 1;
-      pr.award(Math.round(REWARD.finish.xp * half), Math.round(REWARD.finish.pt * half), G.used ? "완주 (비행 사용 · 보상 절반)" : "완주");
-      pr.completeCourse(st.course, ws.trekSeconds, G.used);
+      // 탈것을 쓴 코스도 같음 (v2.38)
+      const assisted = G.used || mountUsed.current;
+      const half = assisted ? 0.5 : 1;
+      pr.award(Math.round(REWARD.finish.xp * half), Math.round(REWARD.finish.pt * half), G.used ? "완주 (비행 사용 · 보상 절반)" : mountUsed.current ? "완주 (탈것 사용 · 보상 절반)" : "완주");
+      pr.completeCourse(st.course, ws.trekSeconds, assisted);
       const r = data.features.route.stats;
       st.showToast({
         title: `완주! ${finishName()} 도착`,
@@ -744,8 +832,19 @@ export default function Walker({ data }: { data: TerrainData }) {
     // 캐릭터
     const root = char.current.root;
     root.position.copy(ws.pos);
-    // 비행 중에는 하네스에 앉은 자세 (쉬는 자세 재사용)
-    restAmt.current += ((resting || G.on ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
+    // 비행 중·탈것 위에서는 앉은 자세 (쉬는 자세 재사용)
+    const riding = !!mDef;
+    restAmt.current += ((resting || G.on || riding ? 1 : 0) - restAmt.current) * Math.min(1, dt * 4);
+    mountT.current += dtRaw;
+    for (const m of MOUNTS) {
+      const rig = mounts[m.id];
+      rig.group.visible = mDef?.id === m.id;
+      if (!rig.group.visible) continue;
+      rig.group.position.copy(ws.pos);
+      rig.group.rotation.y = ws.heading;
+      poseMount(rig, phase.current * 0.8, ws.moving ? 1 : 0, mountT.current);
+      root.position.y += m.seat + rig.body.position.y;
+    }
     wing.visible = G.on;
     if (G.on) {
       wing.position.copy(ws.pos);
@@ -827,7 +926,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     // --- 걷기 (slopeGait.ts): 진행 방향 경사 → 상체 기울기·보폭·무릎, 발마다 아래로 레이캐스트해 발 IK
     const hx = Math.sin(M.yaw);
     const hz = Math.cos(M.yaw);
-    const slopeAlong = G.on ? 0 : (ground(ws.pos.x + hx * 0.7, ws.pos.z + hz * 0.7) - ground(ws.pos.x - hx * 0.7, ws.pos.z - hz * 0.7)) / 1.4;
+    const slopeAlong = G.on || mDef ? 0 : (ground(ws.pos.x + hx * 0.7, ws.pos.z + hz * 0.7) - ground(ws.pos.x - hx * 0.7, ws.pos.z - hz * 0.7)) / 1.4;
     // 걸음 박자: 실제 보행 속도(배속은 ANIM_TIME_CAP 까지만)로 → 6배속에서도 다리가 허둥대지 않고 사람 박자로 걸음
     // 빠른 걸음은 속도가 커져 보폭이 길어지고 팔을 크게 흔듦 (slopeGait)
     const animSpeed = speed * Math.min(st.timeScale, ANIM_TIME_CAP) * Math.sqrt(1 + slopeNow * slopeNow);
@@ -845,7 +944,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     const sn = Math.sin(M.yaw);
     const toW = (x: number, z: number) => [ws.pos.x + x * cs + z * sn, ws.pos.z - x * sn + z * cs];
     const groundAt = (x: number, z: number) => {
-      if (G.on) return { y: -0.02, normal: { x: 0, y: 1, z: 0 } }; // 공중: 다리는 하네스에 늘어뜨림 (발 IK 가 땅으로 뻗지 않게)
+      if (G.on || riding) return { y: -0.02, normal: { x: 0, y: 1, z: 0 } }; // 공중: 다리는 하네스에 늘어뜨림 (발 IK 가 땅으로 뻗지 않게)
       const [wx, wz] = toW(x, z);
       const y = ground(wx, wz);
       const e = 0.25;
@@ -1024,6 +1123,9 @@ export default function Walker({ data }: { data: TerrainData }) {
     <>
       <Character ref={char} equipped={wornEq} look={look} />
       <primitive object={wing} />
+      {MOUNTS.map((m) => (
+        <primitive key={m.id} object={mounts[m.id].group} />
+      ))}
       {/* 헤드랜턴 빛: 켜고 끌 때 셰이더가 다시 컴파일되지 않도록 늘 두고 세기만 바꿈 */}
       <primitive object={lampTarget} />
       <spotLight ref={lamp} target={lampTarget} intensity={0} angle={0.55} penumbra={0.5} decay={1.2} distance={25} color="#fff1d6" />

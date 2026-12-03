@@ -7,6 +7,8 @@ export const touchInput = {
   camDy: 0,
   zoom: 0, // 누적 줌 (휠 deltaY 와 같은 단위)
   zoomMul: 1, // 누적 핀치 배율 (손가락 사이 거리 비, v2.29), Walker 가 소비 후 1 로
+  lift: 0, // 독수리 비행: 올라가기 1 · 내려가기 -1 (누르고 있는 동안)
+  mount: false, // 탈것 버튼 (v2.38): 걷기 → 탈것 차례로, Walker 가 소비 후 false 로
   glide: false, // 패러글라이딩 이륙 버튼 (v2.30), Walker 가 소비 후 false 로
 };
 
