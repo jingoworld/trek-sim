@@ -28,6 +28,8 @@ export interface Course {
   alt?: number;
   /** 가장 가파른 500 m 구간의 평균 경사 (%, 지형 단면 실측, v2.38 난이도) */
   steep?: number;
+  /** 비아페라타 등급 (A 쉬움 ~ E 매우 어려움, 알프스 기준 · v2.38 난이도: C 이상이면 산신령) */
+  ferrata?: string;
   hours: string;
   level: number; // 필요 레벨
   tags: Tag[]; // 필요 장비
@@ -56,7 +58,7 @@ export const COURSES: Course[] = [
     km: 8.3, ascent: 0, down: 1001, alt: 2408, steep: 25, hours: "2.5~3시간 (하산)", level: 5, tags: [], playable: true,
     desc: "로카텔리 산장에서 102번 길로 리엔츠 계곡을 따라 내려가 란드로(드라이 친넨 호텔, SS51 도로)까지 가는 편도 하산 코스. 약 1,000 m를 내려간다." },
   { id: "paterno", name: "몬테 파테르노 비아페라타", nameLocal: "Via ferrata De Luca-Innerkofler", region: "돌로미티", regionId: "dolomiti", cai: "EEA",
-    km: 4.1, ascent: 446, down: 447, alt: 2742, steep: 62, hours: "3.5~4시간", level: 26, tags: ["helmet", "harness"], playable: true,
+    km: 4.1, ascent: 446, down: 447, alt: 2742, steep: 62, ferrata: "B/C", hours: "3.5~4시간", level: 26, tags: ["helmet", "harness"], playable: true,
     desc: "로카텔리 산장에서 1차 대전 터널(갤러리)과 쇠줄을 따라 정상(2,744 m)에 오르고, 포르첼라 파사포르토를 거쳐 포르첼라 라바레도로 내려오는 일주." },
   // ---- 파타고니아 엘 찰텐 (로스 글라시아레스 국립공원 북부). km·상승·시간은 OSM 길 + DEM 실측(편도), 공원·안내서와 대조 ----
   { id: "fitzroy", name: "엘 찰텐 → 트레스 호수 (피츠로이)", nameLocal: "Sendero al Fitz Roy · Laguna de los Tres", region: "파타고니아", regionId: "fitzroy", cai: "EE",

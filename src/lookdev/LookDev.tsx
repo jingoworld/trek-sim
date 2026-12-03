@@ -16,6 +16,8 @@ import { AlbumPanel, PhotoOverlay } from "./PhotoUI";
 import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
+import FullscreenButton from "../game/FullscreenButton";
+import { TIME_SCALES } from "./store";
 import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
 import { loadSatellite, loadTerrain, type TerrainData } from "./terrainData";
@@ -130,13 +132,16 @@ export default function LookDev() {
   }, [quality, style]);
 
   // 패널을 열면 마우스 커서가 보이도록 포인터 잠금 해제
+  // 휴대폰 걷기 화면 (v2.38): 계기판을 줄이고 나머지는 ☰ 메뉴로
+  const [menu, setMenu] = useState(false);
+  const mobileWalk = touch && s.mode === "walk";
   const openPanel = (p: "gear" | "courses" | "album" | "stamps") => {
     if (document.pointerLockElement) document.exitPointerLock();
     s.setPanel(p);
   };
 
   return (
-    <div className="stage">
+    <div className={mobileWalk ? "stage mobile-walk" : "stage"}>
       {data ? (
         <Canvas
           key={`${quality}-${style}`}
@@ -179,6 +184,59 @@ export default function LookDev() {
           <WorldClockChip offset={s.timeOffset} />
           <GuideToast />
           <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} onStamps={() => openPanel("stamps")} />
+          {mobileWalk && (
+            <button className="m-menu-btn" onClick={() => setMenu(true)} aria-label="메뉴">
+              ☰
+            </button>
+          )}
+          {mobileWalk && menu && (
+            <div className="m-menu-backdrop" onClick={() => setMenu(false)}>
+              <div className="m-menu" role="dialog" aria-label="메뉴" onClick={(e) => e.stopPropagation()}>
+                <header>
+                  <b>{courseTitle(s.course, s.reverse)}</b>
+                  <button className="x" onClick={() => setMenu(false)} aria-label="닫기">
+                    ✕
+                  </button>
+                </header>
+                <div className="m-grid">
+                  <button onClick={() => (setMenu(false), openPanel("gear"))}>꾸미기</button>
+                  <button onClick={() => (setMenu(false), openPanel("courses"))}>코스</button>
+                  <button onClick={() => (setMenu(false), openPanel("stamps"))}>도장</button>
+                  <button onClick={() => (setMenu(false), openPanel("album"))}>앨범</button>
+                  <button onClick={() => (setMenu(false), s.restart())}>처음부터</button>
+                  <button onClick={() => (setMenu(false), s.setMode("free"))}>걷기 끝내기</button>
+                  <button onClick={() => (setMenu(false), s.setScreen("globe"))}>지구본</button>
+                  <FullscreenButton className="m-fs" />
+                </div>
+                <p className="m-cap">게임 속도</p>
+                <div className="m-row">
+                  {TIME_SCALES.map((t) => (
+                    <button key={t} className={s.timeScale === t ? "on" : ""} onClick={() => s.setTimeScale(t)}>
+                      {t}×
+                    </button>
+                  ))}
+                </div>
+                <p className="m-cap">시간</p>
+                <div className="m-row">
+                  {region.timeJumps.map((t) => (
+                    <button key={t.id} onClick={() => s.jumpTo(t.hour)}>
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+                <p className="m-cap">표시</p>
+                <div className="m-row">
+                  <button className={s.labels ? "on" : ""} onClick={s.toggleLabels}>지명</button>
+                  <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
+                  <button className={s.xray ? "on" : ""} onClick={s.toggleXray}>투시</button>
+                </div>
+                <div className="m-row">
+                  {qualitySelect}
+                  {styleSelect}
+                </div>
+              </div>
+            </div>
+          )}
         </>
       )}
       <GainsFeed />
@@ -229,6 +287,7 @@ export default function LookDev() {
                 <button className={s.route ? "on" : ""} onClick={s.toggleRoute}>이정표</button>
                 <button className={s.xray ? "on" : ""} onClick={s.toggleXray} title="켜면: 카메라와 캐릭터 사이를 가리는 산·나무·건물을 잘라 내고 그 너머 풍경을 보여 줌 (카메라가 산에 막히지 않음). 끄면: 예전처럼 카메라가 산을 피해 올라감">투시</button>
                 <button onClick={() => openPanel("album")}>앨범</button>
+                <FullscreenButton className="" label={false} />
                 {qualitySelect}
                 {styleSelect}
               </div>

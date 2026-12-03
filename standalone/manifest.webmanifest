@@ -1,0 +1,17 @@
+{
+  "name": "진고월드 · Jin Go World",
+  "short_name": "진고월드",
+  "description": "두 발로 떠나는 세계 명산 트레킹",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "landscape",
+  "background_color": "#1b2438",
+  "theme_color": "#1b2438",
+  "lang": "ko",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

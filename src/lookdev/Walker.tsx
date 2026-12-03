@@ -96,7 +96,8 @@ export default function Walker({ data }: { data: TerrainData }) {
     // eslint-disable-next-line react-hooks/set-state-in-effect -- 모드가 바뀔 때 한 번 초기화
     setOnRope(false);
   }, [mode, data]);
-  const { camera, controls, gl } = useThree() as unknown as {
+  const { camera, controls, gl, scene } = useThree() as unknown as {
+    scene: THREE.Scene;
     camera: THREE.PerspectiveCamera;
     controls: OrbitControlsImpl | null;
     gl: THREE.WebGLRenderer;
@@ -311,8 +312,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       useLookDev.getState().resume();
     };
     (globalThis as Record<string, unknown>).__junctions = data.features.junctions;
-    Object.assign(globalThis, { __gnd: gnd, __ws: walkState, __cam: camera, __follow: follow });
-  }, [mode, data, gnd, camera, follow]);
+    Object.assign(globalThis, { __gnd: gnd, __ws: walkState, __cam: camera, __follow: follow, __scene: scene, __THREE: THREE });
+  }, [mode, data, gnd, camera, follow, scene]);
 
   // 코스로 복귀
   useEffect(() => {
@@ -478,6 +479,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   const right = useMemo(() => new THREE.Vector3(), []);
   const mv = useMemo(() => new THREE.Vector3(), []);
   const tmpP = useMemo(() => new THREE.Vector3(), []);
+  const tmpDir = useMemo(() => new THREE.Vector3(), []);
 
   const turnTo = (target: number, rate: number) => {
     walkState.heading += (((target - walkState.heading + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * rate;
@@ -1068,11 +1070,22 @@ export default function Walker({ data }: { data: TerrainData }) {
     // 시야를 가리는 산장·바위·나무 같은 작은 물체만 점무늬로 비워 보여줌.
     // 지형은 카메라를 올리거나 당겨서 피함(followCamera, v2.29) — 터널·클라이밍 때만 지형도 비움
     seeThrough.uSeeOn.value = 1;
-    seeThrough.uSeeTerrain.value = xray || kindHere === 2 || climbAmt.current > 0.3 ? 1 : 0;
-    seeThrough.uSeeMode.value = xray ? 1 : 0;
-    seeThrough.uSeeR.value = 1 + 2.2 * climbAmt.current;
-    seeThrough.uSeeA.value.copy(camera.position);
-    seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);
+    if (follow.fpv) {
+      // 1인칭 (v2.38): 지형은 절대 자르지 않고(예전엔 시선이 뒤집혀 앞산이 점무늬로 뚫려 하늘이 보였음),
+      // 눈앞 3 m 안의 산장 벽·바위·나무만 비워 좁은 마을 골목에서도 앞이 보이게
+      seeThrough.uSeeTerrain.value = 0;
+      seeThrough.uSeeMode.value = 0;
+      seeThrough.uSeeR.value = 1.6;
+      camera.getWorldDirection(tmpDir);
+      seeThrough.uSeeA.value.copy(camera.position);
+      seeThrough.uSeeB.value.copy(camera.position).addScaledVector(tmpDir, 3);
+    } else {
+      seeThrough.uSeeTerrain.value = xray || kindHere === 2 || climbAmt.current > 0.3 ? 1 : 0;
+      seeThrough.uSeeMode.value = xray ? 1 : 0;
+      seeThrough.uSeeR.value = 1 + 2.2 * climbAmt.current;
+      seeThrough.uSeeA.value.copy(camera.position);
+      seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);
+    }
     // 카메라가 너무 가까우면 캐릭터를 숨김 (시야 확보)
     root.visible = follow.camDist > 1.8;
 

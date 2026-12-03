@@ -322,9 +322,10 @@ export function injectAtmosphere(
           // → 가리던 능선·나무·산장 너머의 풍경이 보임. 캐릭터 둘레(시선의 마지막 10 %)와 시선 아래 땅은 남김
           float tu = dot(vWPos - uSeeA, ab) / L2;
           float aboveU = vWPos.y - (uSeeA.y + ab.y * clamp(tu, 0.0, 1.0));
-          fade = (1.0 - smoothstep(0.84, 0.93, tu)) * smoothstep(-0.8, 0.2, aboveU);
+          // tu < 0 = 카메라 뒤쪽(시선 반대편)은 자르지 않음 — 1인칭처럼 카메라·캐릭터가 거의 겹치면 시선이 뒤집혀 앞산이 뚫리던 오류 (v2.38)
+          fade = smoothstep(0.0, 0.03, tu) * (1.0 - smoothstep(0.84, 0.93, tu)) * smoothstep(-0.8, 0.2, aboveU);
           // 카메라가 산 속에 있을 때 보이는 땅·물체의 뒷면(밑면)도 캐릭터 앞쪽이면 잘라 냄
-          if (!gl_FrontFacing) fade = max(fade, 1.0 - smoothstep(0.84, 0.93, tu));
+          if (!gl_FrontFacing) fade = max(fade, smoothstep(0.0, 0.03, tu) * (1.0 - smoothstep(0.84, 0.93, tu)));
         }
         float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         if (fade * mix(0.85, 1.02, uSeeMode) > ign) discard;

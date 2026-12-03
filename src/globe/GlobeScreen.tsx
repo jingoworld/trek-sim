@@ -16,6 +16,7 @@ import { useProfile } from "../game/profile";
 import { useMp } from "../game/multiplayer";
 import { downloadRegion, mb, useDownload } from "../lookdev/regionDownload";
 import GuideModal from "../game/GuideModal";
+import FullscreenButton from "../game/FullscreenButton";
 import { tierOf } from "../game/difficulty";
 
 /** 오른쪽 위: 닉네임 · 저장 상태 · 로그아웃 */
@@ -381,6 +382,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
         <p>두 발로 떠나는 세계 명산 트레킹</p>
       </header>
       <AccountChip />
+      <FullscreenButton className="globe-fs" label={false} />
       <div className="globe-badge">
         <PlayerBadge onGear={() => setGear(true)} onCourses={() => setSel(home)} />
       </div>
