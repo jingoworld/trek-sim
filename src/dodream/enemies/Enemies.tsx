@@ -7,6 +7,7 @@ import type { TerrainData } from "../../lookdev/terrainData";
 import { alive, type Enemy } from "../combat/combat";
 import { game, heightFn } from "../game";
 import { buildSquirrel } from "./squirrelMesh";
+import SkillFx from "./SkillFx";
 
 /**
  * 변이 동물 그리기 (M0: 다람쥐). 종마다 InstancedMesh 2개 = 그리기 호출 2번 (+ 그림자 없음).
@@ -97,6 +98,7 @@ export default function Enemies({ data }: { data: TerrainData }) {
       <instancedMesh ref={body} args={[geo.body, bodyMat, MAX]} frustumCulled={false} onUpdate={(m) => m.setColorAt(0, WHITE)} />
       <instancedMesh ref={mutant} args={[geo.mutant, mutMat, MAX]} frustumCulled={false} onUpdate={(m) => m.setColorAt(0, WHITE)} />
       <EnemyFx data={data} />
+      <SkillFx data={data} />
       <Waypoints data={data} />
     </>
   );
@@ -150,21 +152,9 @@ function EnemyFx({ data }: { data: TerrainData }) {
           const u = age / 0.25;
           r.visible = true;
           r.position.set(f.x, y + 0.4, f.z);
-          r.scale.setScalar(0.3 + u * 0.7);
-          (r.material as THREE.MeshBasicMaterial).color.set("#fff2c0");
+          r.scale.setScalar((0.3 + u * 0.7) * (f.crit ? 1.8 : 1));
+          (r.material as THREE.MeshBasicMaterial).color.set(f.crit ? "#ffd040" : "#fff2c0");
           (r.material as THREE.MeshBasicMaterial).opacity = 1 - u;
-        }
-      } else if ((f.type === "leap" || f.type === "stamp" || f.type === "shout") && age < 0.55) {
-        // 점프 착지(주황)·결재 도장(빨강)·회식 함성(금색, 크게) 충격파
-        const u = age / 0.55;
-        const r = rings.current[ri++];
-        if (r) {
-          const big = f.type === "shout" ? 8 : f.type === "leap" ? 3.2 : 2.4;
-          r.visible = true;
-          r.position.set(f.x, y + 0.05, f.z);
-          r.scale.setScalar(0.4 + u * big);
-          (r.material as THREE.MeshBasicMaterial).color.set(f.type === "shout" ? "#ffd36b" : f.type === "leap" ? "#ffb05c" : "#ff6a5c");
-          (r.material as THREE.MeshBasicMaterial).opacity = (1 - u) * 0.95;
         }
       } else if (f.type === "waypoint" && age < 2) {
         const u = age / 2;

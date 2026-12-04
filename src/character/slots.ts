@@ -422,7 +422,7 @@ function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
   const S = b.rig.spec;
   const J = S.joint;
   const skin = skinHex(look.skin);
-  const hair = hairHex(FIXED_HAIR.color); // 머리 모양·색 고르기 없음 (v2.30 진우님 결정) — 모두 같은 짧은 머리
+  const hair = look.hairOverride ?? hairHex(FIXED_HAIR.color); // 머리 모양·색 고르기 없음 (v2.30 진우님 결정) — 모두 같은 짧은 머리
   const h: HeadFrame = { c: J.head.clone().add(V(0, S.headH * 0.4, 0.014)), a: S.headW / 2, b: S.headH / 2, d: S.headD / 2 };
   const at = (ux: number, uy: number, uz: number) => V(h.c.x + ux * h.a, h.c.y + uy * h.b, h.c.z + uz * h.d);
   const helmet = w.safety.tags.includes("helmet");
@@ -1078,6 +1078,7 @@ function poncho(b: PartBuilder, w: Record<Slot, Worn>) {
 
 function slotPack(b: PartBuilder, w: Record<Slot, Worn>) {
   if (w.jacket.kind === "poncho") return poncho(b, w);
+  if (w.pack.kind === "none") return; // 배낭 없음 (두드림 온라인 직업 외형 "pack_none" — 본편은 늘 배낭을 멤)
   const S = b.rig.spec;
   const J = S.joint;
   const { c, c2, id, liters } = w.pack;

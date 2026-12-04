@@ -1,0 +1,410 @@
+/* 두드림 온라인 접속·캐릭터 선택 화면 (디아블로식: 모닥불 앞에 선 캐릭터들) */
+.screen {
+  position: fixed;
+  inset: 0;
+  color: #f4ecdf;
+  font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  background:
+    radial-gradient(120% 70% at 50% 100%, #3a2a1e 0%, transparent 60%),
+    linear-gradient(#1b2236 0%, #2a2c3c 45%, #3b3128 75%, #1e1b18 100%);
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+/* 뒤쪽 산 능선 실루엣 */
+.screen::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 38%;
+  height: 34%;
+  background: #262634;
+  clip-path: polygon(0 100%, 0 55%, 9% 38%, 17% 52%, 28% 18%, 36% 34%, 44% 8%, 52% 30%, 61% 22%, 70% 46%, 80% 26%, 90% 44%, 100% 30%, 100% 100%);
+  opacity: 0.9;
+}
+.canvas {
+  position: absolute !important;
+  inset: 0;
+}
+.center {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  text-align: center;
+  padding: 16px;
+}
+.logo b {
+  display: block;
+  font-size: clamp(30px, 7vw, 52px);
+  letter-spacing: 0.04em;
+  color: #f0d9a8;
+  text-shadow: 0 2px 0 #1e1b18, 0 0 24px #c9a46b55;
+}
+.logo span {
+  font-size: clamp(14px, 3vw, 20px);
+  letter-spacing: 0.4em;
+  opacity: 0.8;
+}
+.loginBox {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: min(360px, 90vw);
+}
+.loginBox small {
+  font-size: 12px;
+  opacity: 0.7;
+  margin-bottom: 10px;
+}
+.primary,
+.secondary,
+.danger {
+  white-space: nowrap;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 11px 22px;
+  border-radius: 10px;
+  cursor: pointer;
+  border: 2px solid #c9a46b;
+}
+.primary {
+  background: linear-gradient(#d9a24a, #a8702a);
+  color: #1e1b18;
+}
+.secondary {
+  background: #1e1b18cc;
+  color: #f4ecdf;
+  border-color: #c9a46b88;
+}
+.danger {
+  background: #8a2a22;
+  color: #fff;
+  border-color: #c8433a;
+}
+.primary:disabled,
+.danger:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.error {
+  color: #ffb4ab;
+  font-size: 13px;
+  margin: 4px 0;
+}
+.floatError {
+  position: absolute;
+  left: 50%;
+  top: 70px;
+  transform: translateX(-50%);
+  background: #1e1b18e6;
+  padding: 6px 12px;
+  border-radius: 8px;
+}
+.top {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: max(16px, env(safe-area-inset-left));
+  pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+}
+.top b {
+  display: block;
+  font-size: 20px;
+  color: #f0d9a8;
+}
+.top span {
+  font-size: 13px;
+  opacity: 0.8;
+}
+.account {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 12px;
+  background: #1e1b18b0;
+  border: 1px solid #c9a46b55;
+  border-radius: 8px;
+  padding: 4px 4px 4px 10px;
+}
+.account button {
+  font: inherit;
+  font-size: 12px;
+  background: #3a3128;
+  color: #f4ecdf;
+  border: 1px solid #c9a46b77;
+  border-radius: 6px;
+  padding: 4px 8px;
+  cursor: pointer;
+}
+/* 슬롯 카드 3개 (아래 가운데) */
+.slots {
+  position: absolute;
+  left: 50%;
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 64px);
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+}
+.slot {
+  font: inherit;
+  color: inherit;
+  width: clamp(130px, 20vw, 190px);
+  padding: 8px 10px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background: #1e1b18d9;
+  border: 2px solid #c9a46b44;
+  border-radius: 10px;
+  cursor: pointer;
+}
+.slot b {
+  font-size: 15px;
+}
+.slot span {
+  font-size: 12px;
+  color: #f0d9a8;
+}
+.slot small {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.slot.on {
+  border-color: #f0d9a8;
+  box-shadow: 0 0 14px #c9a46b66;
+}
+.empty b {
+  color: #c9a46b;
+}
+.empty span {
+  color: inherit;
+  opacity: 0.6;
+}
+.actions {
+  position: absolute;
+  left: 50%;
+  bottom: max(12px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+}
+/* 만들기: 직업 목록(왼쪽) · 설명(오른쪽) */
+.classList {
+  position: absolute;
+  left: max(16px, env(safe-area-inset-left));
+  top: 50%;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.classCard {
+  font: inherit;
+  color: inherit;
+  width: 150px;
+  text-align: left;
+  padding: 8px 12px;
+  background: #1e1b18d9;
+  border: 2px solid #c9a46b44;
+  border-radius: 10px;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+}
+.classCard b {
+  font-size: 15px;
+}
+.classCard small {
+  font-size: 11px;
+  opacity: 0.7;
+}
+.classCard.on {
+  border-color: #f0d9a8;
+  box-shadow: 0 0 14px #c9a46b66;
+}
+.locked {
+  opacity: 0.55;
+}
+.info {
+  position: absolute;
+  right: max(16px, env(safe-area-inset-right));
+  top: 50%;
+  transform: translateY(-50%);
+  width: min(320px, 34vw);
+  background: #1e1b18e0;
+  border: 1px solid #c9a46b66;
+  border-radius: 12px;
+  padding: 14px 16px;
+}
+.info h2 {
+  margin: 0 0 4px;
+  font-size: 20px;
+  color: #f0d9a8;
+}
+.info h2 small {
+  font-size: 13px;
+  color: #f4ecdf;
+  opacity: 0.7;
+}
+.pitch {
+  font-size: 13px;
+  margin: 0 0 8px;
+  opacity: 0.9;
+}
+.info dl {
+  margin: 0 0 8px;
+  font-size: 12px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 3px 10px;
+}
+.info dt {
+  opacity: 0.6;
+}
+.info dd {
+  margin: 0;
+}
+.note {
+  font-size: 12px;
+  color: #bfe9ff;
+  margin: 4px 0 8px;
+}
+.name {
+  font: inherit;
+  font-size: 15px;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 10px;
+  border-radius: 8px;
+  border: 1px solid #c9a46b88;
+  background: #120f0c;
+  color: #f4ecdf;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.row {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+.modalBack {
+  position: absolute;
+  inset: 0;
+  background: #000a;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 5;
+}
+.modal {
+  width: min(380px, 90vw);
+  background: #1e1b18;
+  border: 2px solid #c8433a;
+  border-radius: 12px;
+  padding: 16px;
+}
+.modal b {
+  font-size: 16px;
+}
+.modal p {
+  font-size: 13px;
+  opacity: 0.85;
+}
+.modal em {
+  font-style: normal;
+  color: #f0d9a8;
+  font-weight: 700;
+}
+
+/* 휴대폰 가로 화면 (높이가 낮음): 카드를 작게, 설명은 아래 공간에 맞춰 스크롤 */
+@media (max-height: 480px) {
+  .slots {
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 50px);
+    gap: 6px;
+  }
+  .slot {
+    width: 150px;
+    padding: 5px 8px;
+  }
+  .slot b {
+    font-size: 13px;
+  }
+  .slot small {
+    display: none;
+  }
+  .actions {
+    bottom: max(6px, env(safe-area-inset-bottom));
+  }
+  .primary,
+  .secondary,
+  .danger {
+    font-size: 14px;
+    padding: 8px 16px;
+  }
+  .classList {
+    gap: 4px;
+    top: 58px;
+    transform: none;
+  }
+  .classCard {
+    width: 120px;
+    padding: 4px 10px;
+  }
+  .info {
+    max-height: calc(100% - 70px);
+    overflow-y: auto;
+    padding: 10px 12px;
+    top: 56px;
+    transform: none;
+  }
+  .info dl {
+    font-size: 11px;
+  }
+}
+/* 세로 화면: 설명을 아래로 */
+@media (max-width: 600px) and (orientation: portrait) {
+  .account span {
+    display: none;
+  }
+  .classList {
+    top: 64px;
+    transform: none;
+    flex-direction: row;
+    flex-wrap: wrap;
+    right: 16px;
+  }
+  .classCard {
+    width: auto;
+    flex: 1 1 28%;
+  }
+  .info {
+    left: 16px;
+    right: 16px;
+    width: auto;
+    top: auto;
+    bottom: 12px;
+    transform: none;
+    max-height: 46%;
+    overflow-y: auto;
+  }
+  .slots {
+    flex-direction: column;
+    left: 16px;
+    right: 16px;
+    transform: none;
+  }
+  .slot {
+    width: auto;
+  }
+}

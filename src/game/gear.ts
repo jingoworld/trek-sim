@@ -253,6 +253,8 @@ export function parseRef(ref: string | undefined): { gear: Gear | undefined; swa
   if (!ref) return { gear: undefined, swatch: undefined };
   const [id, color] = ref.split(":");
   const gear = GEAR_BY_ID[id];
+  // "상품id:#rrggbb" — 상점에 없는 색 (두드림 온라인 직업 고정 외형용). 둘째 색은 원래 첫 색의 것
+  if (gear && color?.startsWith("#")) return { gear, swatch: { id: color, label: color, c: color, c2: gear.colors[0]?.c2 } };
   return { gear, swatch: gear?.colors.find((c) => c.id === color) ?? gear?.colors[0] };
 }
 export const gearOf = (ref: string | undefined) => (ref ? GEAR_BY_ID[ref.split(":")[0]] : undefined);
