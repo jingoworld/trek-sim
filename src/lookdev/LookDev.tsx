@@ -17,6 +17,7 @@ import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
 import MapHud from "./MapHud";
+import CamControls from "./CamControls";
 import FullscreenButton from "../game/FullscreenButton";
 import { useMp } from "../game/multiplayer";
 import { TIME_SCALES } from "./store";
@@ -181,6 +182,7 @@ export default function LookDev() {
           {data && s.mode === "walk" && touch && <MobileControls />}
           {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
           {data && s.mode === "walk" && <MapHud data={data} />}
+          {data && s.mode !== "walk" && <CamControls />}
           {data && s.mode === "walk" && <InteractPrompt />}
           {data && s.openInteract && <InteractPanel data={data} />}
           {raw && s.mode === "walk" && s.finished && <ContinuePanel data={raw} />}
@@ -310,7 +312,7 @@ export default function LookDev() {
                   </button>
                 ))}
               </div>
-              <div className="row views" title="키보드: W A S D·방향키 = 이동, Q E = 회전, R F = 기울기, + − 또는 PageUp PageDown = 확대·축소, Shift = 빠르게">
+              <div className="row views" title="마우스: 왼쪽 드래그 = 옮기기, 오른쪽·Shift+드래그 = 돌기, 휠 = 가리키는 곳으로 확대, 더블클릭 = 그곳으로 날아가기. 키보드: W A S D·방향키 = 이동, Q E = 회전, PageUp PageDown = 고도, + − = 확대·축소, Shift = 빠르게">
                 <span className="cap">시점</span>
                 {viewLabels.map(([id, label]) => (
                   <button key={id} className={s.view === id ? "on" : ""} onClick={() => s.setView(id)}>
@@ -321,7 +323,7 @@ export default function LookDev() {
               {!isTouchDevice() && (
                 <div className="row">
                   <span className="cap">키보드</span>
-                  <span style={{ fontSize: 12, opacity: 0.8 }}>WASD·방향키 이동 · Q E 회전 · R F 기울기 · + − 확대 · Shift 빠르게</span>
+                  <span style={{ fontSize: 12, opacity: 0.8 }}>드래그 옮기기 · 오른쪽 드래그 돌기 · 휠 확대 · 더블클릭 날아가기 · WASD 이동 · Q E 회전 · PageUp/Down 고도 · + − 확대</span>
                 </div>
               )}
               <div className="row">
@@ -339,7 +341,7 @@ export default function LookDev() {
           )}
 
           <footer className="hud-credit">
-            지형: {region.terrainCredit}{STYLE_SPEC[style].satellite ? " · 위성: Contains modified Copernicus Sentinel data 2023/2024" : ""}{STYLE_SPEC[style].satellite && aerialCredit ? ` · 항공사진: ${aerialCredit}` : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 캐릭터 동작: Quaternius UAL (CC0) · 드래그로 회전, 휠로 확대
+            지형: {region.terrainCredit}{STYLE_SPEC[style].satellite ? " · 위성: Contains modified Copernicus Sentinel data 2023/2024" : ""}{STYLE_SPEC[style].satellite && aerialCredit ? ` · 항공사진: ${aerialCredit}` : ""} · 길·건물: © OpenStreetMap 기여자 (Overture Maps) · 캐릭터 동작: Quaternius UAL (CC0) · 드래그로 옮기기, 휠로 확대
           </footer>
         </>
       )}

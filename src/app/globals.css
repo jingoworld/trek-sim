@@ -788,3 +788,17 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .stage.mobile-walk .minimap { width: 104px; height: 104px; bottom: calc(200px + env(safe-area-inset-bottom)); right: calc(10px + env(safe-area-inset-right)); border-width: 2px; }
 .stage.mobile-walk .minimap .mm-surf { font-size: 9px; bottom: 6px; }
 .stage.mobile-walk .sound-btn { top: calc(58px + env(safe-area-inset-top)); bottom: auto; right: calc(12px + env(safe-area-inset-right)); width: 38px; height: 38px; }
+
+/* ---------- v2.42 자유 시점 조작 (구글 어스처럼) ---------- */
+.cam-ctl { position: absolute; z-index: 9; right: calc(16px + env(safe-area-inset-right)); bottom: 34px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.cam-ctl button { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .35); background: rgba(20, 26, 38, .62); color: #fff; font-size: 17px; cursor: pointer;
+  touch-action: none; user-select: none; -webkit-user-select: none; backdrop-filter: blur(6px); }
+.cam-ctl button:active { background: rgba(243, 230, 200, .9); color: #222; }
+.cam-ctl .compass { width: 48px; height: 48px; }
+.cam-ctl .compass span { display: inline-flex; flex-direction: column; align-items: center; line-height: .9; font-size: 10px; color: #ff6b5a; transition: transform .1s linear; }
+.cam-ctl .compass b { color: #fff; font-size: 12px; }
+.cam-ctl .cc-group { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border-radius: 24px; background: rgba(20, 26, 38, .3); }
+.cam-ctl .cc-group.row { flex-direction: row; }
+.cam-ctl .cc-cap { font-size: 10px; color: #fff; opacity: .85; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
+.cam-ctl .cc-alt { font-size: 10.5px; line-height: 1.35; color: #fff; text-align: center; padding: 4px 6px; border-radius: 8px; background: rgba(20, 26, 38, .5); white-space: nowrap; }
+@media (pointer: coarse) { .cam-ctl { bottom: calc(120px + env(safe-area-inset-bottom)); } .cam-ctl button { width: 44px; height: 44px; } }

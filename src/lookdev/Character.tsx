@@ -63,6 +63,83 @@ export function simplePose(rig: Rig, phase: number, amount: number, rest = 0, cl
   racked(rig, roped, 0.5 + 0.5 * Math.sin(phase * 0.5));
 }
 
+/**
+ * 땅에 앉아 쉬기 (v2.42, 진우님 피드백 '쉴 때 다리가 땅을 뚫음'): 엉덩이를 땅에 대고 무릎을 세워 앉음.
+ * 예전엔 말·패러글라이더 자세(허벅지 수평 + 정강이 수직)를 그대로 써서 엉덩이가 0.35 m 떠 있고 발이 땅속으로 들어갔음.
+ * 등산객이 길가에 앉는 모습: 엉덩이 = 땅 + 0.13 m, 발바닥은 앞 0.6 m 땅에 (다리마다 2관절 IK 로 경사 지면에 맞춤),
+ * 무릎은 조금 벌리고 상체는 앞으로 숙여 팔뚝을 무릎에 얹음, 숨을 고르며 가슴이 오르내림.
+ * groundY(x, z) = 모델 공간 지면 높이 (캐릭터 발밑 기준, x 오른쪽 · z 앞)
+ */
+export function sitPose(rig: Rig, groundY: (x: number, z: number) => number, t: number) {
+  resetPose(rig);
+  const B = rig.bones;
+  const J = rig.spec.joint;
+  const Lt = J.thigh_L.y - J.shin_L.y;
+  const Ls = J.shin_L.y - J.foot_L.y;
+  const seat = Math.max(groundY(0, -0.05), groundY(-0.12, 0), groundY(0.12, 0)) + 0.13; // 엉덩이(허벅지 관절) 높이
+  B.hips.position.y += seat - J.thigh_L.y;
+  for (const side of ["L", "R"] as const) {
+    const x = J[`thigh_${side}`].x;
+    const fz = 0.6;
+    const ty = groundY(x * 1.4, fz) + J.foot_L.y - seat;
+    const d = THREE.MathUtils.clamp(Math.hypot(fz, ty), 0.25, Lt + Ls - 0.02);
+    const base = Math.atan2(ty, fz);
+    const a = Math.acos(THREE.MathUtils.clamp((Lt * Lt + d * d - Ls * Ls) / (2 * Lt * d), -1, 1));
+    const e = base + a; // 허벅지가 수평에서 올라간 각 (무릎이 위로)
+    const kz = Lt * Math.cos(e);
+    const ky = Lt * Math.sin(e);
+    const sz = fz - kz;
+    const sy = ty - ky;
+    // 뼈 각도: 아래(-y)를 가리키는 뼈를 x 축으로 돌려 (z, y) 방향이 되게 → θ = atan2(-z, -y)
+    const th = Math.atan2(-Math.cos(e), -Math.sin(e));
+    const ph = Math.atan2(-sz, -sy);
+    const sgn = side === "L" ? -1 : 1;
+    B[`thigh_${side}`].rotation.set(th, 0, sgn * 0.12);
+    B[`shin_${side}`].rotation.x = ph - th;
+    B[`foot_${side}`].rotation.x = -ph; // 발바닥 평평하게
+    // 팔: 팔뚝을 무릎에 얹음
+    B[`upperarm_${side}`].rotation.set(-0.85, 0, sgn * 0.12);
+    B[`forearm_${side}`].rotation.x = -0.75;
+  }
+  const breath = Math.sin(t * 1.9);
+  B.spine.rotation.x = 0.28 + breath * 0.02;
+  B.chest.rotation.x = 0.1 + breath * 0.03;
+  B.head.rotation.x = -0.25;
+}
+
+/**
+ * 세 번째 탈진 (v2.42): 배낭을 베고 드러누움. 몸은 지면 경사(머리 쪽 ↔ 발 쪽)를 따라 눕고, 한쪽 무릎을 세우고 팔은 옆으로 벌림.
+ * 숨이 가빠 가슴이 크게 오르내림.
+ */
+export function liePose(rig: Rig, groundY: (x: number, z: number) => number, t: number) {
+  resetPose(rig);
+  const B = rig.bones;
+  const J = rig.spec.joint;
+  const gHead = groundY(0, -0.9);
+  const gFeet = groundY(0, 0.9);
+  const gMid = groundY(0, 0);
+  const pitch = Math.atan2(gFeet - gHead, 1.8);
+  // 엉덩이 관절을 땅 + 0.2 m (배낭이 등 밑에 깔려 상체가 조금 들림)
+  B.hips.position.y += gMid + 0.2 - J.hips.y;
+  B.hips.rotation.x = -Math.PI / 2 - pitch;
+  const breath = Math.sin(t * 2.6);
+  B.spine.rotation.x = 0.12;
+  B.chest.rotation.x = 0.16 + breath * 0.05;
+  B.head.rotation.x = 0.15;
+  B.head.rotation.y = 0.35;
+  // 왼다리는 쭉, 오른 무릎은 세움
+  B.thigh_L.rotation.set(0.05, 0, -0.08);
+  B.foot_L.rotation.x = 0.9;
+  B.thigh_R.rotation.set(-0.75, 0, 0.1);
+  B.shin_R.rotation.x = 1.35;
+  B.foot_R.rotation.x = -0.6;
+  // 팔은 옆으로 벌려 땅에
+  B.upperarm_L.rotation.set(0.15, 0, -1.15);
+  B.upperarm_R.rotation.set(0.15, 0, 1.15);
+  B.forearm_L.rotation.x = -0.35;
+  B.forearm_R.rotation.x = -0.35;
+}
+
 /** 랜야드 카라비너: 쇠줄에 걸었으면 몸 옆 쇠줄 쪽(swap 0~1 로 두 개가 앞뒤를 부드럽게 바꿔 감), 아니면 하네스 앞에 걸어 둠 */
 export function racked(rig: Rig, roped: boolean, swap: number) {
   const J = rig.spec.joint;

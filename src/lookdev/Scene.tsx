@@ -459,9 +459,44 @@ function useViewpoints(data: TerrainData) {
   }, [data]);
 }
 
+/**
+ * 자유 시점 화면 버튼 (v2.42, 구글 어스처럼): 누르고 있는 동안 값이 1/-1. LookDev 의 CamControls 가 씀, CameraRig 가 읽음
+ * alt = 고도 높이기·낮추기, zoom = 확대·축소, rot = 왼쪽·오른쪽 돌기, north = 북쪽 보기(한 번)
+ */
+export const camInput = { alt: 0, zoom: 0, rot: 0, north: false };
+/** 지금 카메라 고도 (화면 표시용): 해발, 지면 위 */
+export const camInfo = { asl: 0, agl: 0, heading: 0 };
+
+/** 화면 점(ndc)이 가리키는 지면 (광선을 따라 걸으며 지형 아래로 들어가는 곳을 찾고 반으로 나눠 좁힘) */
+function groundHit(data: TerrainData, camera: THREE.Camera, ndc: THREE.Vector2) {
+  const rc = new THREE.Raycaster();
+  rc.setFromCamera(ndc, camera);
+  const o = rc.ray.origin;
+  const d = rc.ray.direction;
+  let prev = 0;
+  let t = 1;
+  for (let i = 0; i < 600 && t < 40000; i++) {
+    const x = o.x + d.x * t;
+    const z = o.z + d.z * t;
+    if (o.y + d.y * t <= terrainHeight(data, x, z)) {
+      let a = prev;
+      let b = t;
+      for (let k = 0; k < 14; k++) {
+        const m = (a + b) / 2;
+        if (o.y + d.y * m <= terrainHeight(data, o.x + d.x * m, o.z + d.z * m)) b = m;
+        else a = m;
+      }
+      return new THREE.Vector3(o.x + d.x * b, o.y + d.y * b, o.z + d.z * b);
+    }
+    prev = t;
+    t += Math.max(2, t * 0.02);
+  }
+  return null;
+}
+
 const CAM_KEYS = new Set([
   "KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight",
-  "KeyQ", "KeyE", "KeyR", "KeyF", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "PageUp", "PageDown", "ShiftLeft", "ShiftRight",
+  "KeyQ", "KeyE", "Equal", "Minus", "NumpadAdd", "NumpadSubtract", "PageUp", "PageDown", "ShiftLeft", "ShiftRight",
 ]);
 
 function CameraRig({ data }: { data: TerrainData }) {
@@ -478,6 +513,11 @@ function CameraRig({ data }: { data: TerrainData }) {
   const zoomGoal = useRef<number | null>(null);
   /** 키보드 시점 조작 (v2.35, 걷기가 아닐 때): 누르고 있는 키 */
   const keys = useRef(new Set<string>());
+  /** 더블클릭으로 날아가기 */
+  const northAnim = useRef<{ from: number; to: number; t: number } | null>(null);
+  const fly = useRef<{ t: number; fromT: THREE.Vector3; toT: THREE.Vector3; off: THREE.Vector3 } | null>(null);
+  /** 바라보는 점의 지면 위 높이 (고도 버튼으로 바뀜) — 끌어서 옮기면 바라보는 점이 지면을 따라감 */
+  const altOff = useRef(0);
 
   useEffect(() => {
     if (mode === "walk") return;
@@ -519,12 +559,39 @@ function CameraRig({ data }: { data: TerrainData }) {
         : notch
           ? Math.pow(1.45, Math.sign(e.deltaY))
           : Math.exp(e.deltaY * 0.004);
-      zoomGoal.current = THREE.MathUtils.clamp(cur * mul, 30, 25000);
+      const goal = THREE.MathUtils.clamp(cur * mul, 30, 25000);
+      // 구글 어스처럼 마우스가 가리키는 땅 쪽으로 확대 (축소는 반대로 멀어짐)
+      const r = gl.domElement.getBoundingClientRect();
+      const hit = groundHit(data, camera, new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1));
+      if (hit) {
+        const f = 1 - goal / cur;
+        const shift = hit.sub(controls.current.target).multiplyScalar(f * 0.85);
+        shift.y = 0;
+        controls.current.target.add(shift);
+        camera.position.add(shift);
+      }
+      zoomGoal.current = goal;
+      anim.current = null;
+      fly.current = null;
+    };
+    // 더블클릭: 그곳으로 날아감 (지금 거리·각도 그대로)
+    const onDbl = (e: MouseEvent) => {
+      if (e.target !== gl.domElement || !controls.current) return;
+      const r = gl.domElement.getBoundingClientRect();
+      const hit = groundHit(data, camera, new THREE.Vector2(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1));
+      if (!hit) return;
+      const tg = controls.current.target;
+      altOff.current = 0;
+      fly.current = { t: 0, fromT: tg.clone(), toT: hit, off: camera.position.clone().sub(tg).multiplyScalar(0.6) };
       anim.current = null;
     };
     host.addEventListener("wheel", onWheel, { capture: true, passive: false });
-    return () => host.removeEventListener("wheel", onWheel, { capture: true });
-  }, [gl, camera, mode]);
+    host.addEventListener("dblclick", onDbl);
+    return () => {
+      host.removeEventListener("wheel", onWheel, { capture: true });
+      host.removeEventListener("dblclick", onDbl);
+    };
+  }, [gl, camera, mode, data]);
 
   useEffect(() => {
     const v = views[view] ?? Object.values(views)[0];
@@ -533,11 +600,12 @@ function CameraRig({ data }: { data: TerrainData }) {
       camera.position.copy(v.pos);
       controls.current.target.copy(v.target);
       controls.current.update();
+      altOff.current = Math.max(0, v.target.y - terrainHeight(data, v.target.x, v.target.z));
       return;
     }
     if (controls.current)
       anim.current = { t: 0, fromP: camera.position.clone(), fromT: controls.current.target.clone() };
-  }, [view, viewToken, views, camera]);
+  }, [view, viewToken, views, camera, data]);
 
   // 개발용(?dev): 자유 시점 조작 — __controls.target / __camFree
   useEffect(() => {
@@ -573,8 +641,8 @@ function CameraRig({ data }: { data: TerrainData }) {
       }
       const sph = new THREE.Spherical().setFromVector3(off);
       sph.theta += (on("KeyQ") - on("KeyE")) * 1.1 * step;
-      sph.phi = THREE.MathUtils.clamp(sph.phi + (on("KeyF") - on("KeyR")) * 0.8 * step, 0.08, Math.PI / 2 - 0.02);
-      const zIn = on("Equal", "NumpadAdd", "PageUp") - on("Minus", "NumpadSubtract", "PageDown");
+      // 기울기(R/F)는 뺌 (v2.42 진우님: 보는 각도 낮추기는 필요 없음 — 고도로 조절)
+      const zIn = on("Equal", "NumpadAdd") - on("Minus", "NumpadSubtract");
       if (zIn) {
         sph.radius = THREE.MathUtils.clamp(sph.radius * Math.exp(-zIn * 1.6 * step), 30, 25000);
         zoomGoal.current = null;
@@ -582,6 +650,72 @@ function CameraRig({ data }: { data: TerrainData }) {
       camera.position.copy(tg).add(off.setFromSpherical(sph));
       controls.current.update();
       anim.current = null;
+    }
+    if (mode !== "walk" && controls.current) {
+      const tg = controls.current.target;
+      const step = Math.min(dt, 0.1);
+      const off = camera.position.clone().sub(tg);
+      const sph = new THREE.Spherical().setFromVector3(off);
+      let changed = false;
+      // 고도 높이기·낮추기: 카메라와 바라보는 점을 함께 위아래로 (보는 각도는 그대로)
+      if (camInput.alt || k.has("PageUp") || k.has("PageDown")) {
+        const dir = camInput.alt || (k.has("PageUp") ? 1 : -1);
+        const dy = dir * Math.max(25, sph.radius * 0.6) * step;
+        altOff.current = THREE.MathUtils.clamp(altOff.current + dy, 0, 9000);
+        anim.current = null;
+        fly.current = null;
+        changed = true;
+      }
+      if (camInput.zoom) {
+        sph.radius = THREE.MathUtils.clamp(sph.radius * Math.exp(-camInput.zoom * 1.4 * step), 30, 25000);
+        zoomGoal.current = null;
+        changed = true;
+      }
+      if (camInput.rot) {
+        sph.theta += camInput.rot * 0.9 * step;
+        changed = true;
+      }
+      if (camInput.north) {
+        // 북쪽(-z)을 보게: 카메라가 바라보는 점의 남쪽(+z)으로 (가까운 쪽으로 돌아감)
+        camInput.north = false;
+        const t0 = sph.theta;
+        const t1 = Math.round(t0 / (Math.PI * 2)) * Math.PI * 2;
+        northAnim.current = { from: t0, to: t1, t: 0 };
+      }
+      const na = northAnim.current;
+      if (na) {
+        na.t = Math.min(1, na.t + step / 0.6);
+        sph.theta = na.from + (na.to - na.from) * (na.t * na.t * (3 - 2 * na.t));
+        if (na.t >= 1) northAnim.current = null;
+        changed = true;
+      }
+      // 바라보는 점은 늘 지면(+고도) 위: 끌어서 산을 넘으면 같이 오르내림. 카메라도 같은 만큼 옮겨 각도 유지
+      if (!anim.current && !fly.current) {
+        const want = terrainHeight(data, tg.x, tg.z) + altOff.current;
+        const dy = (want - tg.y) * Math.min(1, step * 6);
+        if (Math.abs(dy) > 1e-3) {
+          tg.y += dy;
+          changed = true;
+        }
+      }
+      if (changed) {
+        camera.position.copy(tg).add(off.setFromSpherical(sph));
+        controls.current.update();
+      }
+      const f = fly.current;
+      if (f) {
+        f.t = Math.min(1, f.t + step / 1.6);
+        const e = f.t * f.t * (3 - 2 * f.t);
+        tg.lerpVectors(f.fromT, f.toT, e);
+        const cur = camera.position.clone().sub(tg);
+        const o2 = cur.lerp(f.off, Math.min(1, step * 3));
+        camera.position.copy(tg).add(o2);
+        controls.current.update();
+        if (f.t >= 1) fly.current = null;
+      }
+      camInfo.asl = camera.position.y;
+      camInfo.agl = camera.position.y - terrainHeight(data, camera.position.x, camera.position.z);
+      camInfo.heading = Math.atan2(tg.x - camera.position.x, -(tg.z - camera.position.z)); // 0 = 북쪽을 봄, + = 동쪽으로 돎
     }
     const a = anim.current;
     if (a && controls.current) {
@@ -593,7 +727,10 @@ function CameraRig({ data }: { data: TerrainData }) {
       camera.position.y += Math.sin(Math.PI * s) * a.fromP.distanceTo(v.pos) * 0.12;
       controls.current.target.lerpVectors(a.fromT, v.target, s);
       controls.current.update();
-      if (a.t >= 1) anim.current = null;
+      if (a.t >= 1) {
+        anim.current = null;
+        altOff.current = Math.max(0, v.target.y - terrainHeight(data, v.target.x, v.target.z));
+      }
     }
     // 자유 시점에서도 카메라가 땅속·물속으로 들어가지 않게 (v2.36: 모든 움직임 뒤 마지막에, 카메라 둘레 6 m 도 재서
     // 가파른 비탈이 화면 앞(근평면)을 파고들어 산 속이 보이지 않게)
@@ -620,6 +757,13 @@ function CameraRig({ data }: { data: TerrainData }) {
       dampingFactor={0.08}
       rotateSpeed={0.5}
       zoomSpeed={1}
+      // 구글 어스처럼 (v2.42): 왼쪽 드래그 = 땅을 잡아 옮기기, 오른쪽·Shift+드래그 = 돌기, 손가락 하나 = 옮기기, 두 손가락 = 확대·돌기
+      mouseButtons={{ LEFT: THREE.MOUSE.PAN, MIDDLE: THREE.MOUSE.DOLLY, RIGHT: THREE.MOUSE.ROTATE }}
+      touches={{ ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE }}
+      screenSpacePanning={false}
+      // 보는 각도는 내려다보기 ~ 지평선 조금 위까지만 (땅 밑을 올려다보지 않게)
+      minPolarAngle={0.12}
+      maxPolarAngle={1.45}
       minDistance={mode === "walk" ? 4 : 30}
       maxDistance={25000}
     />

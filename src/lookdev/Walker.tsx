@@ -5,7 +5,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import Character, { racked, simplePose, type CharacterHandle } from "./Character";
+import Character, { liePose, racked, simplePose, sitPose, type CharacterHandle } from "./Character";
 import { cycleLength, gaitParams, gaitPose, poleTargets } from "../animation/slopeGait";
 import { clipCycle, locoPose, makeClipPose } from "../animation/clipLocomotion";
 import { UAL_LOCO } from "../animation/ualLoco";
@@ -41,10 +41,12 @@ const proceduralGaitOn = () => DEV_MODE && !!(globalThis as { __proceduralGait?:
 const MIN_KMH = 1.2;
 const START_D = 30;
 // 체력 (빨리 걷기·급경사에서 줄고 쉬면 회복). 실제 초 기준
-const SPRINT_DRAIN = 10; // /s
-const UPHILL_DRAIN = 40; // 경사 0.15 초과분 × 이 값 /s
+// 체력 소모는 걸은 거리(m)당 (v2.42): 예전엔 실제 시간 초당이라 빨리 걷기 10초(1배속 약 24 m)면 바닥났고 배속마다 달랐음.
+// 진우님 기준: 레벨 1 이 트레치메 아우론초 → 라바레도 산장(1.7 km)을 빠른 걸음으로 한 번에 → 평지 빨리 걷기 약 2.5 km 에 체력 100
+const SPRINT_DRAIN = 0.04; // /m
+const UPHILL_DRAIN = 0.35; // 경사 0.15 초과분 × 이 값 /m (경사 30 % 를 1 km 오르면 약 52)
 const REGEN = 9; // /s (서 있으면 1.5배)
-const OFFTRAIL_DRAIN = 4; // /s, 등산로 밖 이동
+const OFFTRAIL_DRAIN = 0.05; // /m, 등산로 밖 이동
 const RECOVER_TO = 0.7; // 탈진 후 이 비율까지 회복해야 다시 움직임
 const CHECKPOINT_RADIUS = 35; // m
 const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -144,6 +146,8 @@ export default function Walker({ data }: { data: TerrainData }) {
   const lampTarget = useMemo(() => new THREE.Object3D(), []);
   const lastKind = useRef(0);
   const exhausted = useRef(false);
+  /** 이번 걷기에서 탈진한 횟수 (v2.42: 세 번째부터 드러누움) */
+  const exhaustCount = useRef(0);
   const walkAcc = useRef({ m: 0, up: 0, t: 0, off: 0 });
   const onTrail = useRef(true);
   // 지면: 코스는 평평하게 정비된 노면, 그 밖은 지형 (ground.ts)
@@ -303,6 +307,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     useLookDev.getState().setMount(null);
     stamina.current = currentStats().staminaMax;
     exhausted.current = false;
+    exhaustCount.current = 0;
     // 캐릭터에 가까이 다가가도 잘리지 않게 (자유 시점은 2 m)
     camera.near = 0.3;
     cameraBehind();
@@ -344,6 +349,12 @@ export default function Walker({ data }: { data: TerrainData }) {
       useLookDev.getState().resume();
     };
     (globalThis as Record<string, unknown>).__junctions = data.features.junctions;
+    // 탈진 자세 확인용: __exhaust(n) → n 번째 탈진
+    (globalThis as Record<string, unknown>).__exhaust = (n: number) => {
+      exhaustCount.current = n;
+      stamina.current = 0;
+      exhausted.current = true;
+    };
     Object.assign(globalThis, { __gnd: gnd, __ws: walkState, __cam: camera, __follow: follow, __scene: scene, __THREE: THREE });
   }, [mode, data, gnd, camera, follow, scene]);
 
@@ -774,15 +785,19 @@ export default function Walker({ data }: { data: TerrainData }) {
     if (auto) slopeNow = (ws.pos.y - yBefore) / Math.max(0.01, Math.hypot(ws.pos.x - xBefore, ws.pos.z - zBefore));
     const trail = gnd.onTrail(ws.pos.x, ws.pos.z);
     onTrail.current = trail;
-    let drain = 0;
-    if (ws.moving && sprint > 1) drain += SPRINT_DRAIN;
+    let drain = 0; // 초당 (비행 등)
+    let drainM = 0; // 걸은 m 당
+    const movedM = Math.hypot(ws.pos.x - xBefore, ws.pos.z - zBefore);
+    if (ws.moving && sprint > 1) drainM += SPRINT_DRAIN;
     // 쇠줄 구간은 경사 대신 '오르는 속도'로: 수직 500 m/h ≈ 등산로 경사 0.4(약 22°)를 걷는 정도의 부담
     const drainSlope = railSgn !== 0 || kindNow === 1 ? Math.min(slopeNow, 0.4) : slopeNow;
     // 고도(v2.21): 해발 3,000 m 위 오르막은 숨이 차서 체력이 더 듦 (5,500 m 에서 최대 +60%) — 레벨 능력 '고소 적응'이 줄임
     const thin = 1 + THREE.MathUtils.clamp((ws.pos.y - 3000) / 2500, 0, 1) * 0.6 * (1 - stats.acclim);
-    if (ws.moving && drainSlope > 0.15) drain += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * thin * (trail || kindNow === 1 ? 1 : 1.6);
-    if (ws.moving && !trail) drain += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
+    if (ws.moving && drainSlope > 0.15) drainM += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * thin * (trail || kindNow === 1 ? 1 : 1.6);
+    if (ws.moving && !trail) drainM += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
     if (G.on) drain += GLIDE.drainPerSec; // 브레이크 줄을 잡고 버팀
+    // 걸은 거리 몫을 초당으로 (순간이동·코스 복귀 같은 큰 점프는 빼고)
+    if (movedM < 50) drain += (drainM * movedM) / Math.max(dt, 1e-4);
     if (F.on) drain = 0; // 독수리가 남
     else if (mDef) drain *= mDef.drain; // 탈것이 짐을 짐 (해태는 0)
     // 회복 지연 없음 (v2.30 진우님 결정: 체력은 아직 자유롭게 — v2.29 의 1.2초 지연을 뺌)
@@ -791,9 +806,12 @@ export default function Walker({ data }: { data: TerrainData }) {
     stamina.current = THREE.MathUtils.clamp(stamina.current, 0, stats.staminaMax);
     if (stamina.current <= 0 && !exhausted.current) {
       exhausted.current = true;
+      exhaustCount.current++;
       st.setRun(false);
       st.setPlaying(false);
-      st.showToast({ title: "지쳐서 주저앉았습니다", note: "체력이 70%까지 회복될 때까지 쉬어야 합니다. 빨리 걷기와 등산로 밖 이동은 체력을 많이 씁니다." });
+      if (exhaustCount.current >= 3)
+        st.showToast({ title: `완전히 지쳐 드러누웠습니다 (오늘 ${exhaustCount.current}번째)`, note: "체력이 70%까지 회복될 때까지 누워 쉽니다. 빨리 걷기를 줄이고 오르막에서는 천천히 걸으세요." });
+      else st.showToast({ title: `지쳐서 주저앉았습니다 (${exhaustCount.current}번째)`, note: "체력이 70%까지 회복될 때까지 쉬어야 합니다. 빨리 걷기와 등산로 밖 이동은 체력을 많이 씁니다. 세 번째로 지치면 드러눕습니다." });
     } else if (exhausted.current && stamina.current >= stats.staminaMax * RECOVER_TO) {
       exhausted.current = false;
     }
@@ -1035,8 +1053,12 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
     if (restAmt.current > 0.01) {
       S.b = snapPose(rig, S.b);
-      simplePose(rig, phase.current, 0, 1, 0, false);
+      // 탈진: 땅에 앉음 (세 번째부터는 드러누움). 말·비행은 예전처럼 걸터앉은 자세
+      if (G.on || riding) simplePose(rig, phase.current, 0, 1, 0, false);
+      else if (exhaustCount.current >= 3) liePose(rig, (x, z) => groundAt(x, z).y, idleT.current);
+      else sitPose(rig, (x, z) => groundAt(x, z).y, idleT.current);
       blendFrom(rig, S.b, restAmt.current);
+      if (!G.on && !riding) stowPoles(rig);
     }
     // 비아페라타(쇠줄)에서는 스틱을 접어 배낭 옆에 꽂고 두 손을 씀
     if (onRope || climbAmt.current > 0.3) stowPoles(rig);
