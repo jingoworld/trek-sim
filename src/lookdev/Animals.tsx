@@ -20,7 +20,7 @@ import { useLookDev } from "./store";
  *   (마멋은 굴로 숨었다가 나중에 다시 나옴, 케아는 호기심에 다가옴)
  */
 
-type SpeciesId = "marmot" | "ibex" | "horse" | "goat" | "yak" | "llama" | "kea";
+type SpeciesId = "marmot" | "ibex" | "horse" | "goat" | "yak" | "llama" | "kea" | "chipmunk";
 
 interface Species {
   name: string;
@@ -52,6 +52,8 @@ const SPECIES: Record<SpeciesId, Species> = {
   goat: { name: "염소", L: 0.85, H: 0.42, W: 0.3, leg: 0.48, neck: 0.25, neckUp: 0.85, head: 0.22, fur: "#e6ded0", belly: "#6e5a48", dark: "#3a3026", horns: "goat", ears: 0.08, speed: 1.2, alert: 30, flee: 9 },
   yak: { name: "야크", L: 1.75, H: 0.9, W: 0.72, leg: 0.58, neck: 0.18, neckUp: 0.25, head: 0.42, fur: "#2b2521", belly: "#1f1a17", dark: "#d8d2c6", horns: "yak", ears: 0.1, skirt: true, speed: 1.0, alert: 30, flee: 6 },
   llama: { name: "라마", L: 1.05, H: 0.5, W: 0.38, leg: 0.8, neck: 0.78, neckUp: 1.35, head: 0.28, fur: "#efe6d6", belly: "#8a6a4a", dark: "#4a3a2c", ears: 0.16, speed: 1.2, alert: 30, flee: 6 },
+  // 다람쥐 (한국 산 숲, v2.39): 등에 검은 줄, 작고 재빠름
+  chipmunk: { name: "다람쥐", L: 0.17, H: 0.09, W: 0.09, leg: 0.03, neck: 0.03, neckUp: 0.6, head: 0.06, fur: "#a8743e", belly: "#e2c9a0", dark: "#2e2218", ears: 0.015, speed: 2.4, alert: 18, flee: 6, hide: true },
   kea: { name: "케아", L: 0.3, H: 0.17, W: 0.16, leg: 0.07, neck: 0.04, neckUp: 0.8, head: 0.11, fur: "#6d7a38", belly: "#d8682a", dark: "#3a3026", bird: true, speed: 0.9, alert: 25, flee: 2.5, curious: true },
 };
 
@@ -66,6 +68,7 @@ const SPAWN: Record<string, { sp: SpeciesId; y: [number, number]; herds: number;
     { sp: "yak", y: [3000, 4100], herds: 9, size: [3, 7], off: [40, 260] },
     { sp: "horse", y: [2900, 3800], herds: 6, size: [2, 5], off: [40, 220] },
   ],
+  bukhansan: [{ sp: "chipmunk", y: [150, 800], herds: 14, size: [1, 2], off: [3, 25] }],
   inca: [{ sp: "llama", y: [2500, 3900], herds: 6, size: [2, 5], off: [15, 120] }],
   tmb: [
     { sp: "ibex", y: [2100, 3000], herds: 6, size: [2, 6], off: [50, 250] },

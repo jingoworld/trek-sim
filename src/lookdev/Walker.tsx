@@ -261,6 +261,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     glide.current = newGlide();
     mountUsed.current = !!useLookDev.getState().mount;
     camera.position.add(r.p.clone().sub(before));
+    useProfile.getState().visit(useLookDev.getState().course, checkpoints[0].name);
     checkpointToast(0, " (이어 걷기)");
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [continueToken]);
@@ -286,6 +287,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     // 캐릭터에 가까이 다가가도 잘리지 않게 (자유 시점은 2 m)
     camera.near = 0.3;
     cameraBehind();
+    useProfile.getState().visit(useLookDev.getState().course, checkpoints[0].name);
     checkpointToast(0, " — 조작: W A S D 걷기 · Shift 빠르게 · 화면을 클릭하면 마우스로 시점 회전, 휠로 줌 · Alt 커서 보이기 · C 카메라 뒤로 · 초록 화살표를 따라가세요.");
     return () => {
       // 아직 반영 안 된 걸음은 저장
@@ -293,6 +295,7 @@ export default function Walker({ data }: { data: TerrainData }) {
       if (acc.m > 0) useProfile.getState().addWalk(acc.m, acc.up, acc.off / acc.m);
       walkAcc.current = { m: 0, up: 0, t: 0, off: 0 };
       seeThrough.uSeeOn.value = 0;
+      seeThrough.uSeeTree.value = 0;
       follow.fpv = false;
       useLookDev.getState().setFpvActive(false);
       useLookDev.getState().setInteract([]);
@@ -811,6 +814,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       if ((c.x - ws.pos.x) ** 2 + (c.z - ws.pos.z) ** 2 < CHECKPOINT_RADIUS ** 2) {
         ws.lastCheckpoint = next;
         checkpointToast(next);
+        // 다녀온 웨이포인트 (v2.39): 지도에서 언제든 빠른 이동
+        useProfile.getState().visit(st.course, checkpoints[next].name);
         useProfile.getState().award(REWARD.checkpoint.xp, REWARD.checkpoint.pt, "체크포인트");
       }
     } else if (!finished.current && ws.d > model.total - 40) {
@@ -1086,6 +1091,8 @@ export default function Walker({ data }: { data: TerrainData }) {
       seeThrough.uSeeA.value.copy(camera.position);
       seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);
     }
+    // 나무 (v2.39): 카메라~캐릭터 사이 수관은 넓게 비움 (1인칭은 눈앞만)
+    seeThrough.uSeeTree.value = follow.fpv ? 0 : 3.4;
     // 카메라가 너무 가까우면 캐릭터를 숨김 (시야 확보)
     root.visible = follow.camDist > 1.8;
 

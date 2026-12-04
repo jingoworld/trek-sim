@@ -108,3 +108,9 @@ export function formatClock(sec: number) {
   const m = Math.floor((sec % 3600) / 60);
   return `${h}:${String(m).padStart(2, "0")}`;
 }
+
+/** 빠른 이동 (v2.39): 코스 위 거리 d·체크포인트 i 로 옮김 (화면 반영은 store.resume()) */
+export function fastTravelTo(d: number, checkpoint: number) {
+  walkState.d = d;
+  walkState.lastCheckpoint = checkpoint;
+}

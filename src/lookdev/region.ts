@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca" | "everest" | "tmb" | "hauteroute";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca" | "everest" | "tmb" | "hauteroute" | "bukhansan";
 
 export interface ViewSpec {
   label: string;
@@ -58,7 +58,12 @@ export interface RegionConfig {
     rockSlope?: number;
   };
   /** alpine = 가문비·낙엽송·잣나무 침엽수림, lenga = 남방너도밤나무(Nothofagus) 활엽수림(파타고니아 렝가 · 뉴질랜드 너도밤나무) */
-  forest: { kind: "alpine" | "lenga"; treeLine: number; density?: number };
+  forest: { kind: "alpine" | "lenga" | "korean"; treeLine: number; density?: number };
+  /**
+   * 한국 산 (v2.39, korean 숲): 가을 단풍·떨어지는 잎·아침 빛줄기·시냇물·로프 난간·데크 계단·비법정 탐방로 등
+   * (src/lookdev/korea/). 데이터는 public/terrain/<id>/korea.json (tools/build_korea.py)
+   */
+  korea?: { autumn: boolean };
   /** 바다 (v2.24): 해수면 고도(m). 피오르드랜드처럼 바다·피오르가 있는 지역만 */
   sea?: { level: number };
   /**
@@ -1180,7 +1185,92 @@ const EVEREST: RegionConfig = {
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA, everest: EVEREST, tmb: TMB, hauteroute: HAUTEROUTE };
+const BUKHANSAN: RegionConfig = {
+  id: "bukhansan",
+  title: "대한민국 · 북한산 백운대",
+  subtitle: "북한산국립공원 백운대 836m · 하루재 · 백운산장 · 백운봉암문(위문) · 인수봉 · 가을 단풍",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA, 화강암 암봉 정상 고도 보정) · 12.5 m 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2023-10-29)",
+  // 북한산 37.66°N, 10월 하순(단풍 절정) 해 적위 약 -12°: 한낮 해 고도 약 40°, 해 6:50 뜨고 17:40 짐
+  lat: 37.66,
+  sunDecl: -12,
+  moonDecl: 10,
+  seasonNote: "10월 하순(단풍) 북한산 기준 해·달",
+  defaultCourse: "baegundae",
+  defaultView: "summit",
+  timeJumps: [
+    { id: "morning", label: "아침 햇살 (빛줄기)", hour: 7.6 },
+    { id: "noon", label: "한낮", hour: 12.4 },
+    { id: "evening", label: "저녁 노을", hour: 17.2 },
+    { id: "night", label: "서울 야경", hour: 20 },
+  ],
+  views: (L, eye) => {
+    const bd = L["Baegundae"];
+    const isb = L["Insubong"];
+    const hut = L["Baegun Hut"];
+    const hj = L["Harujae"];
+    const wm = L["Wimun"];
+    const vc = L["Baegundae Visitor Center"];
+    return {
+      summit: { label: "백운대 정상 (인수봉·도봉산)", pos: eye(bd.x - 20, bd.z + 30, 4), target: new THREE.Vector3(isb.x, isb.y - 30, isb.z) },
+      insu: { label: "백운산장 (인수봉 암벽)", pos: eye(hut.x + 40, hut.z + 30, 4), target: new THREE.Vector3(isb.x, isb.y - 80, isb.z) },
+      harujae: { label: "하루재 (인수봉·백운대)", pos: eye(hj.x + 20, hj.z - 10, 4), target: new THREE.Vector3(bd.x, bd.y - 80, bd.z) },
+      wimun: { label: "백운봉암문(위문) 화강암 슬랩", pos: eye(wm.x + 30, wm.z + 40, 6), target: new THREE.Vector3(bd.x, bd.y - 20, bd.z) },
+      doseonsa: { label: "백운대탐방지원센터", pos: eye(vc.x + 60, vc.z + 40, 10), target: new THREE.Vector3(bd.x, bd.y - 100, bd.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(bd.x + 3200, 2300, bd.z + 3600), target: new THREE.Vector3(bd.x, 500, bd.z) },
+    };
+  },
+  // 한국 온대 산지: 골짜기~능선까지 참나무·단풍·소나무 숲(수목한계 없음), 정상부는 숲이 끊기고 희끗한 화강암 암봉·슬랩
+  shader: {
+    treeLine: 900, scrubLine: 950, screeH: 900, granite: true, ice: false, fogBase: 60, peakH: 640, rockSlope: 31, forestSteepMax: 45,
+    // 10월 하순 북한산: 낙엽 쌓인 숲 바닥(가라앉은 갈색 — 단풍색은 나무가 냄), 마른 억새, 마사토(화강암 풍화토) 흙길, 회백색 화강암(정상부 더 밝게)
+    palette: {
+      meadow: "#9a9064", meadowDry: "#b9a274", forest: "#6f5a3e", scrub: "#7f6a45", scree: "#c9c2b4", dirt: "#c7ab80",
+      rockA: "#d6d1c6", rockB: "#bfb8ab", band: "#a39c90", peak: "#ebe7de", wall: "#99938a", snow: "#f4f6f8",
+    },
+  },
+  forest: { kind: "korean", treeLine: 900, density: 0.8 },
+  korea: { autumn: true },
+  wind: 2.5,
+  // 국립공원 이정표 느낌: 짙은 나무색 + 연한 글자색
+  trailMark: ["#5e4128", "#e2d2a8"],
+  labelsKo: {
+    "Ui Ranger Station": "우이분소",
+    "Bukhansan Ui Station": "북한산우이역",
+    "Baegundae Visitor Center": "백운대탐방지원센터",
+    Doseonsa: "도선사",
+    Harujae: "하루재",
+    "Kkalddak Pass": "깔딱고개",
+    "Baegun Hut": "백운산장 (백운대피소)",
+    Wimun: "백운봉암문 (위문)",
+    Baegundae: "백운대 836m",
+    Yongammun: "용암문",
+    Insubong: "인수봉 810.5m",
+    Mangyeongdae: "만경대 799.5m",
+    Nojeokbong: "노적봉 716m",
+    Yeongbong: "영봉 604m",
+    Yeomchobong: "염초봉 662m",
+    Wonhyobong: "원효봉 505m",
+    Uisangbong: "의상봉 502m",
+    Munsubong: "문수봉 727m",
+    Bohyeonbong: "보현봉 714m",
+    Bibong: "비봉 560m",
+    Jaunbong: "도봉산 자운봉 740m",
+    Seoninbong: "선인봉 708m",
+    Obongsan: "오봉 660m",
+  },
+  shortKo: {
+    "Ui Ranger Station": "우이분소",
+    "Baegundae Visitor Center": "탐방지원센터",
+    Harujae: "하루재",
+    "Baegun Hut": "백운산장",
+    Wimun: "위문",
+    Baegundae: "백운대",
+  },
+};
+
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA, everest: EVEREST, tmb: TMB, hauteroute: HAUTEROUTE, bukhansan: BUKHANSAN };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;

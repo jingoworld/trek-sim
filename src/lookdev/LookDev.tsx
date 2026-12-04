@@ -16,6 +16,7 @@ import { AlbumPanel, PhotoOverlay } from "./PhotoUI";
 import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
+import MapHud from "./MapHud";
 import FullscreenButton from "../game/FullscreenButton";
 import { useMp } from "../game/multiplayer";
 import { TIME_SCALES } from "./store";
@@ -179,6 +180,7 @@ export default function LookDev() {
           {data && <CoursePanel route={data.features.route} />}
           {data && s.mode === "walk" && touch && <MobileControls />}
           {data && s.mode === "walk" && <WalkHud route={data.features.route} />}
+          {data && s.mode === "walk" && <MapHud data={data} />}
           {data && s.mode === "walk" && <InteractPrompt />}
           {data && s.openInteract && <InteractPanel data={data} />}
           {raw && s.mode === "walk" && s.finished && <ContinuePanel data={raw} />}

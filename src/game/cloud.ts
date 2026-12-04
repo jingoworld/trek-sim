@@ -231,7 +231,7 @@ export function startAutoSave() {
   if (started || typeof window === "undefined") return;
   started = true;
   useProfile.subscribe((s, prev) => {
-    if (s.xp === prev.xp && s.points === prev.points && s.owned === prev.owned && s.equipped === prev.equipped && s.completed === prev.completed && s.character === prev.character && s.totalM === prev.totalM)
+    if (s.xp === prev.xp && s.points === prev.points && s.owned === prev.owned && s.equipped === prev.equipped && s.completed === prev.completed && s.visited === prev.visited && s.character === prev.character && s.totalM === prev.totalM)
       return;
     dirty = true;
     if (timer) clearTimeout(timer);

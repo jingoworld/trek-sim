@@ -18,6 +18,61 @@
 - **탈진**: 체력 0 → 주저앉아 70% 회복까지 이동 불가
 - **월드 시계** (`worldClock.ts`): 실제 6시간 = 게임 하루. 돌로미티 46.6°N·7월 중순 태양시로 해·달 위치 계산, 해 고도별 하늘·빛 팔레트(밤·박명·노을·황금빛·낮), 밤에는 별과 달빛 그림자. '시간' 버튼으로 아침·한낮·엔로사디라·밤으로 이동
 
+### v2.39: 첫 국내 코스 — 북한산 백운대 · 가을 단풍 · 미니맵·빠른 이동 · 자연의 소리
+
+진우님 요청 12가지를 한국 산(지역 id `bukhansan`)에 맞춰 구현. 지구본에 '대한민국 · 북한산 백운대' 추가.
+
+#### 왜 북한산 백운대인가
+- 우리나라 화강암 산의 대표: 희끗한 회백색 암봉(백운대·인수봉·만경대), 둥근 바위와 절리, 정상부 화강암 슬랩. 서울 도심에서 가장 많이 찾는 국립공원 탐방로라 한국 단체·초보 모두에게 익숙함.
+- 난이도 6단계 표(`difficulty.ts`)의 3단계 '주말 산꾼' 한국 예시가 바로 '북한산 백운대' — 실측값으로 계산해도 3단계(경사 41 % → 3점, 일반 등산로 E → 1점, 고도 830 m → 0점 = 4점).
+
+#### 코스 (OSM 길 + Copernicus DEM 실측 vs 안내)
+| 코스 | 실측 | 상승 | 최고점(DEM) | 가장 가파른 500 m | 안내 |
+|---|---|---|---|---|---|
+| `baegundae` 백운대탐방지원센터 → 하루재 → 백운산장 → 위문 → 백운대 | 1.93 km | +526 m | 830 m | 41 % | 편도 약 1.9 km, 1시간 30분~2시간(언론 안내) |
+| `uidong` 우이분소 → (소나무숲길) → 백운대탐방지원센터 → … → 백운대 | 3.72 km | +734 m | 830 m | 41 % | 우이분소~백운대 약 3.9 km, 140분(서울시 안내) |
+- 체크포인트(실측 거리·DEM 고도): 탐방지원센터 0 km·288 m → 하루재 0.64 km·489 m → 백운산장 1.43 km·639 m → 백운봉암문(위문) 1.61 km·720 m → 백운대 1.90 km·830 m(라벨·안내는 공식 836 m). 경유지 snap 모두 9 m 이내.
+- 정상 고도: 백운대 836 m · 인수봉 810.5 m · 만경대 799.5 m(국립공원공단·국토지리정보원 표기). 30 m DEM 이 암봉을 뭉개 `SPIRES` 로 원뿔꼴 보정.
+- 하강 0 m: 5 m 히스테리시스 기준. 하루재 뒤 짧은 내리막은 30 m DEM 에서 사라짐(현지는 수십 m 내려갔다 오름).
+- 마지막 위문~정상 약 230 m(코스 데이터 기준)는 화강암 슬랩 + 쇠난간 구간. 비아페라타(EEA)가 아니라 일반 등산로(E)로 분류.
+- 국립공원공단 공식 페이지는 이 환경에서 직접 열지 못해 언론·서울시 안내와 대조함 → **가이드 확인 필요**: 공단 공식 거리(1.9 km 와 2.4 km 로 적는 곳이 섞여 있음)와 소요 시간.
+
+#### 기능 (모두 InstancedMesh·셰이더, 종류마다 그리기 1번)
+1. **카메라를 가리는 나무 투명**: 나무 재질에 `uSeeTree`(3.4 m) — 카메라~캐릭터 시선 둘레 수관을 점무늬(디더)로 넓게 비움. 모든 지역 나무에 적용(1인칭은 끔). `materials.ts` · `Walker.tsx`
+2. **단풍**: `forest.kind = "korean"` — 큰 활엽수(당단풍 빨강·신나무 주황·생강나무 노랑·참나무 갈색·아직 푸른 잎 비율), 소나무(높고 가파를수록 많음, 위가 납작한 수관), 작은 관목. 나무마다 인스턴스 색. `Forest.tsx`
+3. **떨어지는 나뭇잎**: 카메라·캐릭터 둘레 46×22×46 m 상자에서 셰이더로 떨어지며 돌고 흔들림(상급 420장·그 아래 160장, CPU 계산 없음). `korea/KoreaScene.tsx`
+4. **미니맵(오른쪽 아래)** + 눌러서/M 키로 **전체 지도**: 지형 음영, 지금 코스(주황)·다른 코스, 체크포인트(다녀온 곳 초록), 내 위치·방향, 비법정 탐방로(빨간 점선)·시냇물. 모든 지역. `MapHud.tsx`
+5. **빠른 이동**: 다녀온 웨이포인트(`profile.visited`, 코스 id → 체크포인트 이름)를 지도에서 눌러 그곳으로. 클라우드 저장(Supabase `players.state`)과 같은 방식으로 저장·동기화. 도착점(완주 판정)은 걸어서만, 이동한 구간은 걸은 거리·보상에 안 들어감.
+6. **화강암**: 지형 팔레트 회백색 화강암(정상부 더 밝게, 층리 없음) + 코스 250 m 안 가파른 비탈·높은 곳에 둥근 화강암 바위(양파 껍질처럼 둥글게, 절리 홈) 최대 420개.
+7. **아침 빛줄기**: 해 높이 3~38°(오전에 진하게)·숲 속에서만, 캐릭터 둘레 15 m 격자에 고정된 빛기둥(가산 혼합, 해 방향으로 기울어짐, 카메라 바로 앞은 지움). 상급 이상만. 그림자는 기존 그림자 지도(나무 그림자). 수묵화·스케치는 끔.
+8. **시냇물 + 소리**: OSM 물길(코스 1.5 km 안 22개)을 흐르는 물 리본으로. 소리는 파일 없이 Web Audio 합성 — 시냇물(가장 가까운 물길까지 8 m 최대 → 120 m 에서 0), 나뭇잎 바스락(숲·돌풍), 박새·직박구리 지저귐·딱따구리·다람쥐(거리·좌우 다르게, 낮만), 노면별 발소리. 🔊 버튼으로 켜기/끄기(저장), 휴대폰은 첫 터치 뒤 재생. `korea/koreaAudio.ts`
+9. **로프 난간(목책)**: 가파른 흙길·돌길·데크 구간 양옆 1.9 m 에 3 m 간격 나무 기둥 + 로프 두 줄.
+10. **흙길·자갈길 구별**: 노면 5종(포장·흙길·자갈·돌길·나무 데크 계단·화강암 슬랩) — 자갈 구간엔 잔돌, 미니맵에 지금 노면 표시, 발소리 다름. 판정은 OSM 길 종류 + 25 m 평균 경사(Overture 에 OSM surface 태그가 없어서 근사).
+11. **나무 데크 계단**: OSM 계단(steps) + 25 m 평균 경사 36 % 이상 구간에 0.5 m 간격 디딤판.
+12. **비법정 탐방로**: OSM 이름이 '비법정탐방로'·'염초봉 릿지'·'여우굴길'·'서벽밴드'인 길 8개 — 코스 경로 탐색에서 빼고(`EXCLUDE_TRAILS`), 코스와 만나는 입구에 노란 로프 두 줄 + '출입금지 · 비법정 탐방로' 표지. 들어가면(샛길 4 m 안·코스에서 8 m 밖) 경고: 자연공원법에 따라 과태료(최대 50만 원) 대상.
+- 그 밖: 다람쥐(지역 동물), 완주 도장 '북한산 백운대', 가이드 노트, 시간 버튼(아침 햇살·한낮·저녁 노을·서울 야경), 10월 하순 해(적위 −12°).
+
+#### 데이터 · 출처
+- 지형: Copernicus GLO-30 DEM (© ESA) N37 E126·E127 타일, 근경 12.5 m(742×888, lat 37.615–37.715 · lon 126.93–127.035), 원경 96 m(서울·관악산·수락산). 더 고해상도 공개 DEM(국토지리정보원 5 m)은 로그인·신청이 필요해 쓰지 못함.
+- 길·지명·건물·물길: © OpenStreetMap 기여자 (Overture Maps 2026-11-18). Overpass 는 이 환경에서 연결이 끊겨 Overture 로 받음.
+- 위성(실사): Contains modified Copernicus Sentinel data 2023 (S2A_52SCG_20231029, 단풍 무렵, 구름 0.2 %). 숲 = OSM 숲 + 식생 지수 0.45 이상(75 % → 82 %).
+- 새 스크립트 `tools/build_korea.py` → `public/terrain/bukhansan/korea.json`(노면·쇠난간·로프 구간, 시냇물, 비법정 탐방로). 매니페스트(`scripts/terrain-manifest.mjs`)에 `korea.json` 포함.
+  ```bash
+  BBOX=126.915,37.595,127.035,37.725 AWS_CA_BUNDLE=... python3 tools/fetch_overture.py ov_bh 2026-11-18.0
+  REGION=bukhansan python3 tools/build_terrain.py Copernicus_DSM_COG_10_N37_00_E126_00_DEM.tif Copernicus_DSM_COG_10_N37_00_E127_00_DEM.tif
+  REGION=bukhansan python3 tools/build_vegetation.py ov_bh && REGION=bukhansan python3 tools/build_features.py ov_bh
+  REGION=bukhansan python3 tools/build_satellite.py && REGION=bukhansan python3 tools/build_korea.py ov_bh
+  python3 scripts/terrain-webp.py && node scripts/terrain-manifest.mjs
+  ```
+
+#### 성능
+- 한국 장면 추가 그리기 호출 최대 9번(시냇물·바위·자갈·기둥·로프·데크·표지·낙엽·빛줄기), 빛줄기는 상급 이상만. 소리는 파일 0 바이트.
+- 입장 데이터 약 3.9 MB (`features.json` 2.2 MB 는 서울 건물 1.9만 채 포함).
+
+#### 확인 못 한 것
+- 국립공원공단 공식 구간 거리·시간(위 참고), 실제 데크·자갈 구간 위치(경사로 추정), 비법정 탐방로 목록은 OSM 이름 기준이라 공단 지정 목록과 다를 수 있음.
+- 휴대폰 실기기 소리·60 FPS, 7개 스타일 전부의 스크린샷(애니 아침·한낮만 확인).
+
 ### v2.38: 탈것 선물 (레벨 50 말 · 100 아이벡스 · 150 해태 · 200 독수리) · Cloudflare Pages 자동 배포
 
 **탈것** (`src/animation/mount.ts` 계산, `src/lookdev/mountMesh.ts` 모양, `src/lookdev/Walker.tsx` 연결)
@@ -1326,6 +1381,7 @@ npm run build:standalone   # → standalone/dist/
 - 지형(그 밖): Copernicus GLO-30 DEM © ESA
 - 길·건물·지명: © OpenStreetMap 기여자 (ODbL), Overture Maps 경유
 - 위성 색·식생 지수(최상급): Contains modified Copernicus Sentinel data 2023 (S2A_32TQS_20230811, AWS sentinel-cogs)
+- 북한산(v2.39): Copernicus GLO-30 DEM © ESA, Contains modified Copernicus Sentinel data 2023 (S2A_52SCG_20231029), 길·지명·건물·물길 © OpenStreetMap 기여자 (Overture Maps)
 - 파타고니아: Copernicus GLO-30 DEM © ESA, Contains modified Copernicus Sentinel data 2024 (S2B_18FXL_20240112), 길·지명·빙하 © OpenStreetMap 기여자
 - 파타고니아 코스 수치 대조: [andeshandbook 트레스 호수](https://www.andeshandbook.org/senderismo/ruta/824/laguna_de_los_tres) · [andeshandbook 토레 호수](https://www.andeshandbook.org/senderismo/ruta/825/laguna_torre) · [elchalten.com 트레스 호수](https://elchalten.com/v4/en/laguna-de-los-tres-trek-el-chalten.php) · [elchalten.com 토레 호수](https://elchalten.com/v4/en/laguna-torre-trek-el-chalten.php) · [국립공원 북부 등산로 안내(APN)](https://www.argentina.gob.ar/sites/default/files/2019/06/folleto_senderos_zona_norte_pnlg_espanol.pdf) · [Hiking Project 마드레 이 이하](https://www.hikingproject.com/trail/7022701/madre-e-hija) · [AllTrails](https://www.alltrails.com/trail/argentina/santa-cruz/el-chalten-laguna-torre-laguna-sucia)
 

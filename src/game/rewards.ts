@@ -101,6 +101,7 @@ export const STAMPS: Stamp[] = [
     xp: 2000,
     pt: 800,
   },
+  { id: "bukhansan", name: "북한산 백운대", region: "북한산", courses: [["baegundae", "uidong"]], color: "#b4532e", xp: 200, pt: 80 },
 ];
 
 const doneOf = (completed: Record<string, { count: number }>, c: string | string[]) =>

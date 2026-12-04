@@ -61,6 +61,8 @@ export const seeThrough = {
   uSeeTerrain: { value: 0 },
   /** 0: 시선 둘레 가는 관만 점무늬로 비움. 1: 투시(v2.35) — 캐릭터보다 카메라 쪽에 있으며 시선 높이로 솟은 것을 모두 잘라 냄 */
   uSeeMode: { value: 0 },
+  /** 나무 (v2.39): 카메라와 캐릭터 사이 나무는 이 반경(m)까지 넓게 점무늬로 비움 — 수관이 넓어 가는 관으로는 안 보이므로 */
+  uSeeTree: { value: 0 },
 };
 
 /**
@@ -117,6 +119,8 @@ export function injectAtmosphere(
     bumpScale?: number;
     /** 실사: 물 (하늘 반사·프레넬) */
     water?: boolean;
+    /** 나무: 시선 위 수관을 넓게 비움 (uSeeTree) */
+    tree?: boolean;
   }
 ) {
   Object.assign(shader.uniforms, atmo, seeThrough, sable);
@@ -304,7 +308,7 @@ export function injectAtmosphere(
   // 시야 가림 디더링: 시선(카메라→캐릭터) 둘레 원뿔 안의 조각을 점무늬로 버림 (그림자 계산에는 영향 없음)
   if (!opts.noSeeThrough) frag = frag.replace(
     "void main() {",
-    `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn; uniform float uSeeR; uniform float uSeeTerrain; uniform float uSeeMode;
+    `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn; uniform float uSeeR; uniform float uSeeTerrain; uniform float uSeeMode; uniform float uSeeTree;
     void main() {
       if (uSeeOn > 0.5${opts.terrain ? " && uSeeTerrain > 0.5" : ""}) {
         vec3 ab = uSeeB - uSeeA;
@@ -312,6 +316,7 @@ export function injectAtmosphere(
         float t = clamp(dot(vWPos - uSeeA, ab) / L2, 0.0, 1.0);
         float d = length(vWPos - (uSeeA + ab * t));
         float rad = mix(0.4, 1.3, t) * uSeeR;
+${opts.tree ? "        rad = max(rad, uSeeTree * mix(0.45, 1.0, t));" : ""}
         // 카메라 바로 앞과 캐릭터 발밑 근처는 남김
         float fade = (1.0 - smoothstep(rad * 0.55, rad, d)) * smoothstep(0.02, 0.1, t) * (1.0 - smoothstep(0.82, 0.92, t));
         // 시선보다 아래에 있는 땅(캐릭터 앞 바닥)은 시야를 가리지 않으니 남기고, 시선 높이로 솟은 것만 비움
@@ -410,11 +415,11 @@ export function makeFlatMaterial(
   b: number,
   key: string,
   noSeeThrough = false,
-  opt?: { albedo?: string; water?: boolean; realAlbedo?: string; bump?: number; bumpScale?: number }
+  opt?: { albedo?: string; water?: boolean; realAlbedo?: string; bump?: number; bumpScale?: number; tree?: boolean }
 ) {
   const m = baseMaterial();
   const albedo = (STYLE === "real" && opt?.realAlbedo) || opt?.albedo || `srgb(${r.toFixed(3)},${g.toFixed(3)},${b.toFixed(3)})`;
-  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo, noSeeThrough, water: opt?.water, bump: opt?.bump, bumpScale: opt?.bumpScale });
+  m.onBeforeCompile = (s) => injectAtmosphere(s, { albedo, noSeeThrough, water: opt?.water, bump: opt?.bump, bumpScale: opt?.bumpScale, tree: opt?.tree });
   m.customProgramCacheKey = () => "flat-" + key + (noSeeThrough ? "-ns" : "") + FBM_OCTAVES + rkey();
   return m;
 }

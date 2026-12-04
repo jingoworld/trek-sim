@@ -193,6 +193,8 @@ export interface SavedProfile {
   equipped: Record<Slot, string>;
   mastery: Record<string, number>;
   completed: Record<string, { count: number; best: number }>;
+  /** 다녀온 웨이포인트 (v2.39): 코스 id → 체크포인트 이름 목록. 지도에서 언제든 그곳으로 빠른 이동 */
+  visited?: Record<string, string[]>;
   /** 경험치 곡선 버전 (없으면 v2.36 이전 → migrateXp) */
   xpVer?: number;
 }
@@ -211,6 +213,10 @@ interface ProfileState {
   equipped: Record<Slot, string>; // 칸 → "상품id:색상id"
   mastery: Record<string, number>; // 상품 id → 장착하고 걸은 거리 (m)
   completed: Record<string, { count: number; best: number }>; // 코스 id → 완주 횟수, 최고 보행 시간(s)
+  /** 다녀온 웨이포인트 (v2.39, 코스 id → 체크포인트 이름) */
+  visited: Record<string, string[]>;
+  /** 웨이포인트 도착 기록 (이미 있으면 그대로) */
+  visit: (course: string, name: string) => void;
   xpVer: number;
   // 일시 상태 (저장 안 함)
   gains: Gain[];
@@ -271,6 +277,7 @@ const fresh = () => ({
   equipped: { ...STARTER },
   mastery: {} as Record<string, number>,
   completed: {} as Record<string, { count: number; best: number }>,
+  visited: {} as Record<string, string[]>,
   xpVer: XP_VERSION,
 });
 
@@ -324,6 +331,11 @@ export const useProfile = create<ProfileState>()(
             set((s) => ({ stampEarned: st.id, gains: [...s.gains.slice(-3), { id: gainSeq++, xp: st.xp, pt: st.pt, label: `완주 도장: ${st.name}` }] }));
           }
         },
+        visit: (course, name) => {
+          const v = get().visited ?? {};
+          if (v[course]?.includes(name)) return;
+          set({ visited: { ...v, [course]: [...(v[course] ?? []), name] } });
+        },
         clearStamp: () => set({ stampEarned: null }),
         buy: (ref) => {
           const { gear: g, swatch } = parseRef(ref);
@@ -366,6 +378,7 @@ export const useProfile = create<ProfileState>()(
         equipped: s.equipped,
         mastery: s.mastery,
         completed: s.completed,
+        visited: s.visited,
         xpVer: s.xpVer,
       }),
     }
@@ -383,6 +396,7 @@ export function savedOf(s: SavedProfile): SavedProfile {
     equipped: s.equipped,
     mastery: s.mastery,
     completed: s.completed,
+    visited: s.visited ?? {},
     xpVer: XP_VERSION,
   };
 }

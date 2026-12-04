@@ -30,6 +30,7 @@ import { Caves, PhotoCamera, PhotoMarkers } from "./PhotoSpots3D";
 import { regionSpots } from "./photoSpots";
 import { OutlineEffect } from "./OutlineEffect";
 import Waterfalls from "./Waterfalls";
+import KoreaScene from "./korea/KoreaScene";
 import type { QualitySpec } from "./quality";
 import { AerialStream, aerialIndex, aerialUniforms } from "./aerial";
 import { isTouchDevice } from "./touchInput";
@@ -773,6 +774,7 @@ export default function Scene({ data, q, style }: { data: TerrainData; q: Qualit
       <Huts buildings={data.features.buildings} viewDist={q.buildingDist} data={data} lod={q.lod} />
       <Lakes data={data} />
       <Waterfalls data={data} />
+      {getRegion().korea && <KoreaScene data={data} q={q} />}
       {data.sea && <Sea data={data} />}
       <RouteMarkers data={data} stride={q.corridorStride} />
       <Labels data={data} />

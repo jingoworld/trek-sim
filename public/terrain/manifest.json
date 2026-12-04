@@ -27,6 +27,21 @@
    "sat.jpg": 2547615
   }
  },
+ "bukhansan": {
+  "files": {
+   "meta.json": 4352,
+   "features.json": 2206497,
+   "near.webp": 556220,
+   "far.webp": 423332,
+   "trails.webp": 284894,
+   "veg.webp": 385484,
+   "ice.webp": 326,
+   "korea.json": 36630
+  },
+  "real": {
+   "sat.jpg": 226792
+  }
+ },
  "dolomiti": {
   "files": {
    "meta.json": 3324,

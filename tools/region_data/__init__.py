@@ -74,4 +74,15 @@ REGIONS_EXTRA = {
         bbox=(86.66, 27.65, 86.96, 28.04),
         sentinel=None,  # region_data/everest.py 의 SENTINEL
     ),
+    # ---------------- 대한민국 북한산국립공원: 백운대 (v2.39) ----------------
+    "bukhansan": dict(
+        # 원점: 백운대 정상 (OSM natural=peak '북한산(백운대)' 836 m)
+        origin=(37.65863, 126.97800, "Baegundae"),
+        # 북한산 남쪽 비봉·향로봉(남서) ~ 도봉산 자운봉(북동), 북한산성 계곡(서) ~ 우이동(동): 약 10×11 km
+        near=dict(lat=(37.615, 37.715), lon=(126.93, 127.035), cell=12.5),
+        # 원경: 서울 도심·남산·관악산(남), 수락산·불암산(동), 고양·파주(서), 의정부(북)
+        far=dict(lat=(37.40, 37.95), lon=(126.70, 127.30), n=640),
+        bbox=(126.915, 37.595, 127.035, 37.725),
+        sentinel=None,  # region_data/bukhansan.py 의 SENTINEL
+    ),
 }

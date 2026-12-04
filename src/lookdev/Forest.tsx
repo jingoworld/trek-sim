@@ -141,8 +141,54 @@ function lengaGeometries() {
   return { near: [broadleaf(leaf, tall, 0.5), broadleaf(leaf2, small, 0.4), k], far: [far(leaf), far(leaf2), kf] };
 }
 
+/**
+ * 한국 산 (v2.39, forest.kind = "korean"): 북한산 같은 중부 온대림
+ * - 0: 큰 활엽수(신갈·굴참나무·당단풍·생강나무 등) 10~16 m — 잎은 흰색으로 두고 인스턴스 색으로 가을 단풍(빨강·주황·노랑·갈색)
+ * - 1: 소나무(적송) 8~14 m — 위가 납작하고 성긴 수관, 능선·바위 둘레에 많음
+ * - 2: 작은 활엽수·관목(철쭉·진달래·어린 참나무) 3~6 m
+ */
+function koreanGeometries() {
+  const white = new THREE.Color(0.96, 0.96, 0.96);
+  const pine = new THREE.Color().setRGB(0.2, 0.32, 0.17, THREE.SRGBColorSpace);
+  const tall: [number, number, number, number][] = [
+    [0, 0.7, 0, 0.26], [0.18, 0.6, 0.07, 0.19], [-0.16, 0.62, -0.08, 0.2], [0.05, 0.54, -0.18, 0.17], [-0.04, 0.84, 0.05, 0.17],
+  ];
+  const pineL: [number, number, number, number][] = [[0, 0.86, 0, 0.27], [0.22, 0.76, 0.06, 0.17], [-0.2, 0.78, -0.07, 0.18], [0.05, 0.7, 0.2, 0.14]];
+  const small: [number, number, number, number][] = [[0, 0.55, 0, 0.34], [0.2, 0.45, 0.1, 0.24], [-0.18, 0.47, -0.1, 0.24]];
+  const flatten = (g: THREE.BufferGeometry, y0: number) => {
+    // 소나무 수관은 위아래로 납작하게
+    const p = g.attributes.position;
+    for (let i = 30; i < p.count; i++) p.setY(i, y0 + (p.getY(i) - y0) * 0.6);
+    g.computeVertexNormals();
+    return g;
+  };
+  return {
+    near: [broadleaf(white, tall, 0.5), flatten(broadleaf(pine, pineL, 0.74), 0.8), broadleaf(white, small, 0.3)],
+    far: [broadleaf(white, [[0, 0.64, 0, 0.34]], 0.4), flatten(broadleaf(pine, [[0, 0.82, 0, 0.3]], 0.7), 0.8), broadleaf(white, [[0, 0.52, 0, 0.38]], 0.25)],
+  };
+}
+
+/** 가을 단풍 색 (sRGB, 인스턴스 색): 당단풍 빨강 · 신나무 주황 · 생강나무 노랑 · 참나무 갈색 · 아직 푸른 잎 */
+const AUTUMN: [number, number, number, number][] = [
+  // 비율, r, g, b
+  [0.2, 0.78, 0.2, 0.12],
+  [0.18, 0.9, 0.42, 0.12],
+  [0.17, 0.92, 0.7, 0.2],
+  [0.33, 0.62, 0.4, 0.2],
+  [0.12, 0.5, 0.56, 0.24],
+];
+function autumnColor(r: number, out: THREE.Color) {
+  let acc = 0;
+  for (const [w, cr, cg, cb] of AUTUMN) {
+    acc += w;
+    if (r <= acc) return out.setRGB(cr, cg, cb, THREE.SRGBColorSpace);
+  }
+  return out.setRGB(0.62, 0.4, 0.2, THREE.SRGBColorSpace);
+}
+
 function treeGeometries() {
   if (getRegion().forest.kind === "lenga") return lengaGeometries();
+  if (getRegion().forest.kind === "korean") return koreanGeometries();
   const spruceC = new THREE.Color().setRGB(0.12, 0.24, 0.17, THREE.SRGBColorSpace);
   const larchC = new THREE.Color().setRGB(0.36, 0.5, 0.24, THREE.SRGBColorSpace);
   const near = [
@@ -178,7 +224,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
   const geos = useMemo(() => treeGeometries(), []);
   const mat = useMemo(() => {
     // 2단 셀 셰이딩 + 정점 색 (수종별 평평한 색, 아래 가지는 한 톤 어둡게)
-    const m = makeFlatMaterial(1, 1, 1, "tree", false, { albedo: "vec3(1.0)" });
+    const m = makeFlatMaterial(1, 1, 1, "tree", false, { albedo: "vec3(1.0)", tree: true });
     m.vertexColors = true;
     return m;
   }, []);
@@ -277,6 +323,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
       const out: number[] = [];
       const { kind, treeLine } = getRegion().forest;
       const lenga = kind === "lenga";
+      const korean = kind === "korean";
       const step = (sparse ? 10.5 : 7) / Math.sqrt(spec.density * (getRegion().forest.density ?? 1)); // 숲이 넓은 지역은 지역 배율로 성기게 (삼각형 예산)
       const n = Math.floor(TILE / step);
       for (let i = 0; i < n; i++)
@@ -293,7 +340,14 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
           const patch = hash(Math.floor(x / 90), Math.floor(z / 90), 7) * 0.5 + hash(Math.floor(x / 37), Math.floor(z / 37), 8) * 0.5;
           const r3 = hash(tx * 97 + i, tz * 89 + j, 3);
           let species = -1;
-          if (lenga && forest >= 0.3) {
+          if (korean && forest >= 0.3) {
+            // 한국 산: 수목한계 없음. 높고 가파른 능선일수록 소나무, 그 밖엔 활엽수(큰 나무 70 % · 작은 나무 30 %)
+            if (r3 < forest * (0.72 + patch * 0.35)) {
+              const r4 = hash(tx * 97 + i, tz * 89 + j, 4);
+              const pineP = THREE.MathUtils.clamp(0.18 + (y - 250) / 1200, 0.18, 0.5);
+              species = r4 < pineP ? LARCH : r4 < pineP + (1 - pineP) * 0.3 ? MUGO : SPRUCE;
+            }
+          } else if (lenga && forest >= 0.3) {
             // 렝가: 수목한계 바로 아래 90 m 는 관목형, 그 아래는 큰·작은 렝가. 한계는 뚜렷하게 끊김
             const line = treeLine + (patch - 0.5) * 120;
             const altK = THREE.MathUtils.clamp((line + 30 - y) / 60, 0, 1);
@@ -311,15 +365,16 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
               species = hash(tx * 97 + i, tz * 89 + j, 4) < larchP ? LARCH : SPRUCE;
             }
           }
-          if (species < 0 && scrub >= 0.3 && y < (lenga ? treeLine + 150 : treeLine + 270) && r3 < scrub * 0.85) species = MUGO;
+          if (species < 0 && !korean && scrub >= 0.3 && y < (lenga ? treeLine + 150 : treeLine + 270) && r3 < scrub * 0.85) species = MUGO;
           if (species < 0) continue;
           // 절벽엔 나무가 없음
           const sl = Math.hypot(site.hgt(x + 3, z) - site.hgt(x - 3, z), site.hgt(x, z + 3) - site.hgt(x, z - 3)) / 6;
-          if (sl > (species === MUGO ? 1.0 : 1.25)) continue;
+          if (sl > (korean ? 1.0 : species === MUGO ? 1.0 : 1.25)) continue;
           if (site.nearTrail(x, z) || site.nearBuilding(x, z) || site.inLake(x, z)) continue;
           const r5 = hash(tx * 97 + i, tz * 89 + j, 5);
           let size: number;
-          if (species === MUGO) size = 2.6 + r5 * 3.2; // 덤불 폭 m
+          if (korean) size = (species === SPRUCE ? 10 + r5 * 6 : species === LARCH ? 8 + r5 * 6 : 3 + r5 * 3) * (sparse ? 1.12 : 1);
+          else if (species === MUGO) size = 2.6 + r5 * 3.2; // 덤불 폭 m
           else if (lenga) {
             // 렝가: 골짜기 12~22 m, 수목한계로 갈수록 작아짐 (작은 렝가는 그 60%)
             const altShrink = THREE.MathUtils.clamp((treeLine - y) / 450, 0.3, 1);
@@ -358,6 +413,8 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
     if (Math.hypot(cx - last.current.x, cz - last.current.z) < TILE * 0.5) return;
     last.current = { x: cx, z: cz };
     const g = data.near.grid;
+    const korean = getRegion().forest.kind === "korean";
+    const autumn = !!getRegion().korea?.autumn;
     const xmax = g.x0 + (g.width - 1) * g.cell;
     const zmax = g.z0 + (g.height - 1) * g.cell;
     const t0x = Math.floor((cx - spec.far) / TILE);
@@ -427,13 +484,19 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
         const size = t.data[o + 3];
         const cv = t.data[o + 6];
         q.setFromAxisAngle(up, t.data[o + 4]);
-        if (sp === MUGO) s.set(size, size * 0.55, size * (0.75 + (cv - 0.82) * 1.2));
+        if (korean) s.set(size * (0.85 + (cv - 0.82) * 0.6), size, size * (0.85 + (cv - 0.82) * 0.6));
+        else if (sp === MUGO) s.set(size, size * 0.55, size * (0.75 + (cv - 0.82) * 1.2));
         else s.set(size * (0.85 + (cv - 0.82) * 0.6), size, size * (0.85 + (cv - 0.82) * 0.6));
         // 줄기 밑동을 경사면 아래쪽까지 묻히게 조금 내림
-        v.set(t.data[o], t.data[o + 1] - (sp === MUGO ? 0.3 : 0.6), t.data[o + 2]);
+        v.set(t.data[o], t.data[o + 1] - (sp === MUGO && !korean ? 0.3 : 0.6), t.data[o + 2]);
         m4.compose(v, q, s);
         mesh.setMatrixAt(i, m4);
-        mesh.setColorAt(i, col.setRGB(cv, cv * (0.97 + (cv - 0.82) * 0.2), cv * 0.95));
+        if (korean && sp !== LARCH && autumn) {
+          // 가을 단풍: 나무마다 수종 색 (같은 자리는 늘 같은 색), 밝기는 cv 로 조금씩
+          autumnColor(hash(Math.round(t.data[o]), Math.round(t.data[o + 2]), 11), col).multiplyScalar(0.9 + (cv - 0.82) * 0.5);
+          mesh.setColorAt(i, col);
+        } else if (korean && sp !== LARCH) mesh.setColorAt(i, col.setRGB(0.36 * cv, 0.5 * cv, 0.26 * cv, THREE.SRGBColorSpace));
+        else mesh.setColorAt(i, col.setRGB(cv, cv * (0.97 + (cv - 0.82) * 0.2), cv * 0.95));
       }
     pool.current.forEach((m, id) => {
       m.count = used.get(id) ?? 0;

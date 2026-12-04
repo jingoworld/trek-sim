@@ -297,6 +297,13 @@ export const COURSES: Course[] = [
   { id: "ebcdown2", name: "EBC 하산 2: 페리체 → 팡보체 → 텡보체 → 남체 바자르", nameLocal: "Pheriche - Pangboche - Tengboche - Namche Bazaar", region: "에베레스트 쿰부", regionId: "everest", cai: "E",
     km: 19.4, ascent: 860, down: 1704, alt: 4289, steep: 43, hours: "7~8시간 (하산 약 1,700 m)", level: 8, tags: [], playable: true,
     desc: "고도를 크게 낮추는 긴 날. 팡보체·텡보체를 지나 풍기텡가로 내려갔다가 캉중마까지 다시 올라 남체로 돌아온다. 남은 남체 → 루클라는 2일차·1일차 코스를 역방향으로 걸으면 된다(공항이 오르막 끝)." },
+  // ---------- 대한민국 북한산국립공원 (v2.39) — 실측: OSM 길 + Copernicus DEM ----------
+  { id: "baegundae", name: "북한산 백운대: 백운대탐방지원센터 → 하루재 → 백운산장 → 위문 → 백운대", nameLocal: "북한산 백운대 코스 (Bukhansan Baegundae)", region: "북한산", regionId: "bukhansan", cai: "E",
+    km: 1.9, ascent: 530, down: 0, alt: 830, steep: 41, hours: "1.5~2시간 (오름)", level: 1, tags: ["boots"], playable: true,
+    desc: "북한산 최고봉 백운대(836 m)에 가장 짧게 오르는 국립공원 대표 탐방로. 도선사 위 백운대탐방지원센터(약 290 m)에서 돌계단·데크 계단으로 하루재 고개에 오르고, 인수봉 거벽을 올려다보며 백운산장(백운대피소)을 지나 백운봉암문(위문)에 닿는다. 마지막 약 300 m 는 희끗한 화강암 슬랩에 박힌 쇠난간을 잡고 오르는 구간 — 미끄럼·정체에 주의. 정상에서 인수봉·도봉산과 서울 시내가 내려다보인다. 안내: 편도 약 1.9 km, 1시간 30분~2시간." },
+  { id: "uidong", name: "북한산 백운대 (우이동): 우이분소 → 백운대탐방지원센터 → 하루재 → 백운대", nameLocal: "북한산 우이동 코스 (Ui-dong - Baegundae)", region: "북한산", regionId: "bukhansan", cai: "E",
+    km: 3.7, ascent: 735, down: 0, alt: 830, steep: 41, hours: "2~2.5시간 (오름)", level: 3, tags: ["boots"], playable: true,
+    desc: "우이동(북한산우이역 근처 우이분소, 약 90 m)에서 소나무숲길을 따라 도선사 아래 백운대탐방지원센터까지 오른 뒤 하루재·백운산장·위문을 지나 백운대 정상까지. 서울시 안내 우이분소~백운대 약 3.9 km·140분. 마지막 위문~정상은 화강암 슬랩 쇠난간 구간." },
 ];
 
 /** 이 지역에서 걸을 수 있는 코스 목록 */

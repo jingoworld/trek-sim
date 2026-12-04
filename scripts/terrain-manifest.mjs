@@ -2,7 +2,7 @@
 // 사용: node scripts/terrain-manifest.mjs  (지형 데이터를 바꾸면 다시 실행)
 import fs from "node:fs";
 const root = "public/terrain";
-const NEED = ["meta.json", "features.json", "near.webp", "far.webp", "trails.webp", "veg.webp", "hero.webp", "ice.webp"];
+const NEED = ["meta.json", "features.json", "near.webp", "far.webp", "trails.webp", "veg.webp", "hero.webp", "ice.webp", "korea.json"];
 const out = {};
 for (const r of fs.readdirSync(root)) {
   const d = `${root}/${r}`;
