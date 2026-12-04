@@ -281,7 +281,7 @@
 
 **멀티 표시 보강**: 지구본 제목 아래 "● 지금 N명 접속 중"(지구본에 있는 사람 포함, 서버 연결이 안 되면 "○ 혼자 모드"), 걸을 수 있는 지역 칩마다 0명도 표시, 지역에 들어가면 시계 아래 "● 이 지역 N명 · 근처 N명". 실제 주소에서 브라우저 두 개로 지역 인원 표시를 확인함.
 
-**배포**: `.github/workflows/deploy-pages.yml` — main 에 올라올 때마다 GitHub 에서 정적 빌드(`npm run build:standalone`)를 Cloudflare Pages(`jingoworld.pages.dev`, 무료 · 전송량 무제한)로 배포. 저장소 Secret `CLOUDFLARE_API_TOKEN`(Account · Cloudflare Pages · Edit) 필요.
+**배포**: `.github/workflows/deploy-pages.yml` — main 에 올라올 때마다 GitHub 에서 정적 빌드(`npm run build:standalone`)를 Cloudflare Pages(`jingoworld.pages.dev`, 무료 · 전송량 무제한)로 배포. 같은 빌드에 **두드림 온라인**(`/dodream/`, `standalone/dodream.tsx` · `dodream.html`)도 따로 묶여 함께 배포 (지형 데이터 `/terrain/` 공유). 저장소 Secret `CLOUDFLARE_API_TOKEN`(Account · Cloudflare Pages · Edit) 필요.
 
 ### v2.37: 레벨 200 성장 곡선 · 게스트/Google 로그인 · 멀티 모드 1단계(지역별 접속자 · 다른 플레이어)
 
