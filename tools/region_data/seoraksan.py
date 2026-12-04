@@ -28,7 +28,7 @@ SPIRES = [
 MASSIFS = [
     dict(name="Ulsanbawi", crest=[(38.19418, 128.47473, 873), (38.19600, 128.47150, 835), (38.19772, 128.46802, 830), (38.19937, 128.46579, 840)],
          half=70, cliff=55, base=600, knob=170, knobH=22,
-         ramp=dict(course="ulsanbawi", d0=3000)),  # 철계단 길: 코스 3.0 km 지점부터 정상까지 고른 경사
+         ramp=dict(course="ulsanbawi", from_cp="Gyejoam Heundeul Rock", offset=200, grade=0.95)),  # 철계단 길: 계조암 위 200 m 갈림(2012 새 탐방로)부터 정상
 ]
 P = {n: (la, lo) for n, la, lo, _k in LANDMARKS}
 

@@ -67,6 +67,11 @@ export interface RegionConfig {
     autumn: boolean;
     /** 화강암 바위산 덩어리 (v2.47, 울산바위): 지명 a→b 능선을 따라 큰 둥근 바위 봉우리 n 개 (꼭대기 top m, 크기 size m) */
     massif?: { a: string; b: string; top: number; n: number; size: number };
+    /**
+     * 철계단 (v2.48, 울산바위): course 의 체크포인트 from 에서 offset m 뒤부터 코스 끝까지 쇠 디딤판 계단.
+     * 지형(tools/build_terrain.py MASSIFS ramp)과 같은 규칙 — 노면 경사 상한을 maxGrade 로 풀고 디딤판 높이를 걷는 높이로 씀 (ground.ts)
+     */
+    stairs?: { course: string; from: string; offset: number; maxGrade: number }[];
   };
   /** 초여름 야생화 (v2.47): 풀포기 일부의 잎 끝을 꽃으로 (돌로미티 성수기 6월 말~7월) */
   flowers?: boolean;
@@ -1384,7 +1389,11 @@ const SEORAKSAN: RegionConfig = {
   shader: SHADER_SEORAK,
   forest: { kind: "korean", treeLine: 1650, density: 0.85 },
   // 울산바위: 정상 전망대(동, 873 m) ~ 서봉 사이 약 1 km 에 둥근 화강암 봉우리가 줄지어 섬 (남쪽 벽 약 200 m)
-  korea: { autumn: true, massif: { a: "Ulsanbawi", b: "Ulsanbawi West Peak", top: 870, n: 9, size: 75 } },
+  korea: {
+    autumn: true,
+    massif: { a: "Ulsanbawi", b: "Ulsanbawi West Peak", top: 870, n: 9, size: 75 },
+    stairs: [{ course: "ulsanbawi", from: "Gyejoam Heundeul Rock", offset: 200, maxGrade: 1.0 }],
+  },
   sea: { level: 0 }, // 동해 (원경 동쪽, 속초·양양 앞바다) — v2.47
   wind: 4,
   trailMark: ["#5e4128", "#e2d2a8"],

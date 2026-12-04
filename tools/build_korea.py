@@ -3,7 +3,7 @@
 
 입력: tools/fetch_overture.py 결과(segments.geojson, water.geojson) + build_features.py 결과(features.json)
 출력:
-  courses.<id>.surface : [[d0, d1, 종류]]  종류 = paved(포장 도로) · dirt(흙길·마사토) · gravel(돌길·자갈) · deck(나무 데크 계단) · slab(화강암 슬랩)
+  courses.<id>.surface : [[d0, d1, 종류]]  종류 = paved(포장 도로) · dirt(흙길·마사토) · gravel(돌길·자갈) · deck(나무 데크 계단) · slab(화강암 슬랩) · steel(철계단)
   courses.<id>.cable   : [[d0, d1]]  쇠난간(쇠줄)을 잡고 오르는 구간
   courses.<id>.fence   : [[d0, d1]]  등산로 양옆 로프 난간(목책) 구간
   streams              : [[x, z], ...] 코스 둘레 1.5 km 안 시냇물 (OSM waterway=stream)
@@ -38,6 +38,8 @@ UNOFFICIAL_RE = getattr(D, "EXCLUDE_TRAILS", ("비법정",))
 CABLE = getattr(D, "CABLE", ("Wimun", "Baegundae"))
 # 여러 구간 (v2.44): [(체크포인트 A, B), ...] — 설악산 울산바위 철계단 등
 CABLES = getattr(D, "CABLES", [CABLE])
+# 철계단 (v2.48): MASSIFS ramp 의 시작(체크포인트 from_cp + offset m)부터 코스 끝까지 — 앱(ground.ts)이 같은 규칙으로 디딤판을 놓음
+STAIRS = {m["ramp"]["course"]: m["ramp"] for m in getattr(D, "MASSIFS", []) if m.get("ramp")}
 
 
 def loc(lon, lat):
@@ -105,10 +107,16 @@ def main():
                 else:
                     b0 -= 15
                 cables.append((a0, b0))
+        st = STAIRS.get(cid)
+        d_st = cps[st["from_cp"]] + st["offset"] if st and st["from_cp"] in cps else None
+        if d_st is not None:
+            cables = [(a, min(b, d_st)) for a, b in cables if a < d_st]
         surf = []
         for i in range(n):
             d = cum[i]
-            if any(a <= d <= b for a, b in cables):
+            if d_st is not None and d >= d_st:
+                surf.append("steel")
+            elif any(a <= d <= b for a, b in cables):
                 surf.append("slab")
             elif near_cls[i] in ROAD:
                 surf.append("paved")

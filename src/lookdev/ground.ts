@@ -1,6 +1,7 @@
 import { terrainHeight, type TerrainData } from "./terrainData";
 import { buildRouteModel, locate } from "./walk";
-import { limitGrade } from "./trailGrade";
+import { limitGrade, MAX_TRAIL_GRADE } from "./trailGrade";
+import { getRegion } from "./region";
 
 /**
  * 지면 높이의 단일 기준.
@@ -26,6 +27,22 @@ export const FERRATA_HALF = 0.6;
 export const FERRATA_BLEND = 2.2;
 // 터널: 중심 ±1 m 는 터널 바닥, 그 밖은 산 표면 그대로
 export const TUNNEL_HALF = 1.0;
+// 철계단 (v2.48): 디딤판 폭 1.5 m, 한 단 높이 0.2 m. 노면이 0.2 m 오를 때마다 한 단 (±0.6 단 여유를 두어 평지에서 단이 떨리지 않게)
+export const STAIR_W = 1.5;
+export const STAIR_RISE = 0.2;
+const STAIR_HYS = 0.6;
+
+/** 철계단 한 구간: 코스 거리 [a, b) 마다 디딤판 윗면 높이 top (아래 bot 까지 막힌 단) */
+export interface StairRun {
+  id: string;
+  si: number;
+  d0: number;
+  d1: number;
+  a: number[];
+  b: number[];
+  top: number[];
+  bot: number[];
+}
 
 export class Ground {
   /** 코스별 단면 구간 [시작, 끝) — 노면 보간이 다른 코스로 넘어가지 않게 */
@@ -41,6 +58,9 @@ export class Ground {
   readonly kind: Uint8Array;
   private hash = new Map<number, number[]>();
   private data: TerrainData;
+  /** 철계단 구간 (v2.48) */
+  readonly stairs: StairRun[] = [];
+  private stairOf = new Map<number, StairRun>();
 
   constructor(data: TerrainData) {
     this.data = data;
@@ -102,7 +122,13 @@ export class Ground {
       const fixed = new Uint8Array(cnt);
       for (const [a, b] of [...(cd.ferrata ?? []), ...(cd.tunnels ?? [])])
         for (let k = Math.max(0, Math.floor((a - 10) / STEP)); k <= Math.min(cnt - 1, Math.ceil((b + 10) / STEP)); k++) fixed[k] = 1;
-      limitGrade(this.bed, o, o + cnt, STEP, (i) => fixed[i - o] === 1);
+      // 철계단 (v2.48, region.korea.stairs): 체크포인트 from + offset 부터 코스 끝까지 경사 상한을 maxGrade 로 (지형도 같은 경사로 다듬어져 있음)
+      const sc = getRegion().korea?.stairs?.find((q) => q.course === id);
+      const scp = sc && cd.checkpoints.find((cp) => cp.name === sc.from);
+      const st0 = sc && scp ? scp.d + sc.offset : Infinity;
+      const stG = sc?.maxGrade ?? MAX_TRAIL_GRADE;
+      limitGrade(this.bed, o, o + cnt, STEP, (i) => fixed[i - o] === 1, (i) => ((i - o) * STEP >= st0 - 20 ? stG : MAX_TRAIL_GRADE));
+      if (st0 < m.total - 10) this.buildStairs(id, si, o, cnt, st0, m.total);
       for (const [a, b] of cd.tunnels ?? []) {
         const k0 = Math.max(0, Math.floor(a / STEP));
         const k1 = Math.min(cnt - 1, Math.ceil(b / STEP));
@@ -124,6 +150,64 @@ export class Ground {
       if (!arr) this.hash.set(key, (arr = []));
       arr.push(i);
     }
+  }
+
+  /** 디딤판: 노면 높이가 한 단(0.2 m)씩 오를 때마다 새 단. 윗면은 그 단 구간 노면보다 항상 위 (노면이 디딤판을 뚫고 나오지 않게) */
+  private buildStairs(id: string, si: number, o: number, cnt: number, d0: number, d1: number) {
+    const bedAt = (d: number) => {
+      const f = Math.min(cnt - 1.001, Math.max(0, d / STEP));
+      const k = Math.floor(f);
+      return this.bed[o + k] + (this.bed[o + k + 1] - this.bed[o + k]) * (f - k);
+    };
+    const R = STAIR_RISE;
+    const base = bedAt(d0);
+    const run: StairRun = { id, si, d0, d1, a: [], b: [], top: [], bot: [] };
+    let k = 0;
+    let a = d0;
+    const push = (b: number) => {
+      run.a.push(a);
+      run.b.push(b);
+      run.top.push(base + (k + STAIR_HYS) * R + 0.02);
+      run.bot.push(base + (k - STAIR_HYS) * R - 0.12);
+      a = b;
+    };
+    for (let d = d0; d <= d1; d += 0.02) {
+      const v = (bedAt(d) - base) / R;
+      if (v > k + STAIR_HYS || v < k - STAIR_HYS) {
+        push(d);
+        k += v > k ? 1 : -1;
+      }
+    }
+    push(d1);
+    this.stairs.push(run);
+    this.stairOf.set(si, run);
+  }
+
+  /** 코스(구간 si) 거리 d 의 중심선 위치·진행 방향 */
+  along(si: number, d: number) {
+    const sec = this.sections[si];
+    const f = Math.min(sec.end - sec.start - 1.001, Math.max(0, d / STEP));
+    const i = sec.start + Math.floor(f);
+    const t = f - Math.floor(f);
+    return { x: this.cx[i] + (this.cx[i + 1] - this.cx[i]) * t, z: this.cz[i] + (this.cz[i + 1] - this.cz[i]) * t, tx: this.tx[i], tz: this.tz[i] };
+  }
+
+  /** 철계단 위라면 디딤판 윗면 높이 */
+  private stairTop(i: number, along: number, lateral: number) {
+    if (Math.abs(lateral) > STAIR_W / 2 + 0.1) return -Infinity;
+    const si = this.sec[i];
+    const run = this.stairOf.get(si);
+    if (!run) return -Infinity;
+    const d = (i - this.sections[si].start) * STEP + along;
+    if (d < run.d0 || d >= run.d1) return -Infinity;
+    let lo = 0;
+    let hi = run.a.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (run.a[mid] <= d) lo = mid;
+      else hi = mid - 1;
+    }
+    return run.top[lo];
   }
 
   private key(a: number, b: number) {
@@ -163,7 +247,7 @@ export class Ground {
     const j = Math.min(sec.end - 1, Math.max(sec.start, best + (along >= 0 ? 1 : -1)));
     const f = Math.min(1, Math.abs(along) / STEP);
     const bed = this.bed[best] + (this.bed[j] - this.bed[best]) * f;
-    return { i: best, lateral, bed };
+    return { i: best, lateral, bed, along };
   }
 
   /** 실제 걷는 지면 높이 */
@@ -181,6 +265,11 @@ export class Ground {
     if (!c) return t;
     const w = this.weight(c.i, c.lateral);
     const h = w > 0 ? t + (c.bed - t) * w : t;
+    // 철계단 위: 디딤판을 밟음 (한 단씩 오름)
+    if (this.stairs.length) {
+      const st = this.stairTop(c.i, c.along, c.lateral);
+      if (st > -Infinity) return Math.max(h, st);
+    }
     return this.kind[c.i] === 0 ? Math.max(h, this.overlapTop(x, z, t)) : h;
   }
 

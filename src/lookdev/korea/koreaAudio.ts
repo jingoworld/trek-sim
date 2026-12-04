@@ -211,6 +211,11 @@ class KoreaAudio {
         this.burst(t, "bandpass", 2200, 2, 0.12, 0.03);
         this.tone(t, 90, 0.08, 0.05);
         break;
+      case "steel": // 철계단: 쇠 디딤판이 울리는 짧은 금속음
+        this.tone(t, 420 + Math.random() * 60, 0.1, 0.09);
+        this.tone(t, 1130 + Math.random() * 90, 0.05, 0.12);
+        this.burst(t, "bandpass", 3200, 3, 0.07, 0.02);
+        break;
       case "paved":
         this.burst(t, "bandpass", 900, 1.2, 0.12, 0.04);
         break;

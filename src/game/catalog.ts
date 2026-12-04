@@ -331,7 +331,7 @@ export const COURSES: Course[] = [
     desc: "대청봉(1,708 m)에 가장 짧게 오르는 길. 양양 오색 남설악탐방지원센터(약 430 m)에서 설악폭포를 지나 쉼 없는 돌계단·데크 계단으로 1,270 m 를 오릅니다. 짧지만 가장 가파른 코스(500 m 구간 최대 50 %). 공단 안내 5.0 km, 약 4시간. 정상은 바람이 세고 추우니 방풍복 필수." },
   { id: "ulsanbawi", name: "설악산 울산바위: 소공원 → 신흥사 → 흔들바위 → 울산바위", nameLocal: "울산바위 코스 (Sogongwon - Ulsanbawi)", region: "설악산", regionId: "seoraksan", cai: "E",
     km: 3.9, ascent: 500, down: 0, alt: 707, steep: 41, hours: "2~2.5시간 (오름)", level: 3, tags: ["boots"], playable: true,
-    desc: "속초 설악동 소공원에서 신흥사·내원암을 지나 계조암 흔들바위까지 완만하게, 그 위로 울산바위 철계단(약 800 계단)을 쇠난간을 잡고 올라 거대한 화강암 바위 꼭대기 전망대까지. 공단 안내 3.8 km. 동해·속초 시내·달마봉이 보입니다." },
+    desc: "속초 설악동 소공원에서 신흥사·내원암을 지나 계조암 흔들바위까지 완만하게, 그 위 갈림길(계조암 위 약 200 m)부터 가파른 철계단을 양쪽 쇠난간을 잡고 올라 거대한 화강암 바위 꼭대기 전망대까지. 공단 안내 3.8 km. 동해·속초 시내·달마봉이 보입니다." },
   { id: "biseondae", name: "설악산 비선대 · 금강굴: 소공원 → 비선대 → 금강굴", nameLocal: "비선대·금강굴 코스 (Sogongwon - Biseondae - Geumganggul)", region: "설악산", regionId: "seoraksan", cai: "E",
     km: 3.9, ascent: 310, down: 0, alt: 522, steep: 39, hours: "1.5~2시간 (오름)", level: 1, tags: ["boots"], playable: true,
     desc: "소공원에서 쌍천을 따라 평탄한 길로 비선대(천불동 계곡 입구 너럭바위)까지 약 3 km, 이어 장군봉 중턱 금강굴까지 가파른 철계단 600 m. 공단 안내 비선대 3.0 km + 금강굴 0.6 km. 단풍철 천불동 계곡 입구 풍경이 유명합니다." },

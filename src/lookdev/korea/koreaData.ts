@@ -4,7 +4,7 @@ import { terrainBase } from "../region";
  * 한국 산 코스 부가 자료 (v2.39): public/terrain/<지역>/korea.json — tools/build_korea.py 가 만듦.
  * 코스 거리(d, m) 기준 노면 종류·쇠난간·로프 난간 구간, 코스 둘레 시냇물, 비법정 탐방로.
  */
-export type Surface = "paved" | "dirt" | "gravel" | "deck" | "slab";
+export type Surface = "paved" | "dirt" | "gravel" | "deck" | "slab" | "steel";
 
 export interface KoreaCourse {
   surface: [number, number, Surface][];
@@ -24,6 +24,7 @@ export const SURFACE_KO: Record<Surface, string> = {
   gravel: "자갈·돌길",
   deck: "나무 데크 계단",
   slab: "화강암 슬랩",
+  steel: "철계단",
 };
 
 let cache: { id: string; p: Promise<KoreaData | null> } | null = null;

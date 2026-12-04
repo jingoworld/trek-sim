@@ -4,7 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { getGround } from "../ground";
+import { getGround, STAIR_W, type StairRun } from "../ground";
 import { atmo, getRenderStyle, makeFlatMaterial, makeRockMaterial } from "../materials";
 import type { QualitySpec } from "../quality";
 import { getRegion } from "../region";
@@ -18,7 +18,7 @@ import { courseInfo, distToLine, koreaState, loadKorea, surfaceAt, type KoreaDat
 /**
  * 한국 산 장면 요소 (v2.39, region.korea 가 있는 지역만). 모두 InstancedMesh·병합 메시라 종류마다 그리기 1번:
  * 시냇물(1) · 화강암 바위(1) · 자갈(1) · 나무 기둥·쇠기둥(1) · 로프·쇠줄(1) · 데크 계단 디딤판(1) · 출입금지 표지(1)
- * · 떨어지는 단풍잎(1, 셰이더 애니메이션) · 아침 빛줄기(1, 상급 이상) → 최대 9번.
+ * · 떨어지는 단풍잎(1, 셰이더 애니메이션) · 아침 빛줄기(1, 상급 이상) · 화강암 봉우리(1) · 철계단 디딤판(1)·난간(1) → 최대 12번.
  */
 
 function rng(seed: number) {
@@ -140,6 +140,35 @@ const MAX_PEBBLE = 2600;
 const MAX_ROCK = 420;
 const MAX_SIGN = 24;
 const MAX_KNOB = 16;
+const MAX_TREAD = 3200;
+const MAX_RAIL = 2600;
+
+/** 철계단 디딤판 한 단: 윗면 y=0, 아래로 높이 1 (단 높이만큼 늘림), 앞뒤 z ±0.5. 윗면은 밝은 쇠, 옆·앞은 어두운 쇠(그림자 쪽) */
+function treadGeo() {
+  const g = new THREE.BoxGeometry(STAIR_W, 1, 1).translate(0, -0.5, 0);
+  const n = g.attributes.position.count;
+  const c = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) {
+    // BoxGeometry 면 순서 +x,-x,+y,-y,+z,-z (면마다 정점 4개)
+    const face = Math.floor(i / 4);
+    const v = face === 2 ? 1.0 : face === 3 ? 0.4 : 0.62;
+    c.set([v, v, v], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(c, 3));
+  return g;
+}
+
+/** 철계단 구간 d 의 디딤판 윗면 높이 */
+function treadTop(run: StairRun, d: number) {
+  let lo = 0;
+  let hi = run.a.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (run.a[mid] <= d) lo = mid;
+    else hi = mid - 1;
+  }
+  return run.top[lo];
+}
 
 export default function KoreaScene({ data, q }: { data: TerrainData; q: QualitySpec }) {
   const [k, setK] = useState<KoreaData | null>(null);
@@ -175,7 +204,8 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
     const step = white(new THREE.BoxGeometry(1.7, 0.09, 0.34));
     const pebble = new THREE.IcosahedronGeometry(1, 0);
     const sign = new THREE.PlaneGeometry(SIGN_W, SIGN_W * 0.625);
-    return { post, rope, step, pebble, granite: graniteGeo(), sign, knob: knobGeo() };
+    const rail = white(new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5));
+    return { post, rope, step, pebble, granite: graniteGeo(), sign, knob: knobGeo(), tread: treadGeo(), rail };
   }, []);
   useEffect(
     () => () => {
@@ -193,6 +223,8 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
   const rocks = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<THREE.InstancedMesh>(null);
   const knobs = useRef<THREE.InstancedMesh>(null);
+  const treads = useRef<THREE.InstancedMesh>(null);
+  const rails = useRef<THREE.InstancedMesh>(null);
   const course = useLookDev((s) => s.course);
   const reverse = useLookDev((s) => s.reverse);
 
@@ -353,6 +385,84 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
     }
   }, [k, data, course, reverse]);
 
+  // ---- 철계단 (v2.48, 울산바위): 디딤판(쇠 발판 단) + 양쪽 쇠난간 (기둥 1.5 m 간격, 손잡이·중간대 두 줄) ----
+  // 디딤판 높이는 ground.ts 가 걷는 높이로 쓰는 값과 같음 → 캐릭터가 한 단씩 밟고 오름. 코스 선택과 상관없이 늘 있음
+  useEffect(() => {
+    const T = treads.current;
+    const Rm = rails.current;
+    if (!T || !Rm) return;
+    const gnd = getGround(data);
+    const m4 = new THREE.Matrix4();
+    const qt = new THREE.Quaternion();
+    const v = new THREE.Vector3();
+    const sc = new THREE.Vector3();
+    const up = new THREE.Vector3(0, 1, 0);
+    const col = new THREE.Color();
+    // 국립공원 철계단: 짙은 회갈색 도장 쇠, 손잡이는 조금 밝은 은회색
+    const TREAD = new THREE.Color().setRGB(0.36, 0.35, 0.34, THREE.SRGBColorSpace);
+    const RAIL = new THREE.Color().setRGB(0.6, 0.61, 0.62, THREE.SRGBColorSpace);
+    let nt = 0;
+    let nr = 0;
+    const seg = (A: THREE.Vector3, B: THREE.Vector3, w: number) => {
+      if (nr >= MAX_RAIL) return;
+      const L = A.distanceTo(B);
+      if (L < 0.05) return;
+      m4.lookAt(A, B, up);
+      qt.setFromRotationMatrix(m4);
+      m4.compose(B, qt, sc.set(w, w, L));
+      Rm.setMatrixAt(nr, m4);
+      Rm.setColorAt(nr++, RAIL);
+    };
+    for (const run of gnd.stairs) {
+      // 디딤판 (긴 층계참은 1 m 조각으로 나눠 굽은 길을 따라감)
+      for (let k = 0; k < run.a.length && nt < MAX_TREAD; k++) {
+        const len = run.b[k] - run.a[k];
+        const parts = Math.max(1, Math.ceil(len / 1.0));
+        for (let q = 0; q < parts && nt < MAX_TREAD; q++) {
+          const a = run.a[k] + (len * q) / parts;
+          const dd = len / parts;
+          const p = gnd.along(run.si, a + dd / 2);
+          qt.setFromAxisAngle(up, Math.atan2(p.tx, p.tz));
+          // 앞뒤로 2 cm 겹쳐 틈이 보이지 않게
+          m4.compose(v.set(p.x, run.top[k], p.z), qt, sc.set(1, run.top[k] - run.bot[k], dd + 0.04));
+          T.setMatrixAt(nt, m4);
+          T.setColorAt(nt++, col.copy(TREAD).multiplyScalar(0.94 + ((k * 7919) % 13) / 100));
+        }
+      }
+      // 쇠난간: 양쪽, 기둥 1.5 m 간격
+      for (const side of [-1, 1]) {
+        const o = side * (STAIR_W / 2 + 0.02);
+        let prevTop: THREE.Vector3 | null = null;
+        let prevMid: THREE.Vector3 | null = null;
+        for (let d = run.d0 + 0.3; d < run.d1 - 0.3; d += 1.5) {
+          const p = gnd.along(run.si, d);
+          const x = p.x - p.tz * o;
+          const z = p.z + p.tx * o;
+          const y = treadTop(run, d);
+          const top = new THREE.Vector3(x, y + 1.0, z);
+          const mid = new THREE.Vector3(x, y + 0.52, z);
+          seg(new THREE.Vector3(x, y - 0.1, z), top, 0.05);
+          if (prevTop && prevMid) {
+            seg(prevTop, top, 0.045);
+            seg(prevMid, mid, 0.03);
+          }
+          prevTop = top;
+          prevMid = mid;
+        }
+      }
+    }
+    for (const [mesh, n] of [
+      [T, nt],
+      [Rm, nr],
+    ] as const) {
+      mesh.count = n;
+      mesh.visible = n > 0;
+      mesh.instanceMatrix.needsUpdate = true;
+      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+      mesh.computeBoundingSphere();
+    }
+  }, [data]);
+
   // ---- 화강암 바위산 봉우리 (울산바위) ----
   useEffect(() => {
     const K = knobs.current;
@@ -431,6 +541,8 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
       <instancedMesh ref={rocks} args={[geos.granite, mats.rock, MAX_ROCK]} castShadow receiveShadow frustumCulled={false} />
       <instancedMesh ref={signs} args={[geos.sign, mats.sign, MAX_SIGN]} frustumCulled={false} />
       <instancedMesh ref={knobs} args={[geos.knob, mats.knob, MAX_KNOB]} castShadow receiveShadow />
+      <instancedMesh ref={treads} args={[geos.tread, mats.prop, MAX_TREAD]} castShadow receiveShadow frustumCulled={false} />
+      <instancedMesh ref={rails} args={[geos.rail, mats.prop, MAX_RAIL]} castShadow frustumCulled={false} />
       {stream && <mesh geometry={stream} material={mats.water} receiveShadow />}
       {getRegion().korea?.autumn && q.trees && <FallingLeaves count={420} />}
       {q.trees && q.decimate === 1 && <LightShafts data={data} />}

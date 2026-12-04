@@ -11,21 +11,24 @@
  */
 export const MAX_TRAIL_GRADE = 0.5; // 50 % ≈ 26.6° — 돌계단 급경사 길의 상한
 
-export function limitGrade(p: Float32Array, start: number, end: number, step: number, anchor: (i: number) => boolean, maxGrade = MAX_TRAIL_GRADE) {
+/** maxGrade: 숫자 또는 칸(i, 전체 배열 기준)마다의 상한 (v2.48: 철계단 칸은 더 가파르게 허용) */
+export function limitGrade(p: Float32Array, start: number, end: number, step: number, anchor: (i: number) => boolean, maxGrade: number | ((i: number) => number) = MAX_TRAIL_GRADE) {
   const n = end - start;
   if (n < 3) return;
-  const d = maxGrade * step;
+  const gd = typeof maxGrade === "number" ? () => maxGrade * step : (i: number) => maxGrade(i) * step;
   const U = new Float32Array(n);
   const L = new Float32Array(n);
   for (let k = 0; k < n; k++) U[k] = L[k] = p[start + k];
   for (let it = 0; it < 2; it++) {
     for (let k = 1; k < n; k++) {
       if (anchor(start + k)) continue;
+      const d = Math.max(gd(start + k), gd(start + k - 1));
       U[k] = Math.min(U[k], U[k - 1] + d);
       L[k] = Math.max(L[k], L[k - 1] - d);
     }
     for (let k = n - 2; k >= 0; k--) {
       if (anchor(start + k)) continue;
+      const d = Math.max(gd(start + k), gd(start + k + 1));
       U[k] = Math.min(U[k], U[k + 1] + d);
       L[k] = Math.max(L[k], L[k + 1] - d);
     }

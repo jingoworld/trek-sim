@@ -344,35 +344,49 @@ def build_near(dem, lidar=None):
         f = np.clip((best_d - half) / cliff, 0, 1)
         sculpt = np.where(best_d <= half, top, top + (base - top) * (f ** 0.45))
         sculpt = np.where(best_d < half + cliff, sculpt, -1e9)
-        # 철계단 길(코스 선 둘레 22 m): 절벽 대신 계단 경사로 — 이전 build_features 결과(features.json)의 코스 선을 씀
+        # 철계단 길 (v2.48): 코스 선 둘레 22 m 는 절벽 대신 계단 경사로 — 이전 build_features 결과(features.json)의 코스 선을 씀.
+        #   계단 시작(체크포인트 from_cp + offset m) 전은 원래 지형, 그 뒤는 '원래 지형' 과 '정상에서 grade 경사로 내려오는 선' 중 높은 쪽
+        #   (계단은 원래 지형을 따라 오르다가 마지막 바위 벽을 grade 경사의 철계단으로 오름). 바위 덩어리는 이 둘레에서 깎이고 모자란 곳은 돋움
         rp = m.get("ramp")
         fpath = os.path.join(OUT, "features.json")
+        corridor = None
         if rp and os.path.exists(fpath):
-            cpts = json.load(open(fpath))["courses"][rp["course"]]["points"]
+            fc = json.load(open(fpath))["courses"][rp["course"]]
+            cpts = fc["points"]
             cum = [0.0]
-            for a, b in zip(cpts[:-1], cpts[1:]):
-                cum.append(cum[-1] + float(np.hypot(b[0] - a[0], b[2] - a[2])))
-            seg = [(p, c) for p, c in zip(cpts, cum) if c >= rp["d0"]]
-            (x0r, _, z0r), c0 = seg[0]
-            i0 = int(np.clip(round((z0r - z0) / cell), 0, H.shape[0] - 1))
-            j0 = int(np.clip(round((x0r - x0) / cell), 0, H.shape[1] - 1))
-            h0 = float(H[i0, j0])
+            for pa, pb in zip(cpts[:-1], cpts[1:]):
+                cum.append(cum[-1] + float(np.hypot(pb[0] - pa[0], pb[2] - pa[2])))
+            cps = {cp["name"]: cp["d"] for cp in fc["checkpoints"]}
+            d_s = cps[rp["from_cp"]] + rp["offset"]
+            dend = cum[-1]
+            seg = [(p_, c_) for p_, c_ in zip(cpts, cum) if c_ >= d_s - 150]
+            hpre = map_coordinates(H, [[(p_[2] - z0) / cell for p_, _ in seg], [(p_[0] - x0) / cell for p_, _ in seg]], order=1, mode="nearest")
             h1 = float(m["crest"][0][2])
-            total = seg[-1][1] - c0
+            prof = []
+            for (p_, c_), hp in zip(seg, hpre):
+                prof.append(float(hp) if c_ < d_s else max(float(hp), h1 - rp["grade"] * (dend - c_)))
+            prof = np.convolve(np.pad(prof, 1, mode="edge"), [0.25, 0.5, 0.25], "valid")
+            fill = max(pr - float(hp) for (p_, c_), hp, pr in zip(seg, hpre, prof))
             rd = np.full(H.shape, 1e9)
             rh = np.zeros(H.shape)
-            for (pa, ca), (pb, cb) in zip(seg[:-1], seg[1:]):
+            for (pa, ca), (pb, cb), ha, hb in zip(seg[:-1], seg[1:], prof[:-1], prof[1:]):
                 vx, vz = pb[0] - pa[0], pb[2] - pa[2]
                 L2 = max(vx * vx + vz * vz, 1e-6)
                 t = np.clip(((X - pa[0]) * vx + (Z - pa[2]) * vz) / L2, 0, 1)
                 d = np.hypot(X - (pa[0] + vx * t), Z - (pa[2] + vz * t))
                 sel = d < rd
                 rd = np.where(sel, d, rd)
-                rh = np.where(sel, h0 + (h1 - h0) * ((ca + (cb - ca) * t) - c0) / total, rh)
-            rw = np.clip((rd - 10) / 12, 0, 1)  # 길 10 m 안은 경사로, 22 m 에서 원래 절벽
-            sculpt = np.where(rd < 22, np.minimum(sculpt, rh + (sculpt - rh) * rw), sculpt)
+                rh = np.where(sel, ha + (hb - ha) * t, rh)
+            corridor = (rd, rh)
+            print(f"  stairs ramp {rp['course']}: {d_s:.0f}-{dend:.0f} m, grade {rp['grade']}, DEM 보다 최대 {fill:.0f} m 높임")
         before = H[best_d < half].max() if (best_d < half).any() else 0
         H = np.maximum(H, sculpt)
+        if corridor is not None:
+            rd, rh = corridor
+            # 길 6 m 안은 계단 경사로, 34 m 에서 원래 바위 (바위 덩어리에서는 계단이 바위 틈(골)을 따라 오름)
+            rw = np.clip((rd - 6) / 28, 0, 1)
+            rw = rw * rw * (3 - 2 * rw)
+            H = np.where(rd < 34, rh + (H - rh) * rw, H)
         print(f"  massif {m['name']}: crest {before:.0f} -> {H[best_d < half].max():.0f} m, cells {(best_d < half + cliff).sum()}")
 
     # 3) fine crag detail on rock (horizontal-ish strata + noise), only where steep
