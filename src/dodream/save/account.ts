@@ -7,6 +7,8 @@
 import { create } from "zustand";
 import { supabase } from "../../game/supabase";
 import type { ClassId } from "./classes";
+import type { Build } from "../skills";
+import type { Inventory } from "../items";
 
 export const SLOT_COUNT = 3;
 
@@ -21,6 +23,10 @@ export interface CharState {
   purified: number;
   /** 플레이 시간 (초) */
   playSec: number;
+  /** 스킬 구성 (각성·배운 단계·단축 칸) — 없으면 처음 구성 */
+  build?: Build;
+  /** 장비·가방 — 없으면 직업 기본 무기 */
+  items?: Inventory;
 }
 
 export interface DdChar {

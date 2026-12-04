@@ -1,0 +1,543 @@
+/* 스킬창·인벤토리·단축 칸 고르기 — 디아블로식 어두운 가죽·금테 창 */
+.win {
+  position: absolute;
+  z-index: 6;
+  top: 80px;
+  max-height: calc(100% - 150px);
+  overflow: auto;
+  background: #1e1b18f2;
+  border: 2px solid #c9a46b;
+  border-radius: 10px;
+  color: #f4ecdf;
+  box-shadow: 0 10px 40px #000a;
+  font-size: 13px;
+  pointer-events: auto;
+}
+.skillWin {
+  left: 12px;
+  width: min(760px, calc(100% - 24px));
+}
+.invWin {
+  right: 12px;
+  width: calc(10 * 34px + 32px + 180px);
+  max-width: calc(100% - 24px);
+}
+.winTouch {
+  top: 8px;
+  left: 8px;
+  right: 8px;
+  width: auto;
+  max-height: calc(100% - 16px);
+}
+.winHead {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  border-bottom: 1px solid #c9a46b55;
+  position: sticky;
+  top: 0;
+  background: #1e1b18;
+  z-index: 2;
+}
+.winHead b {
+  font-size: 15px;
+  color: #f2d060;
+}
+.points {
+  margin-left: auto;
+  font-size: 12px;
+  opacity: 0.9;
+}
+.points em {
+  font-style: normal;
+  font-weight: 700;
+  font-size: 16px;
+  color: #f2d060;
+  margin-left: 4px;
+}
+.close {
+  background: none;
+  border: 1px solid #f4ecdf44;
+  color: #f4ecdf;
+  border-radius: 6px;
+  width: 28px;
+  height: 28px;
+  cursor: pointer;
+}
+.tabs {
+  display: flex;
+  gap: 4px;
+  padding: 8px 12px 0;
+}
+.tabs button {
+  position: relative;
+  flex: 1;
+  padding: 7px 4px;
+  background: #2a2c32;
+  border: 1px solid #c9a46b55;
+  border-bottom: none;
+  border-radius: 8px 8px 0 0;
+  color: #f4ecdfaa;
+  cursor: pointer;
+  font-size: 13px;
+}
+.tabs .tabOn {
+  background: #3a3226;
+  color: #f2d060;
+  border-color: #c9a46b;
+}
+.dot {
+  position: absolute;
+  top: 5px;
+  right: 8px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #e0533a;
+}
+.skillBody {
+  display: flex;
+  gap: 12px;
+  padding: 12px;
+  border-top: 1px solid #c9a46b;
+  flex-wrap: wrap;
+}
+.treeWrap {
+  flex: none;
+}
+.tree {
+  position: relative;
+}
+.tier {
+  position: absolute;
+  left: 0;
+  width: 28px;
+  text-align: center;
+  font-size: 11px;
+  color: #8b857c;
+  border: 1px solid #6b5848;
+  border-radius: 4px;
+}
+.tierOk {
+  color: #f2d060;
+  border-color: #c9a46b;
+}
+.arrows {
+  position: absolute;
+  left: 40px;
+  top: 0;
+  pointer-events: none;
+}
+.node {
+  position: absolute;
+  border-radius: 10px;
+  border: 2px solid #6b5848;
+  background: #2a2c32;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: inherit;
+  filter: grayscale(0.85) brightness(0.75);
+  transition: transform 0.1s;
+}
+.node:hover {
+  transform: scale(1.06);
+}
+.nodeOn {
+  filter: none;
+  border-color: var(--c, #c9a46b);
+  background: radial-gradient(circle at 50% 40%, color-mix(in srgb, var(--c) 35%, #2a2c32), #2a2c32 70%);
+}
+.nodeCan {
+  filter: none;
+  box-shadow: 0 0 0 2px #f2d06099, 0 0 12px #f2d06066;
+}
+.nodeSel {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+.nodeLocked {
+  opacity: 0.5;
+}
+.nodeIcon {
+  font-size: 26px;
+}
+.rank {
+  position: absolute;
+  bottom: -9px;
+  right: -9px;
+  font-size: 11px;
+  background: #1e1b18;
+  border: 1px solid #c9a46b;
+  border-radius: 6px;
+  padding: 0 4px;
+  color: #f2d060;
+}
+.passiveTag {
+  position: absolute;
+  top: 2px;
+  left: 4px;
+  font-size: 9px;
+  font-style: normal;
+  opacity: 0.7;
+}
+.glow {
+  position: absolute;
+  inset: -5px;
+  border-radius: 13px;
+  border: 2px solid var(--c);
+  opacity: 0.6;
+  pointer-events: none;
+  animation: pulse 1.6s ease-in-out infinite;
+}
+.glow3 {
+  box-shadow: 0 0 14px var(--c);
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.15;
+  }
+}
+.detail {
+  flex: 1;
+  min-width: 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dHead {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.dHead b {
+  font-size: 16px;
+  display: block;
+}
+.dHead small {
+  opacity: 0.75;
+  font-size: 11px;
+}
+.dIcon {
+  font-size: 28px;
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border: 2px solid var(--c);
+  border-radius: 10px;
+  flex: none;
+}
+.desc {
+  margin: 0;
+  line-height: 1.5;
+}
+.hint {
+  margin: 0;
+  opacity: 0.7;
+  line-height: 1.6;
+  font-size: 12px;
+}
+.ranks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.rankCol {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  border: 1px solid #f4ecdf22;
+  border-radius: 6px;
+  font-size: 11px;
+  opacity: 0.6;
+}
+.rankCol b {
+  font-size: 12px;
+  margin-bottom: 2px;
+}
+.rankCol em {
+  color: #f2d060;
+  font-style: normal;
+  font-size: 10px;
+  margin-top: 2px;
+}
+.rankNow {
+  opacity: 1;
+  border-color: #c9a46b;
+}
+.rankNext {
+  opacity: 1;
+  border-color: #7fd07f88;
+  border-style: dashed;
+}
+.syn {
+  margin: 0;
+  font-size: 11px;
+  color: #7f9fff;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.actions button,
+.testBar button,
+.awakenCard button {
+  padding: 7px 14px;
+  border-radius: 6px;
+  border: 1px solid #c9a46b;
+  background: #2a2c32;
+  color: #f4ecdf;
+  cursor: pointer;
+  font-size: 13px;
+}
+.actions .learn {
+  background: #c9a46b;
+  color: #1e1b18;
+  font-weight: 700;
+}
+.actions button:disabled,
+.awakenCard button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.why {
+  color: #e0a07a;
+  font-size: 11px;
+}
+.assign {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.assign small {
+  opacity: 0.7;
+  margin-right: 4px;
+}
+.assign button {
+  min-width: 44px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  border: 1px solid #6b5848;
+  background: #2a2c32;
+  color: #f4ecdf;
+  cursor: pointer;
+}
+.assign .assignOn {
+  border-color: #f2d060;
+  background: #3a3226;
+  color: #f2d060;
+}
+.testBar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 12px;
+  border-top: 1px solid #c9a46b55;
+}
+.testBar small {
+  opacity: 0.6;
+  margin-right: auto;
+}
+.awaken {
+  width: calc(3 * 64px + 2 * 40px + 40px);
+  max-width: 100%;
+}
+.awaken p {
+  margin: 0 0 10px;
+  line-height: 1.5;
+  font-size: 12px;
+}
+.awakenCards {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.awakenCard {
+  border: 1px solid #c9a46b88;
+  border-radius: 8px;
+  padding: 8px 10px;
+  background: #2a2c32;
+}
+.awakenCard b {
+  color: #f2d060;
+  font-size: 15px;
+}
+.awakenCard ul {
+  margin: 6px 0 8px;
+  padding-left: 16px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.awakenCard small {
+  opacity: 0.6;
+}
+
+/* 단축 칸 고르기 */
+.picker {
+  position: absolute;
+  z-index: 7;
+  left: 50%;
+  bottom: 96px;
+  transform: translateX(-50%);
+  width: min(520px, calc(100% - 24px));
+  background: #1e1b18f2;
+  border: 2px solid #c9a46b;
+  border-radius: 10px;
+  color: #f4ecdf;
+  padding: 8px 10px 10px;
+  pointer-events: auto;
+}
+.pickerTouch {
+  bottom: auto;
+  top: 50%;
+  transform: translate(-50%, -50%);
+}
+.picker header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+}
+.picker header button {
+  background: none;
+  border: none;
+  color: #f4ecdf;
+  font-size: 16px;
+  cursor: pointer;
+}
+.picker p {
+  margin: 0;
+  font-size: 12px;
+  opacity: 0.8;
+}
+.pickGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 6px;
+}
+.pickGrid button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 2px;
+  border-radius: 8px;
+  border: 2px solid color-mix(in srgb, var(--c, #6b5848) 70%, #1e1b18);
+  background: #2a2c32;
+  color: #f4ecdf;
+  cursor: pointer;
+}
+.pickGrid button span {
+  font-size: 22px;
+}
+.pickGrid button small {
+  font-size: 10px;
+  line-height: 1.2;
+  text-align: center;
+}
+.pickGrid button i {
+  position: absolute;
+  top: 2px;
+  right: 4px;
+  font-size: 10px;
+  font-style: normal;
+  color: #f2d060;
+}
+.pickGrid .pickOn {
+  border-color: #f2d060;
+  background: #3a3226;
+}
+
+/* 인벤토리 */
+.invTop {
+  display: flex;
+  gap: 12px;
+  padding: 12px 12px 6px;
+  flex-wrap: wrap;
+}
+.doll {
+  position: relative;
+  flex: none;
+}
+.eqSlot {
+  position: absolute;
+  border: 1px solid #6b5848;
+  background: #2a2c3299;
+  border-radius: 4px;
+  display: grid;
+  place-items: center;
+}
+.eqSlot small {
+  font-size: 10px;
+  opacity: 0.45;
+}
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  font-size: 12px;
+  min-width: 150px;
+}
+.stats b {
+  color: #f2d060;
+  margin-bottom: 2px;
+}
+.bag {
+  position: relative;
+  margin: 6px 12px;
+  border: 1px solid #6b5848;
+  background-color: #14120f;
+  background-image: linear-gradient(#6b584855 1px, transparent 1px), linear-gradient(90deg, #6b584855 1px, transparent 1px);
+}
+.item {
+  position: absolute;
+  border: 1px solid color-mix(in srgb, var(--r) 60%, transparent);
+  background: color-mix(in srgb, var(--r) 14%, #22201c);
+  border-radius: 3px;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  padding: 0;
+}
+.item span {
+  font-size: 20px;
+}
+.item:hover {
+  background: color-mix(in srgb, var(--r) 28%, #22201c);
+}
+.itemSel {
+  outline: 2px solid #fff;
+  z-index: 1;
+}
+.itemNo {
+  background: #5a1e1ecc;
+}
+.itemInfo {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 12px 12px;
+  min-height: 80px;
+  font-size: 12px;
+}
+.itemInfo b {
+  font-size: 14px;
+}
+.itemInfo small {
+  opacity: 0.7;
+}
+.itemInfo i {
+  color: #c9a46b;
+  font-size: 11px;
+}
+.magic {
+  color: #7f9fff;
+}

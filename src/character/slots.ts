@@ -1078,6 +1078,7 @@ function poncho(b: PartBuilder, w: Record<Slot, Worn>) {
 
 function slotPack(b: PartBuilder, w: Record<Slot, Worn>) {
   if (w.jacket.kind === "poncho") return poncho(b, w);
+  if (w.pack.kind === "none") return; // 배낭 없음 (두드림 온라인 직업 외형 "pack_none" — 본편은 늘 배낭을 멤)
   const S = b.rig.spec;
   const J = S.joint;
   const { c, c2, id, liters } = w.pack;

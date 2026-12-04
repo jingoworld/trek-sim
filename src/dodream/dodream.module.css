@@ -334,12 +334,12 @@
 }
 .skillBtn {
   position: absolute;
-  width: 64px;
-  height: 64px;
+  width: 56px;
+  height: 56px;
   border-radius: 50%;
   border: 2px solid #c9a46b;
   background: #2a2c32d8;
-  font-size: 27px;
+  font-size: 24px;
   color: #f4ecdf;
   touch-action: none;
   pointer-events: auto;
@@ -402,13 +402,14 @@
   background: #f0d9a8;
   border-color: #f0d9a8;
 }
-.fury {
+.res {
   height: 12px;
 }
-.fury i {
-  background: linear-gradient(#f2a33a, #c46a1c);
+.res i {
+  background: var(--res, #e8892a);
+  box-shadow: inset 0 -4px 0 #0003;
 }
-.fury span {
+.res span {
   line-height: 12px;
   font-size: 10px;
 }
@@ -428,6 +429,59 @@
   place-items: center;
   overflow: hidden;
 }
+button.slot {
+  color: inherit;
+  font: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+button.slot:hover {
+  border-color: #f2d060;
+}
+.slotPick {
+  border-color: #f2d060;
+  box-shadow: 0 0 0 2px #f2d06088;
+}
+.winBtns {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  pointer-events: auto;
+}
+.winBtn {
+  position: relative;
+  font-size: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid #c9a46b88;
+  background: #2a2c32e6;
+  color: #f4ecdf;
+  cursor: pointer;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  white-space: nowrap;
+}
+.winBtn small {
+  opacity: 0.55;
+}
+.badge {
+  position: absolute;
+  top: -7px;
+  right: -7px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #e0533a;
+  color: #fff;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 700;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  box-shadow: 0 0 0 2px #1e1b18;
+}
 .slot small {
   position: absolute;
   bottom: 0;
@@ -444,6 +498,10 @@
 .slotLocked {
   opacity: 0.45;
   filter: grayscale(1);
+}
+.slotEmpty {
+  border-style: dashed;
+  opacity: 0.6;
 }
 .slotNoFury {
   border-color: #6b5848;

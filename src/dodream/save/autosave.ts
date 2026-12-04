@@ -33,6 +33,8 @@ export function snapshot(): CharState | null {
     section: game.section.id,
     purified: basePurified + sessionPurified,
     playSec: Math.round(basePlay + playSec),
+    build: structuredClone(w.hero.build),
+    items: structuredClone(w.hero.inv),
   };
 }
 

@@ -25,3 +25,8 @@ create policy "dodream chars delete own" on public.dodream_characters
 
 revoke all on public.dodream_characters from anon;
 grant select, insert, update, delete on public.dodream_characters to authenticated;
+
+-- 2026-12-04 (migration: dodream_characters_add_stewardess) 스튜어디스(아마존 대응) 직업 추가
+alter table public.dodream_characters drop constraint if exists dodream_characters_class_check;
+alter table public.dodream_characters add constraint dodream_characters_class_check
+  check (class in ('office', 'professor', 'doctor', 'student', 'stewardess', 'guide'));

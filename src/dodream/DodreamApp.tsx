@@ -12,6 +12,8 @@ import { useLookDev } from "../lookdev/store";
 import { toonChar } from "../shaders/toonCharacter";
 import { setSablePalette } from "../shaders/sableTerrain";
 import { ACT1 } from "./acts";
+import { CLASS_SKILLS } from "./skills";
+import { refreshHero } from "./combat/combat";
 import { buildSection, game } from "./game";
 import { QUARTER, camState } from "./camera/quarterCamera";
 import { bindKeyboard, input } from "./input";
@@ -20,6 +22,8 @@ import MapHud from "./ui/MapHud";
 import DodreamScene from "./DodreamScene";
 import Hud from "./ui/Hud";
 import TouchControls from "./ui/TouchControls";
+import SkillWindow from "./ui/SkillWindow";
+import InventoryWindow from "./ui/InventoryWindow";
 import CharacterSelect from "./ui/CharacterSelect";
 import { play, useAccount } from "./save/account";
 import { beginSession, saveNow } from "./save/autosave";
@@ -33,7 +37,7 @@ import css from "./dodream.module.css";
 const SECTION = ACT1.sections[0];
 
 // 개발용(?dev): 자동 테스트·콘솔에서 게임 상태와 입력을 만질 수 있게
-if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("dev")) Object.assign(globalThis, { __dd: game, __ddInput: input });
+if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("dev")) Object.assign(globalThis, { __dd: game, __ddInput: input, __ddSkills: CLASS_SKILLS, __ddRefresh: refreshHero });
 
 function devParam(k: string) {
   const p = new URLSearchParams(window.location.search);
@@ -81,7 +85,7 @@ export default function DodreamApp() {
   // 캐릭터로 들어가기: 그 캐릭터의 저장(경험치·웨이포인트)으로 구간을 만듦
   useEffect(() => {
     if (!data || !playing) return;
-    buildSection(data, SECTION, playing.state);
+    buildSection(data, SECTION, playing.cls, playing.state);
     beginSession(playing.state);
     // 디아블로처럼 시점 고정: 코스 전체(시작 → 정상) 방향이 화면 위쪽이 되게
     const pts = game.route!.pts;
@@ -89,7 +93,7 @@ export default function DodreamApp() {
     const b = pts[pts.length - 1];
     camState.yaw = camState.yawWant = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI;
     camState.snapped = false;
-    useDodream.getState().set({ dead: false, sectionClear: false, mapOpen: false, toast: null, target: null });
+    useDodream.getState().set({ dead: false, sectionClear: false, mapOpen: false, skillsOpen: false, invOpen: false, toast: null, target: null });
     // 세계를 다 만든 다음 프레임에 게임 화면으로 (렌더 중 상태 연쇄 변경 피함)
     const raf = requestAnimationFrame(() => setBuiltFor(playing.id));
     // 창을 닫거나 다른 앱으로 갈 때 저장
@@ -114,10 +118,13 @@ export default function DodreamApp() {
     input.cast = null;
     input.attack = false;
     input.keys.clear();
-    return bindKeyboard(
-      () => !useDodream.getState().dead && useDodream.getState().toggleMap(),
-      () => useDodream.getState().set({ mapOpen: false })
-    );
+    const S = useDodream.getState;
+    return bindKeyboard({
+      map: () => !S().dead && S().toggleMap(),
+      esc: () => S().set({ mapOpen: false, skillsOpen: false, invOpen: false }),
+      skills: () => !S().dead && S().set({ skillsOpen: !S().skillsOpen, mapOpen: false }),
+      inventory: () => !S().dead && S().set({ invOpen: !S().invOpen, mapOpen: false }),
+    });
   }, [inGame]);
 
   // 캔버스 위 마우스·손가락 (조이스틱·버튼은 TouchControls 가 따로)
@@ -133,7 +140,7 @@ export default function DodreamApp() {
       if (e.target !== el.querySelector("canvas")) return;
       setPos(e);
       if (e.button === 2) {
-        // 우클릭: 결재 도장 (커서 쪽)
+        // 우클릭: 단축 칸 0 의 스킬 (커서 쪽)
         input.pointer.rdown = true;
         input.pointer.rpressed = true;
         return;
@@ -193,6 +200,8 @@ export default function DodreamApp() {
       {ready && <Hud section={`${ACT1.title} · ${SECTION.id} ${SECTION.title}`} town={SECTION.town} touch={touch} />}
       {ready && <MapHud data={data} touch={touch} />}
       {ready && touch && <TouchControls />}
+      {ready && <SkillWindow touch={touch} />}
+      {ready && <InventoryWindow touch={touch} />}
       {ready && (
         <button
           className={css.menuBtn}

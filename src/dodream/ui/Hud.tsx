@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { respawn } from "../combat/combat";
-import { SKILLS, SLOTS } from "../combat/skills";
 import { game } from "../game";
+import { useAccount } from "../save/account";
+import { BAR_KEYS, CLASS_SKILLS, skillOf } from "../skills";
+import BarPicker from "./BarPicker";
 import { input } from "../input";
 import { useDodream } from "../store";
 import { saveNow } from "../save/autosave";
@@ -20,6 +22,10 @@ export default function Hud({ section, town, touch }: { section: string; town: s
   const hurt = now - s.hurtAt < 350;
   const toast = s.toast && now - s.toast.at < 3200 ? s.toast : null;
   const [help, setHelp] = useState(true);
+  const cls = useAccount((a) => a.playing?.cls ?? "office");
+  const CS = CLASS_SKILLS[cls];
+  const R = CS.resource;
+  const [pick, setPick] = useState<number | null>(null);
 
   return (
     <>
@@ -68,9 +74,13 @@ export default function Hud({ section, town, touch }: { section: string; town: s
               체력 {s.hp} / {s.maxHp}
             </span>
           </div>
-          <div className={`${css.bar} ${css.fury}`} title="열정: 기본 공격으로 모으고 강한 스킬에 씀">
-            <i style={{ width: `${s.fury}%` }} />
-            <span>열정 {s.fury}{s.buff > 0 ? ` · 🍻 ${Math.ceil(s.buff)}초` : ""}</span>
+          <div className={`${css.bar} ${css.res}`} style={{ ["--res" as string]: R.color }} title={`${R.name}: ${R.hint}`}>
+            <i style={{ width: `${(s.res / s.resMax) * 100}%` }} />
+            <span>
+              {R.name} {s.res}
+              {s.buffs.map((b) => ` · ${b.icon} ${Math.ceil(b.t)}초`).join("")}
+              {s.allies ? ` · 동료 ${s.allies}` : ""}
+            </span>
           </div>
           <div className={`${css.bar} ${css.xp}`} title={`경험치 ${s.xpInto} / ${s.xpNeed}`}>
             <i style={{ width: `${(s.xpInto / s.xpNeed) * 100}%` }} />
@@ -78,23 +88,43 @@ export default function Hud({ section, town, touch }: { section: string; town: s
         </div>
         {!touch && (
           <div className={css.skills}>
-            {SLOTS.map(({ key, skill }) => {
-              const S = skill ? SKILLS[skill] : null;
-              const locked = !S || s.level < S.level;
-              const cd = skill ? (s.cd[skill] ?? 0) : 0;
-              const noFury = S && S.cost > s.fury && !locked;
+            <div className={css.slot} title={`${CS.basic.name} — ${CS.basic.desc} (좌클릭, 직업 기본 공격)`}>
+              <span className={css.slotIcon}>{CS.basic.icon}</span>
+              <small>좌클릭</small>
+            </div>
+            {s.bar.map((id, i) => {
+              const S = skillOf(cls, id);
+              const cd = id ? (s.cd[id] ?? 0) : 0;
+              const full = id ? (s.cdFull[id] ?? 1) : 1;
+              const cost = S?.cost ?? 0;
+              const noRes = S && S.effect.t !== "channel" && cost > s.res;
               return (
-                <div key={key} className={`${css.slot} ${locked ? css.slotLocked : ""} ${noFury ? css.slotNoFury : ""}`} title={S ? `${S.name} — ${S.desc}${locked ? ` (레벨 ${S.level})` : ""}` : "빈 칸 (스킬트리 M2)"}>
-                  <span className={css.slotIcon}>{S ? (locked ? "🔒" : S.icon) : ""}</span>
-                  {cd > 0 && S && <i className={css.cd} style={{ height: `${(cd / S.cd) * 100}%` }} />}
+                <button
+                  key={i}
+                  className={`${css.slot} ${noRes ? css.slotNoFury : ""} ${pick === i ? css.slotPick : ""}`}
+                  title={S ? `${S.name} — ${S.desc} (눌러서 바꾸기)` : "빈 칸 — 눌러서 스킬 넣기"}
+                  onClick={() => setPick(pick === i ? null : i)}
+                >
+                  <span className={css.slotIcon}>{S ? S.icon : "＋"}</span>
+                  {cd > 0 && <i className={css.cd} style={{ height: `${(cd / full) * 100}%` }} />}
                   {cd > 0 && <b className={css.cdNum}>{Math.ceil(cd)}</b>}
-                  <small>{key}</small>
-                </div>
+                  <small>{BAR_KEYS[i]}</small>
+                </button>
               );
             })}
           </div>
         )}
+        <div className={css.winBtns}>
+          <button className={css.winBtn} onClick={() => s.set({ skillsOpen: !s.skillsOpen, mapOpen: false })} title="스킬창 (T)">
+            📜 스킬{!touch && <small>T</small>}
+            {s.points > 0 && <em className={css.badge}>{s.points}</em>}
+          </button>
+          <button className={css.winBtn} onClick={() => s.set({ invOpen: !s.invOpen, mapOpen: false })} title="인벤토리 (I)">
+            🎒 가방{!touch && <small>I</small>}
+          </button>
+        </div>
       </div>
+      {pick !== null && !touch && <BarPicker slot={pick} onClose={() => setPick(null)} />}
 
       {toast && <div className={`${css.toast} ${toast.kind === "warn" ? css.toastWarn : toast.kind === "good" ? css.toastGood : ""}`}>{toast.text}</div>}
 
@@ -102,15 +132,15 @@ export default function Hud({ section, town, touch }: { section: string; town: s
         <div className={css.help} onClick={() => setHelp(false)}>
           {touch ? (
             <p>
-              왼쪽: 조이스틱 이동 · 💼 공격 (가까운 적 자동 겨냥) · 스킬: 톡 누르면 자동, 끌면 그 방향
+              왼쪽: 조이스틱 이동 · {CS.basic.icon} 공격 (가까운 적 자동 겨냥) · 스킬: 톡 누르면 자동, 끌면 그 방향 · 길게 누르면 바꾸기
               <br />
               지도를 누르면 전체 지도 — 탈환한 웨이포인트로 순간 이동
             </p>
           ) : (
             <p>
-              좌클릭: 이동·공격 (누르고 있으면 계속) · Shift+좌클릭: 제자리 공격 · 우클릭: ㊞ 결재 도장
+              좌클릭: 이동·{CS.basic.name} (누르고 있으면 계속) · Shift+좌클릭: 제자리 공격 · 우클릭·1~4: 스킬 (커서 쪽)
               <br />
-              1~3: 스킬 (커서 쪽) · R: 달리기/걷기 · M·Tab: 지도 (웨이포인트 이동) · 휠: 확대
+              T: 스킬창 (배우기·강화·단축 칸) · I: 가방 · R: 달리기/걷기 · M·Tab: 지도 · 휠: 확대
             </p>
           )}
           <small>거점의 수비대를 정화하면 웨이포인트가 세워집니다 · 눌러서 닫기</small>
@@ -121,7 +151,7 @@ export default function Hud({ section, town, touch }: { section: string; town: s
         <div className={css.clear}>
           <b>1-1 구간 탈환 완료!</b>
           <p>우이동부터 백운대 정상까지 모든 거점에 웨이포인트를 세웠습니다.</p>
-          <small>다음: 1-2 설악산 · 캐릭터 슬롯·저장 (M1)</small>
+          <small>다음: 1-2 설악산</small>
         </div>
       )}
 

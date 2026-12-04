@@ -4,6 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef } from "rea
 import * as THREE from "three";
 import Character, { type CharacterHandle } from "../lookdev/Character";
 import type { Rig } from "../character/rig";
+import { SKINS } from "../game/appearance";
 import { CLASSES, type Accessory, type ClassId } from "./save/classes";
 
 /**
@@ -17,9 +18,106 @@ function headFrame(rig: Rig) {
   return { y: S.headH * 0.4, z: 0.014, a: S.headW / 2, b: S.headH / 2, d: S.headD / 2 };
 }
 
-function buildAccessory(kind: Accessory, rig: Rig): { bone: keyof Rig["bones"]; obj: THREE.Object3D } {
+function buildAccessory(kind: Accessory, rig: Rig, skin: string): { bone: keyof Rig["bones"]; obj: THREE.Object3D } {
   const g = new THREE.Group();
   const h = headFrame(rig);
+  const J = rig.spec.joint;
+  /** 가슴 뼈 기준 목 밑 높이 */
+  const neckY = J.neck.y - J.chest.y;
+  if (kind === "dressShirt") {
+    // 단추 두 개 푼 와이셔츠: 흰 깃 두 장이 벌어지고, 그 사이로 살이 보이는 V, 아래로 단추
+    const white = toon("#fbfaf6");
+    const skinMat = toon(skin);
+    const z = 0.103;
+    const vTop = neckY - 0.005;
+    const vDepth = 0.115;
+    const v = new THREE.Shape();
+    v.moveTo(-0.042, 0);
+    v.lineTo(0.042, 0);
+    v.lineTo(0, -vDepth);
+    v.closePath();
+    const vm = new THREE.Mesh(new THREE.ShapeGeometry(v), skinMat);
+    vm.position.set(0, vTop, z);
+    vm.rotation.x = -0.12;
+    g.add(vm);
+    for (const sx of [-1, 1]) {
+      // 깃: 목 옆에서 바깥 아래로 펼쳐진 삼각 판
+      const c = new THREE.Shape();
+      c.moveTo(0, 0);
+      c.lineTo(sx * 0.07, -0.02);
+      c.lineTo(sx * 0.012, -0.085);
+      c.closePath();
+      const cm = new THREE.Mesh(new THREE.ShapeGeometry(c), white);
+      (cm.material as THREE.Material).side = THREE.DoubleSide;
+      cm.position.set(sx * 0.034, vTop + 0.012, z + 0.006);
+      cm.rotation.set(-0.15, sx * 0.25, 0);
+      g.add(cm);
+      // 목 뒤로 두른 깃 띠
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.1), white);
+      band.position.set(sx * 0.06, vTop + 0.01, 0.03);
+      band.rotation.y = sx * 0.5;
+      g.add(band);
+    }
+    const btnMat = toon("#d8d4c8");
+    for (let i = 0; i < 3; i++) {
+      const b = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, 0.004, 8), btnMat);
+      b.rotation.x = Math.PI / 2;
+      b.position.set(0, vTop - vDepth - 0.025 - i * 0.075, z - 0.003 - i * 0.004);
+      g.add(b);
+    }
+    // 단추 줄 (앞섶)
+    const placket = new THREE.Mesh(new THREE.BoxGeometry(0.022, 0.24, 0.003), toon("#efece4"));
+    placket.position.set(0, vTop - vDepth - 0.13, z - 0.008);
+    g.add(placket);
+    return { bone: "chest", obj: g };
+  }
+  if (kind === "stewScarf") {
+    // 승무원 목 스카프: 붉은 띠 + 옆으로 맨 매듭과 두 자락
+    const mat = toon("#c8372d");
+    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 6, 20), mat);
+    wrap.rotation.x = Math.PI / 2;
+    wrap.scale.set(1, 1, 0.85);
+    wrap.position.set(0, -0.02, 0.008);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), mat);
+    knot.position.set(0.04, -0.03, 0.06);
+    g.add(wrap, knot);
+    for (const [rz, len] of [
+      [0.5, 0.07],
+      [-0.1, 0.09],
+    ] as const) {
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.03, len, 0.006), toon("#e0a23a"));
+      t.geometry.translate(0, -len / 2, 0);
+      t.position.set(0.045, -0.035, 0.065);
+      t.rotation.set(0.2, 0, rz);
+      g.add(t);
+    }
+    return { bone: "neck", obj: g };
+  }
+  if (kind === "stewCap") {
+    // 승무원 모자 (필박스): 정수리 앞쪽에 비스듬히 얹은 남색 원통 + 금색 띠·휘장
+    const navy = toon("#1e2a48");
+    const gold = toon("#d8b04a");
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 0.74, h.a * 0.8, 0.085, 20), navy);
+    cap.position.set(0, h.y + h.b * 1.12, h.z + h.d * 0.15);
+    cap.rotation.set(-0.18, 0, 0.12);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 0.805, h.a * 0.805, 0.016, 20, 1, true), gold);
+    (band.material as THREE.Material).side = THREE.DoubleSide;
+    band.position.set(0, -0.026, 0);
+    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.008), gold);
+    badge.position.set(0, 0.006, h.a * 0.78);
+    cap.add(band, badge);
+    g.add(cap);
+    return { bone: "head", obj: g };
+  }
+  if (kind === "hairBun") {
+    // 올림머리: 뒤통수 아래쪽 동그란 쪽머리
+    const mat = toon("#2a1e18");
+    const bun = new THREE.Mesh(new THREE.SphereGeometry(h.a * 0.5, 12, 9), mat);
+    bun.position.set(0, h.y + h.b * 0.15, h.z - h.d * 1.1);
+    bun.scale.set(1, 0.85, 0.8);
+    g.add(bun);
+    return { bone: "head", obj: g };
+  }
   if (kind === "tieBand") {
     // 넥타이 머리띠: 이마를 두른 붉은 띠 + 뒤통수에 늘어진 두 가닥
     const mat = toon("#c8372d");
@@ -127,7 +225,7 @@ const ClassFigure = forwardRef<CharacterHandle, { cls: ClassId }>(function Class
     if (!c) return;
     c.root.scale.set(def.build[0], def.build[1], def.build[0]);
     const added = def.accessories.map((k) => {
-      const { bone, obj } = buildAccessory(k, c.rig);
+      const { bone, obj } = buildAccessory(k, c.rig, SKINS.find((x) => x.id === def.appearance.skin)?.c ?? "#e8bf9c");
       c.rig.bones[bone].add(obj);
       return { bone, obj };
     });

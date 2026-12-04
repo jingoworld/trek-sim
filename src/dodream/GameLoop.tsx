@@ -7,10 +7,10 @@ import type { TerrainData } from "../lookdev/terrainData";
 import { seeThrough } from "../lookdev/materials";
 import { alive, ENEMIES, enemyById, guardsLeft, step, type Input, type Vec2 } from "./combat/combat";
 import { levelProgress } from "./combat/progress";
-import { LEAP_MAX, SKILLS } from "./combat/skills";
+import { pointsLeft, skillOf } from "./skills";
 import { camBasis, camState, QUARTER, updateQuarterCamera } from "./camera/quarterCamera";
 import { game, heightFn, makeEnv, pushFx } from "./game";
-import { input, slotHeld } from "./input";
+import { input, slotHeld, type BarSlot } from "./input";
 import { useDodream } from "./store";
 import { saveNow, tickAutosave } from "./save/autosave";
 
@@ -106,32 +106,45 @@ export default function GameLoop({ data, touch }: { data: TerrainData; touch: bo
     if (P.inside && !touch) game.hoverId = enemyHit(camera, P.x, P.y, height, false);
     else if (!P.down) game.hoverId = null;
 
-    // 우클릭 = 결재 도장 (커서 쪽)
+    // 우클릭 = 단축 칸 0 (커서 쪽)
     if (P.rpressed) {
       P.rpressed = false;
-      input.cast = { skill: "stamp", drag: null };
+      input.cast = { slot: 0, drag: null };
     }
+    const bar = h.build.bar;
+    /** 모바일 끌어 겨누기: 끈 방향·길이 → 지면 겨냥점 (점프·돌진·범위는 길이만큼 멀리, 나머지는 방향만) */
+    const dragAim = (id: string, drag: { x: number; y: number }) => {
+      const eff = skillOf(h.cls, id)?.effect;
+      const v = screenToWorld(drag.x, drag.y);
+      const len = Math.min(1, Math.hypot(drag.x, drag.y));
+      const far = !eff ? 6 : eff.t === "leap" || eff.t === "dash" ? eff.max : (eff.t === "area" || eff.t === "zone") && eff.at === "target" ? eff.range ?? 12 : 0;
+      const reach = far ? Math.max(2, far * len) : 6;
+      const vl = Math.hypot(v.x, v.z) || 1;
+      return { x: h.x + (v.x / vl) * reach, z: h.z + (v.z / vl) * reach };
+    };
     if (input.cast) {
       const c = input.cast;
       input.cast = null;
-      inp.cast = c.skill;
-      if (c.drag && Math.hypot(c.drag.x, c.drag.y) > 0.15) {
-        // 모바일 끌어 겨누기: 끈 방향·길이 (점프는 최대 13 m, 나머지는 방향만)
-        const v = screenToWorld(c.drag.x, c.drag.y);
-        const len = Math.min(1, Math.hypot(c.drag.x, c.drag.y));
-        const reach = c.skill === "leap" ? LEAP_MAX * len : 3;
-        const vl = Math.hypot(v.x, v.z) || 1;
-        inp.aim = { x: h.x + (v.x / vl) * reach, z: h.z + (v.z / vl) * reach };
-      } else if (!touch) inp.aim = cursorAt();
-      if (c.skill === "whirl") inp.channel = true;
+      const id = bar[c.slot];
+      if (!id) hud.say(`빈 칸입니다 — T(스킬창)에서 스킬을 넣어 주세요`, "warn");
+      else {
+        const isChannel = skillOf(h.cls, id)?.effect.t === "channel";
+        if (isChannel) inp.channel = id;
+        else inp.cast = id;
+        if (c.drag && Math.hypot(c.drag.x, c.drag.y) > 0.15) inp.aim = dragAim(id, c.drag);
+        else if (!touch) inp.aim = cursorAt();
+      }
     }
-    // 회오리 유지: PC 는 키를 누르고 있는 동안 커서 쪽으로, 모바일은 버튼을 누른 채 끄는 쪽으로
-    if (slotHeld("whirl") || input.channelDrag) {
-      inp.channel = true;
-      if (input.channelDrag && Math.hypot(input.channelDrag.x, input.channelDrag.y) > 0.15) {
-        const v = screenToWorld(input.channelDrag.x, input.channelDrag.y);
-        inp.move = v;
-      } else if (!touch) inp.aim = cursorAt();
+    // 채널 스킬 유지: PC 는 키를 누르고 있는 동안 커서 쪽으로, 모바일은 버튼을 누른 채 끄는 쪽으로
+    for (let k = 0; k < 5; k++) {
+      const id = bar[k];
+      if (!id || skillOf(h.cls, id)?.effect.t !== "channel") continue;
+      const held = slotHeld(k as BarSlot);
+      const hold = input.hold?.slot === k ? input.hold : null;
+      if (!held && !hold) continue;
+      inp.channel = id;
+      if (hold && Math.hypot(hold.drag.x, hold.drag.y) > 0.15) inp.move = screenToWorld(hold.drag.x, hold.drag.y);
+      else if (!touch) inp.aim = cursorAt();
     }
     if (inp.standStill) inp.aim = cursorAt();
 
@@ -163,15 +176,13 @@ export default function GameLoop({ data, touch }: { data: TerrainData; touch: bo
       if (ev.type === "purified") {
         purifiedNow++;
         pushFx({ type: "purify", x: ev.x, z: ev.z, at: w.time });
-      } else if (ev.type === "hit") pushFx({ type: "hit", x: ev.x, z: ev.z, at: w.time });
-      else if (ev.type === "skill" && (ev.skill === "leap" || ev.skill === "stamp")) {
-        // 점프·도장은 맞히는 순간에 다시 오는 사건으로 효과 (처음 사건은 겨냥 위치)
-        if (h.action?.done || !h.action) pushFx({ type: ev.skill, x: ev.x, z: ev.z, at: w.time });
-      } else if (ev.type === "skill" && ev.skill === "shout") pushFx({ type: "shout", x: h.x, z: h.z, at: w.time });
+      } else if (ev.type === "hit") pushFx({ type: "hit", x: ev.x, z: ev.z, at: w.time, crit: ev.crit });
+      else if (ev.type === "impact") pushFx({ type: "impact", x: ev.x, z: ev.z, at: w.time, style: ev.style, radius: ev.radius, color: ev.color, rank: ev.rank, heading: ev.heading, arc: ev.arc });
+      else if (ev.type === "chain") pushFx({ type: "chain", x: ev.pts[0].x, z: ev.pts[0].z, at: w.time, pts: ev.pts, color: ev.color, rank: ev.rank });
+      else if (ev.type === "cast") pushFx({ type: "cast", x: h.x, z: h.z, at: w.time, color: ev.color, rank: ev.rank });
       else if (ev.type === "heroHit") hud.set({ hurtAt: performance.now() });
-      else if (ev.type === "levelUp")
-        hud.say(`레벨 ${ev.level}! ${ev.unlocked.length ? `새 스킬: ${ev.unlocked.map((s) => `${SKILLS[s].icon} ${SKILLS[s].name}`).join(", ")}` : "체력이 모두 회복되었습니다"}`, "good");
-      else if (ev.type === "heroDown") hud.set({ dead: true, xpLost: ev.xpLost, mapOpen: false });
+      else if (ev.type === "levelUp") hud.say(`레벨 ${ev.level}! 스킬 포인트 +1 — T 스킬창에서 배우기·강화`, "good");
+      else if (ev.type === "heroDown") hud.set({ dead: true, xpLost: ev.xpLost, mapOpen: false, skillsOpen: false, invOpen: false });
       else if (ev.type === "denied") hud.say(ev.reason, "warn");
       else if (ev.type === "waypoint") {
         const p = w.waypoints.find((q) => q.id === ev.id)!;
@@ -215,13 +226,18 @@ export default function GameLoop({ data, touch }: { data: TerrainData; touch: bo
       hud.set({
         hp: Math.ceil(h.hp),
         maxHp: h.maxHp,
-        fury: Math.floor(h.fury),
+        res: Math.floor(h.res),
+        resMax: h.resMax,
         level: lp.level,
         xpInto: lp.into,
         xpNeed: lp.need,
         run: h.run,
-        buff: h.buff,
+        buffs: h.buffs.map((b) => ({ id: b.id, icon: b.icon, t: b.t, color: b.color })),
         cd: { ...h.cd },
+        cdFull: { ...h.cdFull },
+        bar: [...h.build.bar],
+        points: pointsLeft(h.build, h.level),
+        allies: w.allies.length,
         target: te && alive(te) ? { name: ENEMIES[te.kind].name, hp: te.hp, maxHp: te.maxHp, purifying: false } : te?.state === "purifying" ? { name: ENEMIES[te.kind].name, hp: 0, maxHp: te.maxHp, purifying: true } : null,
         purified,
         total: w.enemies.length,

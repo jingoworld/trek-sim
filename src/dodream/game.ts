@@ -6,17 +6,29 @@ import * as THREE from "three";
 import { getGround } from "../lookdev/ground";
 import type { TerrainData } from "../lookdev/terrainData";
 import { buildRouteModel, locate, type RouteModel } from "../lookdev/walk";
-import { createWorld, HERO, type Env, type World } from "./combat/combat";
+import { createWorld, type Env, type World } from "./combat/combat";
 import type { Section } from "./acts";
-import { levelFromXp } from "./combat/progress";
+import { xpToReach } from "./combat/progress";
 import type { CharState } from "./save/account";
+import type { ClassId } from "./save/classes";
+import { MAX_LEVEL, sanitizeBuild, TEST_MODE } from "./skills";
+import { sanitizeInventory } from "./items";
 
 /** 화면 효과 (정화 빛 고리·맞은 자리·이동 표시) — 게임 루프가 넣고 효과 컴포넌트가 읽음 */
 export interface Fx {
-  type: "purify" | "hit" | "moveTo" | "leap" | "stamp" | "shout" | "waypoint";
+  type: "purify" | "hit" | "moveTo" | "waypoint" | "impact" | "chain" | "cast";
   x: number;
   z: number;
   at: number; // 게임 시간 (s)
+  /** 스킬 효과: 모양·반경·색·단계(2단계 = 빛 고리 하나 더, 3단계 = 파편 터짐) */
+  style?: import("./combat/combat").ImpactStyle;
+  radius?: number;
+  color?: string;
+  rank?: number;
+  heading?: number;
+  arc?: number;
+  pts?: { x: number; z: number }[];
+  crit?: boolean;
 }
 
 export const game: {
@@ -50,7 +62,7 @@ export const game: {
 
 export function pushFx(f: Fx) {
   game.fx.push(f);
-  if (game.fx.length > 24) game.fx.shift();
+  if (game.fx.length > 48) game.fx.shift();
 }
 
 /** 오를 수 있는 가장 가파른 오르막 (높이/거리): 1.0 ≈ 45°. 그보다 가파른 바위·절벽은 막힘 */
@@ -132,7 +144,7 @@ function pointAt(m: RouteModel, d: number) {
 }
 
 /** 구간 만들기: 코스를 따라 적 무리를 배치하고, 코스 시작(시작 마을)에 주인공을 세움 */
-export function buildSection(data: TerrainData, section: Section, saved?: CharState): World {
+export function buildSection(data: TerrainData, section: Section, cls: ClassId, saved?: CharState): World {
   const course = data.features.courses[section.courseId];
   const m = buildRouteModel(course);
   const env = makeEnv(data, m.pts);
@@ -171,13 +183,15 @@ export function buildSection(data: TerrainData, section: Section, saved?: CharSt
     const p = pointAt(m, wp.town ? startD : Math.min(wp.d, m.total - 2)).p;
     return { id: wp.id, name: wp.name, d: wp.d, town: !!wp.town, x: p.x, z: p.z };
   });
-  const w = createWorld({ x: s.p.x, z: s.p.z }, startHeading, spawns, waypoints);
+  // 저장된 캐릭터 진행: 경험치(→ 레벨·체력)·스킬 구성·장비, 탈환한 웨이포인트. 테스트 중에는 최고 레벨로
+  const xp = Math.max(saved?.xp ?? 0, TEST_MODE ? xpToReach(MAX_LEVEL) : 0);
+  const w = createWorld({ x: s.p.x, z: s.p.z }, startHeading, spawns, waypoints, {
+    cls,
+    xp,
+    build: sanitizeBuild(cls, saved?.build),
+    inv: sanitizeInventory(cls, saved?.items),
+  });
   if (saved) {
-    // 저장된 캐릭터 진행: 경험치(→ 레벨·체력), 탈환한 웨이포인트
-    const h = w.hero;
-    h.xp = saved.xp;
-    h.level = levelFromXp(saved.xp);
-    h.maxHp = h.hp = HERO.maxHp + HERO.hpPerLevel * (h.level - 1);
     const open = new Set(saved.waypoints[section.id] ?? []);
     for (const p of w.waypoints) if (open.has(p.id)) p.active = true;
   }

@@ -10,6 +10,7 @@ import { ACT1 } from "../acts";
 import { levelFromXp } from "../combat/progress";
 import { bootAccount, createChar, deleteChar, play, signInGoogle, signOut, startGuest, useAccount, type DdChar } from "../save/account";
 import { CLASSES, CLASS_ORDER, nameError, type ClassId } from "../save/classes";
+import { AWAKEN_LEVEL, CLASS_SKILLS, MAX_LEVEL, TEST_MODE } from "../skills";
 import css from "./select.module.css";
 
 /**
@@ -214,16 +215,20 @@ function CreateView({ slot, onDone }: { slot: number; onDone: (c: DdChar | null)
         <dl>
           <dt>외형</dt>
           <dd>{def.look}</dd>
-          <dt>스킬 갈래</dt>
-          <dd>{def.trees.join(" · ")}</dd>
+          <dt>기본 공격</dt>
+          <dd>
+            {CLASS_SKILLS[cls].basic.icon} {CLASS_SKILLS[cls].basic.name}
+          </dd>
+          <dt>공통 스킬</dt>
+          <dd>{CLASS_SKILLS[cls].trees.filter((t) => !t.awakening).map((t) => t.name).join(" · ")}</dd>
+          <dt>각성 (Lv {AWAKEN_LEVEL})</dt>
+          <dd>{CLASS_SKILLS[cls].trees.filter((t) => t.awakening).map((t) => t.awakening).join(" 또는 ")}</dd>
           <dt>자원</dt>
-          <dd>{def.resource}</dd>
+          <dd>
+            {CLASS_SKILLS[cls].resource.name} — {CLASS_SKILLS[cls].resource.hint}
+          </dd>
         </dl>
-        {def.hidden ? (
-          <p className={css.note}>계정의 아무 캐릭터로 액트 5 최종 보스를 정화하면 열립니다.</p>
-        ) : def.skillsFrom !== "M0" ? (
-          <p className={css.note}>이 직업의 스킬은 준비 중 — 지금은 회사원 스킬로 임시 플레이합니다.</p>
-        ) : null}
+        {def.hidden ? <p className={css.note}>계정의 아무 캐릭터로 액트 5 최종 보스를 정화하면 열립니다.</p> : null}
         {!def.hidden && (
           <>
             <input
@@ -262,7 +267,7 @@ function DeleteModal({ c, onClose }: { c: DdChar; onClose: () => void }) {
         {step === 1 ? (
           <>
             <b>
-              {c.name} ({CLASSES[c.cls].name} Lv {levelFromXp(c.state.xp)})를 지울까요?
+              {c.name} ({CLASSES[c.cls].name} Lv {(TEST_MODE ? MAX_LEVEL : levelFromXp(c.state.xp))})를 지울까요?
             </b>
             <p>레벨·경험치·탈환한 웨이포인트가 모두 사라지고 되돌릴 수 없습니다.</p>
             <div className={css.row}>
@@ -363,7 +368,7 @@ function SlotsView() {
               <>
                 <b>{c.name}</b>
                 <span>
-                  Lv {levelFromXp(c.state.xp)} {CLASSES[c.cls].name}
+                  Lv {(TEST_MODE ? MAX_LEVEL : levelFromXp(c.state.xp))} {CLASSES[c.cls].name}
                 </span>
                 <small>
                   액트 1 · 거점 {(c.state.waypoints[SECTION.id] ?? []).filter((id) => id !== SECTION.waypoints[0].id).length}/{BASES}
