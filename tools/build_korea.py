@@ -34,8 +34,8 @@ M_LAT = 111132.954 - 559.822 * math.cos(2 * math.radians(LAT0))
 M_LON = 111412.84 * math.cos(math.radians(LAT0)) - 93.5 * math.cos(3 * math.radians(LAT0))
 ROAD = {"residential", "service", "unclassified", "tertiary", "secondary", "primary", "living_street", "pedestrian"}
 UNOFFICIAL_RE = getattr(D, "EXCLUDE_TRAILS", ("비법정",))
-# 암문(위문)부터 정상까지 = 슬랩·쇠난간 (지역 자료: CABLE_FROM = 체크포인트 이름)
-CABLE_FROM = getattr(D, "CABLE_FROM", "Wimun")
+# 암문(위문)~정상 = 슬랩·쇠난간 (지역 자료 CABLE = 두 체크포인트 이름, 오름·내림 어느 쪽이든)
+CABLE = getattr(D, "CABLE", ("Wimun", "Baegundae"))
 
 
 def loc(lon, lat):
@@ -93,11 +93,19 @@ def main():
             dd = cum[j1] - cum[j0]
             grade[i] = abs(pts[j1, 1] - pts[j0, 1]) / dd if dd > 1 else 0
         cps = {cp["name"]: cp["d"] for cp in c["checkpoints"]}
-        cable_d0 = cps.get(CABLE_FROM)
+        cable = None
+        if CABLE[0] in cps and CABLE[1] in cps:
+            a0, b0 = sorted((cps[CABLE[0]], cps[CABLE[1]]))
+            # 암문 쪽 15 m 는 문 안 평지
+            if cps[CABLE[0]] < cps[CABLE[1]]:
+                a0 += 15
+            else:
+                b0 -= 15
+            cable = (a0, b0)
         surf = []
         for i in range(n):
             d = cum[i]
-            if cable_d0 is not None and d >= cable_d0 + 15:
+            if cable is not None and cable[0] <= d <= cable[1]:
                 surf.append("slab")
             elif near_cls[i] in ROAD:
                 surf.append("paved")
@@ -115,7 +123,7 @@ def main():
                 merged[-1][1] = b
             else:
                 merged.append([a, b, k])
-        cable = [[round(cable_d0 + 15, 1), round(float(cum[-1]), 1)]] if cable_d0 is not None else []
+        cable = [[round(cable[0], 1), round(cable[1], 1)]] if cable is not None else []
         # 로프 난간: 데크·돌길·슬랩이 아닌 가파른 흙길 + 데크 계단 둘레 (포장 도로 제외)
         fence_flag = [(s in ("deck", "gravel") or (s == "dirt" and grade[i] > 0.1)) for i, s in enumerate(surf)]
         fence = [[a, b] for a, b, k in ranges(fence_flag, cum.tolist()) if k and b - a > 20]

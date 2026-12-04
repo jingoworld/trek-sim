@@ -57,12 +57,17 @@ COURSES = {
     "baegundae": (W("Baegundae Visitor Center", "Harujae", "Baegun Hut", "Wimun", "Baegundae"), "oneway", "wpen"),
     # 우이동 코스: 우이분소 → 도선사 길 → 백운대탐방지원센터 → (위와 같음)
     "uidong": (W("Ui Ranger Station", "Baegundae Visitor Center", "Harujae", "Baegun Hut", "Wimun", "Baegundae"), "oneway", "wpen"),
+    # 하산: 백운대 → 위문 → (만경대 아래 성곽길) → 용암문 → 용암문~도선사 길 → 도선사
+    "yongammun": (W("Baegundae", "Wimun", "Yongammun", "Doseonsa", "Baegundae Visitor Center"), "oneway", "wpen"),
 }
 COURSE_NAMES = {
     "baegundae": "Bukhansan Baegundae: Baegundae Visitor Center - Harujae - Baegun Hut - Wimun - Baegundae",
+    "yongammun": "Bukhansan descent: Baegundae - Wimun - Yongammun - Doseonsa",
     "uidong": "Bukhansan Baegundae from Ui-dong: Ui Ranger Station - Doseonsa - Harujae - Baegundae",
 }
 MAIN_COURSE = "baegundae"
+# 쇠난간(화강암 슬랩) = 이 두 체크포인트 사이 (어느 방향이든). build_korea.py
+CABLE = ("Wimun", "Baegundae")
 RIVER_CPS = []
 # 경로 탐색에서 뺄 길 (OSM 이름): 비법정 탐방로·암벽 릿지·바윗길 — 화면에서는 '비법정 탐방로'로 따로 표시
 EXCLUDE_TRAILS = ("비법정", "릿지", "여우굴", "밴드", "슬랩", "크랙", "암장")

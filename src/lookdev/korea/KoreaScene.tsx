@@ -11,6 +11,7 @@ import { getRegion } from "../region";
 import { useLookDev } from "../store";
 import { terrainHeight, type TerrainData } from "../terrainData";
 import { buildRouteModel, walkState, type RouteModel } from "../walk";
+import { leafTrees } from "../Forest";
 import { koreaAudio } from "./koreaAudio";
 import { courseInfo, distToLine, koreaState, loadKorea, surfaceAt, type KoreaData } from "./koreaData";
 
@@ -358,7 +359,7 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
       <instancedMesh ref={rocks} args={[geos.granite, mats.rock, MAX_ROCK]} castShadow receiveShadow frustumCulled={false} />
       <instancedMesh ref={signs} args={[geos.sign, mats.sign, MAX_SIGN]} frustumCulled={false} />
       {stream && <mesh geometry={stream} material={mats.water} receiveShadow />}
-      {getRegion().korea?.autumn && <FallingLeaves count={q.trees ? 420 : 160} />}
+      {getRegion().korea?.autumn && q.trees && <FallingLeaves count={420} />}
       {q.trees && q.decimate === 1 && <LightShafts data={data} />}
       <KoreaTick data={data} />
     </>
@@ -366,8 +367,11 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
 }
 
 // ---------------------------------------------------------------- 떨어지는 단풍잎 (셰이더 애니메이션, 그리기 1번)
-const LEAF_BOX = new THREE.Vector3(46, 22, 46);
-const LEAF_U = { uCenter: { value: new THREE.Vector3() }, uLight: { value: 1 } };
+// 실제로 심긴 활엽수(Forest.leafTrees) 가운데 캐릭터에 가까운 나무들의 수관에서만 떨어져 그 나무 밑동 둘레에 내려앉음.
+// 나무가 없는 곳(화강암 슬랩·정상·빈터)에는 잎이 없음. 숲을 그리지 않는 중급·하급도 잎 없음
+const LEAF_TREES = 48; // 잎을 떨어뜨리는 가까운 나무 수
+const LEAF_RANGE = 45; // m
+const LEAF_U = { uLight: { value: 1 } };
 const SHAFT_U = { uStrength: { value: 0 } };
 function FallingLeaves({ count }: { count: number }) {
   const [geo, mat] = useMemo(() => {
@@ -388,7 +392,7 @@ function FallingLeaves({ count }: { count: number }) {
     // 수묵화·스케치는 먹·연필 톤에 맞게 색을 거의 빼고, 민화는 그대로(원색)
     const mono = ["sumuk", "sketch"].includes(getRenderStyle());
     for (let i = 0; i < count; i++) {
-      seed.set([r(), r(), r(), 0.4 + r() * 0.8], i * 4);
+      seed.set([r(), r(), r(), 0.5 + r() * 0.7], i * 4);
       const c = new THREE.Color().setRGB(...(pal[Math.floor(r() * pal.length)] as [number, number, number]), THREE.SRGBColorSpace);
       if (mono) {
         const l = c.r * 0.3 + c.g * 0.55 + c.b * 0.15;
@@ -398,32 +402,38 @@ function FallingLeaves({ count }: { count: number }) {
     }
     g.setAttribute("aSeed", new THREE.InstancedBufferAttribute(seed, 4));
     g.setAttribute("aCol", new THREE.InstancedBufferAttribute(color, 3));
+    // 잎마다 맡은 나무 (x, 밑동 y, z, 높이 — 높이 0 이면 숨김)
+    g.setAttribute("aTree", new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4));
     g.instanceCount = count;
     const m = new THREE.ShaderMaterial({
       side: THREE.DoubleSide,
-      uniforms: { uTime: atmo.uTime, uCenter: LEAF_U.uCenter, uBox: { value: LEAF_BOX }, uLight: LEAF_U.uLight, uSunDir: atmo.uSunDir },
+      uniforms: { uTime: atmo.uTime, uLight: LEAF_U.uLight },
       vertexShader: /* glsl */ `
-        attribute vec4 aSeed; attribute vec3 aCol;
-        uniform float uTime; uniform vec3 uCenter; uniform vec3 uBox;
+        attribute vec4 aSeed; attribute vec3 aCol; attribute vec4 aTree;
+        uniform float uTime;
         varying vec3 vCol; varying float vShade;
         void main() {
+          if (aTree.w < 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
           float t = uTime;
-          float fall = aSeed.w; // m/s 쯤
-          vec3 c = uCenter;
-          // 카메라 둘레 상자 안에서 위→아래로 떨어지고, 바닥에 닿으면 다시 위로 (세계 좌표에 고정된 격자)
-          vec2 drift = vec2(sin(t * 0.3 + aSeed.z * 9.0) * 0.3, t * 0.08);
-          vec2 rel = mod(aSeed.xy * uBox.xz + drift - c.xz, uBox.xz) - 0.5 * uBox.xz;
-          vec3 p = vec3(rel.x, (0.5 - fract(aSeed.z + t * fall / uBox.y)) * uBox.y, rel.y);
-          // 흔들리며 떨어짐
+          float hgt = aTree.w;
+          // 수관(나무 높이의 55~90 %)에서 떨어져 밑동 높이까지
+          float y0 = hgt * (0.55 + 0.35 * aSeed.y);
+          float f = fract(aSeed.z + t * aSeed.w / y0);
+          // 수관 반경 안 출발점 + 떨어지며 바람에 밀림
+          float R = hgt * 0.27;
+          float ang = aSeed.x * 6.2832;
+          float rad = sqrt(fract(aSeed.x * 7.13 + aSeed.y * 3.1)) * R;
+          vec3 p = vec3(cos(ang) * rad, y0 * (1.0 - f) + 0.05, sin(ang) * rad);
+          p.x += f * 1.6;
           float ph = t * (1.5 + aSeed.x) + aSeed.y * 6.28;
-          p.x += sin(ph) * 0.6; p.z += cos(ph * 0.8) * 0.4;
-          // 잎 돌기
+          p.x += sin(ph) * 0.45 * (1.0 - f * 0.5); p.z += cos(ph * 0.8) * 0.35;
+          // 잎 돌기, 바닥에 닿기 직전엔 작아져 사라짐
           float a = t * (2.0 + aSeed.z * 3.0) + aSeed.x * 6.28;
           float b = t * (1.3 + aSeed.y * 2.0);
-          vec3 q = position;
+          vec3 q = position * (1.0 - smoothstep(0.93, 1.0, f));
           q = vec3(q.x, q.y * cos(a), q.y * sin(a));
           q = vec3(q.x * cos(b) - q.z * sin(b), q.y, q.x * sin(b) + q.z * cos(b));
-          vec3 wp = c + p + q;
+          vec3 wp = aTree.xyz + p + q;
           vShade = 0.65 + 0.35 * abs(sin(a));
           vCol = aCol;
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
@@ -444,12 +454,33 @@ function FallingLeaves({ count }: { count: number }) {
     },
     [geo, mat]
   );
+  const last = useRef({ x: Infinity, z: Infinity, ver: -1 });
   useFrame(({ camera }) => {
-    // 걷는 중이면 캐릭터 둘레, 아니면 카메라 앞
+    LEAF_U.uLight.value = THREE.MathUtils.clamp(0.25 + atmo.uSunDir.value.y * 3, 0.25, 1);
     const st = useLookDev.getState();
     const c = st.mode === "walk" ? walkState.pos : camera.position;
-    LEAF_U.uCenter.value.set(c.x, c.y + 8, c.z);
-    LEAF_U.uLight.value = THREE.MathUtils.clamp(0.25 + atmo.uSunDir.value.y * 3, 0.25, 1);
+    const L = last.current;
+    if (L.ver === leafTrees.ver && Math.hypot(c.x - L.x, c.z - L.z) < 6) return;
+    last.current = { x: c.x, z: c.z, ver: leafTrees.ver };
+    // 가까운 활엽수 고르기
+    const T = leafTrees.data;
+    const near: { i: number; d: number }[] = [];
+    for (let i = 0; i < leafTrees.n; i++) {
+      const d = Math.hypot(T[i * 4] - c.x, T[i * 4 + 2] - c.z);
+      if (d < LEAF_RANGE) near.push({ i, d });
+    }
+    near.sort((a, b) => a.d - b.d);
+    const k = Math.min(LEAF_TREES, near.length);
+    const attr = geo.getAttribute("aTree") as THREE.InstancedBufferAttribute;
+    for (let j = 0; j < count; j++) {
+      if (!k) {
+        attr.setXYZW(j, 0, 0, 0, 0);
+        continue;
+      }
+      const o = near[j % k].i * 4;
+      attr.setXYZW(j, T[o], T[o + 1], T[o + 2], T[o + 3]);
+    }
+    attr.needsUpdate = true;
   });
   return <mesh geometry={geo} material={mat} frustumCulled={false} />;
 }

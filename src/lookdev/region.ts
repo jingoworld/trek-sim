@@ -1245,7 +1245,7 @@ const BUKHANSAN: RegionConfig = {
     "Baegun Hut": "백운산장 (백운대피소)",
     Wimun: "백운봉암문 (위문)",
     Baegundae: "백운대 836m",
-    Yongammun: "용암문",
+    Yongammun: "용암문 (북한산성 암문)",
     Insubong: "인수봉 810.5m",
     Mangyeongdae: "만경대 799.5m",
     Nojeokbong: "노적봉 716m",
@@ -1267,6 +1267,8 @@ const BUKHANSAN: RegionConfig = {
     "Baegun Hut": "백운산장",
     Wimun: "위문",
     Baegundae: "백운대",
+    Yongammun: "용암문",
+    Doseonsa: "도선사",
   },
 };
 

@@ -30,13 +30,13 @@
  "bukhansan": {
   "files": {
    "meta.json": 4352,
-   "features.json": 2206497,
+   "features.json": 2215046,
    "near.webp": 556220,
    "far.webp": 423332,
-   "trails.webp": 284894,
+   "trails.webp": 286512,
    "veg.webp": 385484,
    "ice.webp": 326,
-   "korea.json": 36630
+   "korea.json": 42332
   },
   "real": {
    "sat.jpg": 226792

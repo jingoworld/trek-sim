@@ -26,6 +26,12 @@ import { terrainHeight, type TerrainData } from "./terrainData";
  */
 
 const TILE = 200; // m
+
+/**
+ * 낙엽이 떨어질 활엽수 (v2.39, 한국 단풍): 가까운 구역(near)의 큰·작은 활엽수 [x, 밑동 y, z, 높이] × n.
+ * korea/KoreaScene 의 떨어지는 잎이 이 나무들 수관 아래에서만 떨어지게 읽는다. ver 는 다시 채울 때마다 증가
+ */
+export const leafTrees = { data: new Float32Array(0), n: 0, ver: 0 };
 const SPRUCE = 0;
 const LARCH = 1;
 const MUGO = 2;
@@ -473,6 +479,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
       used.set(id, 0);
     }
     // 3) 채우기
+    const leaf: number[] = [];
     for (const { t, near, sector } of tiles)
       for (let k = 0; k < t.n; k++) {
         const o = k * 7;
@@ -482,6 +489,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
         const i = used.get(id)!;
         used.set(id, i + 1);
         const size = t.data[o + 3];
+        if (korean && near && sp !== LARCH) leaf.push(t.data[o], t.data[o + 1], t.data[o + 2], size);
         const cv = t.data[o + 6];
         q.setFromAxisAngle(up, t.data[o + 4]);
         if (korean) s.set(size * (0.85 + (cv - 0.82) * 0.6), size, size * (0.85 + (cv - 0.82) * 0.6));
@@ -498,6 +506,9 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
         } else if (korean && sp !== LARCH) mesh.setColorAt(i, col.setRGB(0.36 * cv, 0.5 * cv, 0.26 * cv, THREE.SRGBColorSpace));
         else mesh.setColorAt(i, col.setRGB(cv, cv * (0.97 + (cv - 0.82) * 0.2), cv * 0.95));
       }
+    leafTrees.data = new Float32Array(leaf);
+    leafTrees.n = leaf.length / 4;
+    leafTrees.ver++;
     pool.current.forEach((m, id) => {
       m.count = used.get(id) ?? 0;
       m.visible = m.count > 0;
@@ -509,6 +520,15 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
     // 그림자는 정적 장면 기준으로 해가 움직일 때만 다시 그리므로, 나무를 바꿨으면 한 번 다시 그림
     gl.shadowMap.needsUpdate = true;
   });
+
+  useEffect(
+    () => () => {
+      leafTrees.data = new Float32Array(0);
+      leafTrees.n = 0;
+      leafTrees.ver++;
+    },
+    []
+  );
 
   return <group ref={group} />;
 }
