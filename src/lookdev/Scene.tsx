@@ -47,7 +47,7 @@ const HERO_CHUNK = 320; // 800 m (드로콜 예산)
 const HERO_STEPS = [1, 2, 5, 10, 20];
 const HERO_DIST = [0, 800, 1800];
 
-function Terrain({ data, lod, smooth }: { data: TerrainData; lod: number[]; smooth: boolean }) {
+export function Terrain({ data, lod, smooth }: { data: TerrainData; lod: number[]; smooth: boolean }) {
   const { near, far, trails, features, hero } = data;
   const [chunks, farGeo, farMat] = useMemo(() => {
     // Sable 애니·수채화·수묵화·포스터: 법선을 σ 22 m 로 흐린 높이에서 → 빛·그림자가 큰 면으로 (잔 굴곡은 실루엣·잉크로만)
@@ -150,7 +150,7 @@ function Terrain({ data, lod, smooth }: { data: TerrainData; lod: number[]; smoo
 }
 
 // ---------- 너덜 바위 (스케일감) ----------
-function Boulders({ data, count }: { data: TerrainData; count: number }) {
+export function Boulders({ data, count }: { data: TerrainData; count: number }) {
   const ref = useRef<THREE.InstancedMesh>(null);
   const [geo, mat] = useMemo(() => {
     let g: THREE.BufferGeometry;
@@ -236,7 +236,7 @@ function Boulders({ data, count }: { data: TerrainData; count: number }) {
 }
 
 // ---------- 호수 (평평한 수면) ----------
-function Lakes({ data }: { data: TerrainData }) {
+export function Lakes({ data }: { data: TerrainData }) {
   const geo = useMemo(() => {
     const parts: THREE.BufferGeometry[] = [];
     for (const l of data.features.lakes ?? []) {
@@ -262,7 +262,7 @@ function Lakes({ data }: { data: TerrainData }) {
 }
 
 // ---------- 하늘 ----------
-function Sky({ octaves, cloudSteps }: { octaves: number; cloudSteps: number }) {
+export function Sky({ octaves, cloudSteps }: { octaves: number; cloudSteps: number }) {
   const ref = useRef<THREE.Mesh>(null);
   const mat = useMemo(
     () =>
@@ -303,16 +303,19 @@ function sunDir(azDeg: number, elDeg: number, out = new THREE.Vector3()) {
   return out.set(Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 }
 
-function Atmosphere({
+export function Atmosphere({
   outline,
   shadowMap,
   fogMul = 1,
   style,
+  focus: focusOverride,
 }: {
   outline: OutlineEffect | null;
   shadowMap: number;
   fogMul?: number;
   style: RenderStyle;
+  /** 그림자 범위를 따라갈 위치 (두드림 온라인 등 다른 게임 모드). 없으면 걷기 위치 / 카메라 목표 */
+  focus?: THREE.Vector3;
 }) {
   const spec = STYLE_SPEC[style];
   const anime = spec.defines.includes("SABLE_ANIME");
@@ -394,7 +397,7 @@ function Atmosphere({
     atmo.uTime.value += dt;
 
     // 그림자 중심 갱신 (1 km 이상 벗어나면 옮기고 그림자 다시 그림)
-    const focus = useLookDev.getState().mode === "walk" ? walkState.pos : (controls as unknown as { target?: THREE.Vector3 })?.target;
+    const focus = focusOverride ?? (useLookDev.getState().mode === "walk" ? walkState.pos : (controls as unknown as { target?: THREE.Vector3 })?.target);
     if (focus) {
       shadowWant.set(Math.round(focus.x / 1000) * 1000, Math.round(focus.y / 500) * 500, Math.round(focus.z / 1000) * 1000);
       if (shadowWant.distanceToSquared(SHADOW_CENTER) > 1) {
@@ -827,7 +830,7 @@ function Labels({ data }: { data: TerrainData }) {
 }
 
 // ---------- 후처리 ----------
-function Effects({ outline, style, light = false }: { outline: OutlineEffect | null; style: RenderStyle; light?: boolean }) {
+export function Effects({ outline, style, light = false }: { outline: OutlineEffect | null; style: RenderStyle; light?: boolean }) {
   // light: 하급 화질 — 스타일의 뼈대(외곽선·종이 후처리)만 (MSAA 2, 비네트 없음)
   const post = STYLE_SPEC[style].post;
   const fx = useMemo(() => (post ? new StyleEffect(post) : null), [post]);
@@ -846,7 +849,7 @@ function Effects({ outline, style, light = false }: { outline: OutlineEffect | n
  * 위성·항공사진 색이 희뿌연 단색처럼 보였음. 중립은 사진 색을 거의 그대로 두고 아주 밝은 곳만 부드럽게 누름.
  * AO 도 세기 2.2 → 1.3 (골마다 진흙처럼 어둡게 뭉개던 것)
  */
-function RealEffects({ ao }: { ao: boolean }) {
+export function RealEffects({ ao }: { ao: boolean }) {
   return (
     <EffectComposer multisampling={0} frameBufferType={THREE.HalfFloatType}>
       {ao ? <N8AO aoRadius={3.5} distanceFalloff={1.5} intensity={1.3} quality="medium" halfRes depthAwareUpsampling /> : <></>}
