@@ -11,7 +11,7 @@ import type { Section } from "./acts";
 
 /** 화면 효과 (정화 빛 고리·맞은 자리·이동 표시) — 게임 루프가 넣고 효과 컴포넌트가 읽음 */
 export interface Fx {
-  type: "purify" | "hit" | "moveTo";
+  type: "purify" | "hit" | "moveTo" | "leap" | "stamp" | "shout" | "waypoint";
   x: number;
   z: number;
   at: number; // 게임 시간 (s)
@@ -27,6 +27,12 @@ export const game: {
   hoverId: number | null;
   /** 지금 카메라 (자동 테스트에서 화면 좌표 계산용) */
   camera: THREE.Camera | null;
+  /** 지나온 곳 (지도의 안개를 걷어냄, 약 10 m 간격) */
+  explored: { x: number; z: number }[];
+  /** 지면 높이 (지도·효과용) */
+  height: ((x: number, z: number) => number) | null;
+  /** 걸을 수 있는지 (자동 테스트용) */
+  env: Env | null;
 } = {
   world: null,
   data: null,
@@ -35,6 +41,9 @@ export const game: {
   fx: [],
   hoverId: null,
   camera: null,
+  explored: [],
+  height: null,
+  env: null,
 };
 
 export function pushFx(f: Fx) {
@@ -51,8 +60,40 @@ export function heightFn(data: TerrainData) {
   return (x: number, z: number) => g.height(x, z);
 }
 
-export function makeEnv(data: TerrainData): Env {
+/** 등산로 위(중심선에서 TRAIL_W m 안)는 계단·바윗길이라 훨씬 가팔라도 오를 수 있음 */
+const TRAIL_W = 3.5;
+const TRAIL_UP = 3.0;
+
+export function makeEnv(data: TerrainData, trail: { x: number; z: number }[] = []): Env {
   const height = heightFn(data);
+  // 등산로 점을 2 m 간격으로 깔아 8 m 칸에 나눠 담음 (가까운지 빠르게 확인)
+  const CELL = 8;
+  const cells = new Map<string, number[]>();
+  for (let i = 1; i < trail.length; i++) {
+    const a = trail[i - 1];
+    const b = trail[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 2));
+    for (let k = 0; k <= n; k++) {
+      const x = a.x + ((b.x - a.x) * k) / n;
+      const z = a.z + ((b.z - a.z) * k) / n;
+      const key = `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`;
+      const arr = cells.get(key) ?? [];
+      arr.push(x, z);
+      cells.set(key, arr);
+    }
+  }
+  const onTrail = (x: number, z: number) => {
+    if (!cells.size) return false;
+    const cx = Math.floor(x / CELL);
+    const cz = Math.floor(z / CELL);
+    for (let i = -1; i <= 1; i++)
+      for (let j = -1; j <= 1; j++) {
+        const arr = cells.get(`${cx + i},${cz + j}`);
+        if (!arr) continue;
+        for (let k = 0; k < arr.length; k += 2) if ((arr[k] - x) ** 2 + (arr[k + 1] - z) ** 2 < TRAIL_W * TRAIL_W) return true;
+      }
+    return false;
+  };
   const grid = data.near.grid;
   const pad = 60;
   const x0 = grid.x0 + pad;
@@ -72,7 +113,8 @@ export function makeEnv(data: TerrainData): Env {
     canStep(ax, az, bx, bz) {
       if (bx < x0 || bx > x1 || bz < z0 || bz > z1) return false;
       const r = rise(ax, az, bx, bz);
-      return r <= MAX_UP && r >= -MAX_DOWN;
+      if (r <= MAX_UP && r >= -MAX_DOWN) return true;
+      return Math.abs(r) <= TRAIL_UP && onTrail(bx, bz);
     },
     grade: rise,
   };
@@ -91,7 +133,7 @@ function pointAt(m: RouteModel, d: number) {
 export function buildSection(data: TerrainData, section: Section): World {
   const course = data.features.courses[section.courseId];
   const m = buildRouteModel(course);
-  const env = makeEnv(data);
+  const env = makeEnv(data, m.pts);
   const startD = 12;
   const s = pointAt(m, startD);
   const startHeading = Math.atan2(s.dir.x, s.dir.y);
@@ -100,18 +142,19 @@ export function buildSection(data: TerrainData, section: Section): World {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
   const spawns: { kind: "squirrel"; x: number; z: number }[] = [];
   for (const pack of section.packs) {
-    const c = pointAt(m, pack.d);
+    const c = pointAt(m, Math.min(pack.d, m.total - 2));
     // 무리 중심: 길 옆 4~9 m (길을 막고 서 있지 않고 숲 가장자리에서 튀어나오게)
+    // 거점 수비대는 거점 바로 옆(2~5 m)에 넓게, 길 위 무리는 길 옆 4~9 m 숲 가장자리에
     const side = rnd() < 0.5 ? -1 : 1;
     const nx = -c.dir.y * side;
     const nz = c.dir.x * side;
-    const off = 4 + rnd() * 5;
+    const off = pack.guard ? 2 + rnd() * 3 : 4 + rnd() * 5;
     const cx = c.p.x + nx * off;
     const cz = c.p.z + nz * off;
     for (let k = 0; k < pack.count; k++) {
       for (let tries = 0; tries < 20; tries++) {
         const a = rnd() * Math.PI * 2;
-        const r = 1 + rnd() * 3;
+        const r = 1 + rnd() * (pack.guard ? 5 : 3);
         const x = cx + Math.cos(a) * r;
         const z = cz + Math.sin(a) * r;
         // 서 있을 수 있는 곳 (사방으로 조금씩 걸어 볼 수 있어야 함)
@@ -122,10 +165,18 @@ export function buildSection(data: TerrainData, section: Section): World {
       }
     }
   }
-  const w = createWorld({ x: s.p.x, z: s.p.z }, startHeading, spawns);
+  const waypoints = section.waypoints.map((wp) => {
+    const p = pointAt(m, wp.town ? startD : Math.min(wp.d, m.total - 2)).p;
+    return { id: wp.id, name: wp.name, d: wp.d, town: !!wp.town, x: p.x, z: p.z };
+  });
+  const w = createWorld({ x: s.p.x, z: s.p.z }, startHeading, spawns, waypoints);
   game.world = w;
   game.data = data;
   game.section = section;
   game.route = m;
+  game.explored = [{ x: s.p.x, z: s.p.z }];
+  game.height = heightFn(data);
+  game.env = env;
+  game.fx = [];
   return w;
 }

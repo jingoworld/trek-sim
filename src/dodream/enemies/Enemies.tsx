@@ -31,11 +31,12 @@ function pose(e: Enemy, t: number, y: number) {
   const crouch = e.state === "windup" ? e.pounce : 0;
   const lunge = e.state === "strike" ? Math.sin(e.pounce * Math.PI) : 0;
   const shake = e.state === "windup" ? Math.sin(t * 60) * 0.03 * crouch : 0;
+  const dizzy = e.stun > 0 ? Math.sin(t * 9 + e.id) * 0.35 : 0; // 기절: 비틀비틀
   const size = 1 - 0.7 * e.purify; // 정화 후 약 0.36 m (원래 다람쥐에 가깝게)
   const flee = e.state === "purified" ? Math.max(0, 1 - Math.max(0, e.t - 1.6) / 1.0) : 1; // 달아나며 작아져 사라짐
   const s = size * flee * (1 + e.flash * 0.12);
   pos.set(e.x + Math.sin(e.heading) * (lunge * 0.55 + shake), y + hop + (e.state === "purifying" ? Math.sin(e.purify * Math.PI) * 0.5 : 0), e.z + Math.cos(e.heading) * (lunge * 0.55 + shake));
-  e3.set(-hop * 0.8 + crouch * 0.25 - lunge * 0.35, e.heading, 0, "YXZ");
+  e3.set(-hop * 0.8 + crouch * 0.25 - lunge * 0.35, e.heading + dizzy * 0.5, dizzy, "YXZ");
   q.setFromEuler(e3);
   scl.set(s * breath, s * (1 - crouch * 0.22) / breath, s * (1 + crouch * 0.1));
   m4.compose(pos, q, scl);
@@ -96,6 +97,7 @@ export default function Enemies({ data }: { data: TerrainData }) {
       <instancedMesh ref={body} args={[geo.body, bodyMat, MAX]} frustumCulled={false} onUpdate={(m) => m.setColorAt(0, WHITE)} />
       <instancedMesh ref={mutant} args={[geo.mutant, mutMat, MAX]} frustumCulled={false} onUpdate={(m) => m.setColorAt(0, WHITE)} />
       <EnemyFx data={data} />
+      <Waypoints data={data} />
     </>
   );
 }
@@ -103,7 +105,7 @@ export default function Enemies({ data }: { data: TerrainData }) {
 /** 효과: 정화 빛 고리·빛기둥, 맞은 자리 반짝임, 이동 표시, 겨눈 적 발밑 붉은 고리 */
 function EnemyFx({ data }: { data: TerrainData }) {
   const height = useMemo(() => heightFn(data), [data]);
-  const POOL = 10;
+  const POOL = 14;
   const rings = useRef<THREE.Mesh[]>([]);
   const pillars = useRef<THREE.Mesh[]>([]);
   const target = useRef<THREE.Mesh>(null);
@@ -152,6 +154,27 @@ function EnemyFx({ data }: { data: TerrainData }) {
           (r.material as THREE.MeshBasicMaterial).color.set("#fff2c0");
           (r.material as THREE.MeshBasicMaterial).opacity = 1 - u;
         }
+      } else if ((f.type === "leap" || f.type === "stamp" || f.type === "shout") && age < 0.55) {
+        // 점프 착지(주황)·결재 도장(빨강)·회식 함성(금색, 크게) 충격파
+        const u = age / 0.55;
+        const r = rings.current[ri++];
+        if (r) {
+          const big = f.type === "shout" ? 8 : f.type === "leap" ? 3.2 : 2.4;
+          r.visible = true;
+          r.position.set(f.x, y + 0.05, f.z);
+          r.scale.setScalar(0.4 + u * big);
+          (r.material as THREE.MeshBasicMaterial).color.set(f.type === "shout" ? "#ffd36b" : f.type === "leap" ? "#ffb05c" : "#ff6a5c");
+          (r.material as THREE.MeshBasicMaterial).opacity = (1 - u) * 0.95;
+        }
+      } else if (f.type === "waypoint" && age < 2) {
+        const u = age / 2;
+        const p = pillars.current[pi++];
+        if (p) {
+          p.visible = true;
+          p.position.set(f.x, y, f.z);
+          p.scale.set(1.6, 1 + u * 4, 1.6);
+          (p.material as THREE.MeshBasicMaterial).opacity = Math.sin(u * Math.PI) * 0.8;
+        }
       } else if (f.type === "moveTo" && age < 0.6) {
         const r = rings.current[ri++];
         if (r) {
@@ -189,6 +212,54 @@ function EnemyFx({ data }: { data: TerrainData }) {
         <mesh key={`p${i}`} ref={(m) => void (m && (pillars.current[i] = m))} geometry={res.pillar} material={res.mk("#e8fbff")} visible={false} renderOrder={2} frustumCulled={false} />
       ))}
       <mesh ref={target} geometry={res.ring} material={res.targetMat} visible={false} renderOrder={2} frustumCulled={false} />
+    </>
+  );
+}
+
+/**
+ * 웨이포인트 표지 (거점마다): 돌 받침 + 나무 이정표 기둥 + 둥근 판.
+ * 아직 탈환 전: 회색 판 · 탈환: 파랗게 빛나는 판과 빛 고리 (디아블로 웨이포인트처럼 멀리서도 보이게)
+ */
+function Waypoints({ data }: { data: TerrainData }) {
+  const height = useMemo(() => heightFn(data), [data]);
+  const groups = useRef<THREE.Group[]>([]);
+  const res = useMemo(() => {
+    const base = new THREE.CylinderGeometry(1.6, 1.9, 0.3, 8);
+    const post = new THREE.BoxGeometry(0.18, 2.4, 0.18);
+    const plate = new THREE.CylinderGeometry(0.55, 0.55, 0.08, 20).rotateX(Math.PI / 2);
+    const ring = new THREE.RingGeometry(1.9, 2.3, 40).rotateX(-Math.PI / 2);
+    const stone = makeFlatMaterial(0.55, 0.53, 0.5, "wp-stone", true);
+    const wood = makeFlatMaterial(0.42, 0.3, 0.2, "wp-wood", true);
+    const off = new THREE.MeshBasicMaterial({ color: "#8b857c", toneMapped: false });
+    const on = new THREE.MeshBasicMaterial({ color: "#5fd0ff", toneMapped: false });
+    const glow = new THREE.MeshBasicMaterial({ color: "#5fd0ff", transparent: true, opacity: 0.55, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    return { base, post, plate, ring, stone, wood, off, on, glow };
+  }, []);
+  const wps = game.world?.waypoints ?? [];
+  useFrame(({ clock }) => {
+    const w = game.world;
+    if (!w) return;
+    w.waypoints.forEach((p, i) => {
+      const g = groups.current[i];
+      if (!g) return;
+      g.position.set(p.x, height(p.x, p.z), p.z);
+      const plate = g.children[2] as THREE.Mesh;
+      const ring = g.children[3] as THREE.Mesh;
+      plate.material = p.active ? res.on : res.off;
+      ring.visible = p.active;
+      ring.scale.setScalar(1 + Math.sin(clock.elapsedTime * 2 + i) * 0.04);
+    });
+  });
+  return (
+    <>
+      {wps.map((p, i) => (
+        <group key={p.id} ref={(g) => void (g && (groups.current[i] = g))}>
+          <mesh geometry={res.base} material={res.stone} position-y={0.1} receiveShadow />
+          <mesh geometry={res.post} material={res.wood} position-y={1.4} />
+          <mesh geometry={res.plate} material={res.off} position-y={2.55} />
+          <mesh geometry={res.ring} material={res.glow} position-y={0.3} renderOrder={2} />
+        </group>
+      ))}
     </>
   );
 }
