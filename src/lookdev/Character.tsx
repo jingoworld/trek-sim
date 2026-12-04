@@ -164,7 +164,7 @@ const Character = forwardRef<CharacterHandle, Props>(function Character({ equipp
   const gender = "male" as const;
   const body = "normal" as const;
   const rig = useMemo(() => buildRig(bodySpec(gender, body)), [gender, body]);
-  const lookKey = `${a.skin}|${a.hair}|${a.hairColor}`;
+  const lookKey = `${a.skin}|${a.hair}|${a.hairColor}|${a.hairOverride ?? ""}`;
   const eqKey = JSON.stringify(equipped);
   const hasPoles = !!equipped.poles && !equipped.poles.startsWith("poles_none");
   // eslint-disable-next-line react-hooks/exhaustive-deps -- 외형·장비 문자열 키로만 다시 만듦

@@ -6,6 +6,7 @@ import { SKILLS, SLOTS } from "../combat/skills";
 import { game } from "../game";
 import { input } from "../input";
 import { useDodream } from "../store";
+import { saveNow } from "../save/autosave";
 import css from "../dodream.module.css";
 
 /** 화면 표시: 구간·다음 거점, 체력·열정·경험치, 스킬 막대(디아블로식 좌·우클릭 + 1~4), 겨눈 적, 쓰러짐·구간 완료 */
@@ -137,6 +138,7 @@ export default function Hud({ section, town, touch }: { section: string; town: s
               onClick={() => {
                 if (game.world) respawn(game.world);
                 s.set({ dead: false });
+                void saveNow(); // 잃은 경험치까지 저장
               }}
             >
               {town}에서 다시 시작

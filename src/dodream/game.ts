@@ -6,8 +6,10 @@ import * as THREE from "three";
 import { getGround } from "../lookdev/ground";
 import type { TerrainData } from "../lookdev/terrainData";
 import { buildRouteModel, locate, type RouteModel } from "../lookdev/walk";
-import { createWorld, type Env, type World } from "./combat/combat";
+import { createWorld, HERO, type Env, type World } from "./combat/combat";
 import type { Section } from "./acts";
+import { levelFromXp } from "./combat/progress";
+import type { CharState } from "./save/account";
 
 /** 화면 효과 (정화 빛 고리·맞은 자리·이동 표시) — 게임 루프가 넣고 효과 컴포넌트가 읽음 */
 export interface Fx {
@@ -130,7 +132,7 @@ function pointAt(m: RouteModel, d: number) {
 }
 
 /** 구간 만들기: 코스를 따라 적 무리를 배치하고, 코스 시작(시작 마을)에 주인공을 세움 */
-export function buildSection(data: TerrainData, section: Section): World {
+export function buildSection(data: TerrainData, section: Section, saved?: CharState): World {
   const course = data.features.courses[section.courseId];
   const m = buildRouteModel(course);
   const env = makeEnv(data, m.pts);
@@ -170,6 +172,15 @@ export function buildSection(data: TerrainData, section: Section): World {
     return { id: wp.id, name: wp.name, d: wp.d, town: !!wp.town, x: p.x, z: p.z };
   });
   const w = createWorld({ x: s.p.x, z: s.p.z }, startHeading, spawns, waypoints);
+  if (saved) {
+    // 저장된 캐릭터 진행: 경험치(→ 레벨·체력), 탈환한 웨이포인트
+    const h = w.hero;
+    h.xp = saved.xp;
+    h.level = levelFromXp(saved.xp);
+    h.maxHp = h.hp = HERO.maxHp + HERO.hpPerLevel * (h.level - 1);
+    const open = new Set(saved.waypoints[section.id] ?? []);
+    for (const p of w.waypoints) if (open.has(p.id)) p.active = true;
+  }
   game.world = w;
   game.data = data;
   game.section = section;

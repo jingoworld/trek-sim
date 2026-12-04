@@ -20,12 +20,15 @@ import MapHud from "./ui/MapHud";
 import DodreamScene from "./DodreamScene";
 import Hud from "./ui/Hud";
 import TouchControls from "./ui/TouchControls";
+import CharacterSelect from "./ui/CharacterSelect";
+import { play, useAccount } from "./save/account";
+import { beginSession, saveNow } from "./save/autosave";
 import css from "./dodream.module.css";
 
 /**
- * 두드림 온라인 (부제: 트레일 탈환) — M0 뼈대.
- * 액트 1 · 1-1 북한산 우이동 → 백운대 구간에서 변이 다람쥐를 정화한다.
- * 진고월드 본편과 게임 내용(캐릭터·레벨·저장)은 완전히 분리, 지형 엔진만 공유.
+ * 두드림 온라인 (부제: 트레일 탈환)
+ * 접속 → 캐릭터 선택(슬롯 3개, M1) → 액트 1 · 1-1 북한산 우이동 → 백운대 구간.
+ * 진고월드 본편과 게임 내용(캐릭터·레벨·저장)은 완전히 분리, 지형 엔진과 로그인 계정만 공유.
  */
 const SECTION = ACT1.sections[0];
 
@@ -46,6 +49,9 @@ export default function DodreamApp() {
   const q = QUALITY[quality];
   const [data, setData] = useState<TerrainData | null>(null);
   const stage = useRef<HTMLDivElement>(null);
+  const playing = useAccount((s) => s.playing);
+  /** 지금 세계를 만든 캐릭터 (지형과 캐릭터가 다 준비돼야 게임 화면) */
+  const [builtFor, setBuiltFor] = useState<string | null>(null);
 
   useEffect(() => {
     let alive = true;
@@ -65,29 +71,54 @@ export default function DodreamApp() {
       if (!alive) return;
       const course = raw.features.courses[SECTION.courseId];
       const d: TerrainData = { ...raw, features: { ...raw.features, route: course, junctions: course.junctions } };
-      buildSection(d, SECTION);
-      // 디아블로처럼 시점 고정: 코스 전체(시작 → 정상) 방향이 화면 위쪽이 되게
-      const pts = game.route!.pts;
-      const a = pts[0];
-      const b = pts[pts.length - 1];
-      camState.yaw = camState.yawWant = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI;
-      camState.snapped = false;
       setData(d);
     });
     return () => {
       alive = false;
-      game.world = null;
     };
   }, [q, style]);
 
-  useEffect(
-    () =>
-      bindKeyboard(
-        () => !useDodream.getState().dead && useDodream.getState().toggleMap(),
-        () => useDodream.getState().set({ mapOpen: false })
-      ),
-    []
-  );
+  // 캐릭터로 들어가기: 그 캐릭터의 저장(경험치·웨이포인트)으로 구간을 만듦
+  useEffect(() => {
+    if (!data || !playing) return;
+    buildSection(data, SECTION, playing.state);
+    beginSession(playing.state);
+    // 디아블로처럼 시점 고정: 코스 전체(시작 → 정상) 방향이 화면 위쪽이 되게
+    const pts = game.route!.pts;
+    const a = pts[0];
+    const b = pts[pts.length - 1];
+    camState.yaw = camState.yawWant = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI;
+    camState.snapped = false;
+    useDodream.getState().set({ dead: false, sectionClear: false, mapOpen: false, toast: null, target: null });
+    // 세계를 다 만든 다음 프레임에 게임 화면으로 (렌더 중 상태 연쇄 변경 피함)
+    const raf = requestAnimationFrame(() => setBuiltFor(playing.id));
+    // 창을 닫거나 다른 앱으로 갈 때 저장
+    const hide = () => {
+      if (document.visibilityState === "hidden") void saveNow();
+    };
+    document.addEventListener("visibilitychange", hide);
+    window.addEventListener("pagehide", hide);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.removeEventListener("visibilitychange", hide);
+      window.removeEventListener("pagehide", hide);
+      void saveNow();
+      game.world = null;
+    };
+  }, [data, playing]);
+
+  // 키보드: 게임 중에만 (캐릭터 선택 화면에서 누른 숫자키가 게임에 남지 않게)
+  const inGame = !!playing;
+  useEffect(() => {
+    if (!inGame) return;
+    input.cast = null;
+    input.attack = false;
+    input.keys.clear();
+    return bindKeyboard(
+      () => !useDodream.getState().dead && useDodream.getState().toggleMap(),
+      () => useDodream.getState().set({ mapOpen: false })
+    );
+  }, [inGame]);
 
   // 캔버스 위 마우스·손가락 (조이스틱·버튼은 TouchControls 가 따로)
   useEffect(() => {
@@ -135,11 +166,14 @@ export default function DodreamApp() {
       el.removeEventListener("wheel", wheel);
       el.removeEventListener("contextmenu", ctx);
     };
-  }, []);
+  }, [inGame]);
+
+  const ready = !!data && !!playing && builtFor === playing.id;
+  if (!playing) return <CharacterSelect />;
 
   return (
     <div className={css.stage} ref={stage}>
-      {data ? (
+      {ready ? (
         <Canvas
           shadows="percentage"
           flat
@@ -156,9 +190,21 @@ export default function DodreamApp() {
           <p>북한산 지형 불러오는 중…</p>
         </div>
       )}
-      {data && <Hud section={`${ACT1.title} · ${SECTION.id} ${SECTION.title}`} town={SECTION.town} touch={touch} />}
-      {data && <MapHud data={data} touch={touch} />}
-      {data && touch && <TouchControls />}
+      {ready && <Hud section={`${ACT1.title} · ${SECTION.id} ${SECTION.title}`} town={SECTION.town} touch={touch} />}
+      {ready && <MapHud data={data} touch={touch} />}
+      {ready && touch && <TouchControls />}
+      {ready && (
+        <button
+          className={css.menuBtn}
+          onClick={async () => {
+            await saveNow();
+            play(null);
+          }}
+          title="저장하고 캐릭터 선택으로"
+        >
+          ⏏ 캐릭터 선택
+        </button>
+      )}
     </div>
   );
 }

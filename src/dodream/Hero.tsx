@@ -3,41 +3,27 @@
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import Character, { simplePose, type CharacterHandle } from "../lookdev/Character";
-import { defaultAppearance } from "../game/appearance";
-import type { Slot } from "../game/catalog";
+import { simplePose, type CharacterHandle } from "../lookdev/Character";
 import { clipCycle } from "../animation/clipLocomotion";
 import { UAL_LOCO } from "../animation/ualLoco";
 import type { TerrainData } from "../lookdev/terrainData";
 import { HERO } from "./combat/combat";
 import { SKILLS } from "./combat/skills";
 import { game, heightFn } from "./game";
+import ClassFigure from "./ClassFigure";
+import { useAccount } from "./save/account";
 
 /**
- * 주인공 (M0: 회사원). 캐릭터 몸·뼈대·걷기 동작은 본편 코드를 재사용하고,
- * 공격(노트북 가방 휘두르기)·맞음·쓰러짐 자세만 여기서 덧씌운다.
- * 직업별 고정 외형 5종은 M1 (기획서 4절) — 지금은 회사원 임시 차림.
+ * 주인공: 고른 캐릭터의 직업 고정 외형(ClassFigure). 몸·뼈대·걷기 동작은 본편 코드를 재사용하고,
+ * 공격·스킬·맞음·쓰러짐 자세만 여기서 덧씌운다. (직업별 스킬은 M3 — 지금은 모두 회사원 스킬·노트북 가방)
  */
-const OFFICE_WORKER: Record<Slot, string> = {
-  shoes: "sneakers:white",
-  poles: "poles_none:gray",
-  pack: "pack15:black",
-  jacket: "jacket_none:gray",
-  safety: "safety_none:gray",
-  lamp: "lamp_none:gray",
-  hat: "hat_none:gray",
-  top: "top_tee:white",
-  pants: "pants_basic:black",
-  glasses: "glasses_none:gray",
-  outfit: "outfit_none:gray",
-};
 
 const ease = (t: number) => t * t * (3 - 2 * t);
 
 export default function Hero({ data }: { data: TerrainData }) {
   const ref = useRef<CharacterHandle>(null);
   const height = useMemo(() => heightFn(data), [data]);
-  const look = useMemo(() => defaultAppearance("male", "회사원"), []);
+  const cls = useAccount((s) => s.playing?.cls ?? "office");
   const anim = useRef({ phase: 0, amount: 0, time: 0, hurt: 0, lastHp: HERO.maxHp, down: 0, spin: 0 });
   const cycle = useMemo(() => clipCycle(UAL_LOCO, 1.2), []);
 
@@ -189,5 +175,5 @@ export default function Hero({ data }: { data: TerrainData }) {
     }
   });
 
-  return <Character ref={ref} equipped={OFFICE_WORKER} look={look} />;
+  return <ClassFigure ref={ref} cls={cls} />;
 }

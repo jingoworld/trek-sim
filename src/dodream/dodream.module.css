@@ -614,3 +614,19 @@
 .wpOn:hover b {
   color: #bfe9ff;
 }
+
+/* 저장하고 캐릭터 선택으로 (왼쪽 아래, 나침반 위) */
+.menuBtn {
+  position: absolute;
+  left: max(12px, env(safe-area-inset-left));
+  bottom: calc(max(14px, env(safe-area-inset-bottom)) + 52px);
+  font: inherit;
+  font-size: 12px;
+  color: #f4ecdf;
+  background: #1e1b18c0;
+  border: 1px solid #c9a46b66;
+  border-radius: 8px;
+  padding: 5px 9px;
+  cursor: pointer;
+  z-index: 2;
+}

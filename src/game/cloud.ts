@@ -8,24 +8,15 @@
  *
  * 아래 주소·키는 공개용(publishable) 키라 브라우저 코드에 들어가도 된다 (데이터 보호는 RLS 가 맡음).
  */
-import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { create } from "zustand";
+import { SUPABASE_KEY, SUPABASE_URL, supabase } from "./supabase";
 import type { Appearance } from "./appearance";
 import { migrateXp, savedOf, useProfile, XP_VERSION, type SavedProfile } from "./profile";
 
-const SUPABASE_URL = "https://ephistrmxldsbitznnfj.supabase.co";
-const SUPABASE_KEY = "sb_publishable_2aLjVE2I0qJE4y1tG8W1_w_I4Y179uD";
-
-let client: SupabaseClient | null = null;
-function sb() {
-  client ??= createClient(SUPABASE_URL, SUPABASE_KEY, {
-    auth: { persistSession: true, autoRefreshToken: true, storageKey: "jgw-auth", detectSessionInUrl: true },
-  });
-  return client;
-}
+const sb = supabase;
 
 /** 멀티 모드용 Realtime 클라이언트 (서버에 닿지 않는 환경이면 null) */
-export function realtime(): SupabaseClient | null {
+export function realtime(): ReturnType<typeof supabase> | null {
   return useAuth.getState().reachable === false ? null : sb();
 }
 

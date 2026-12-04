@@ -12,6 +12,7 @@ import { camBasis, camState, QUARTER, updateQuarterCamera } from "./camera/quart
 import { game, heightFn, makeEnv, pushFx } from "./game";
 import { input, slotHeld } from "./input";
 import { useDodream } from "./store";
+import { saveNow, tickAutosave } from "./save/autosave";
 
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
@@ -155,9 +156,14 @@ export default function GameLoop({ data, touch }: { data: TerrainData; touch: bo
     step(w, inp, game.env ?? env, dt);
 
     // ---- 사건 → 효과·알림
+    let purifiedNow = 0;
+    let important = false;
     for (const ev of w.events) {
-      if (ev.type === "purified") pushFx({ type: "purify", x: ev.x, z: ev.z, at: w.time });
-      else if (ev.type === "hit") pushFx({ type: "hit", x: ev.x, z: ev.z, at: w.time });
+      if (ev.type === "levelUp" || ev.type === "waypoint") important = true;
+      if (ev.type === "purified") {
+        purifiedNow++;
+        pushFx({ type: "purify", x: ev.x, z: ev.z, at: w.time });
+      } else if (ev.type === "hit") pushFx({ type: "hit", x: ev.x, z: ev.z, at: w.time });
       else if (ev.type === "skill" && (ev.skill === "leap" || ev.skill === "stamp")) {
         // 점프·도장은 맞히는 순간에 다시 오는 사건으로 효과 (처음 사건은 겨냥 위치)
         if (h.action?.done || !h.action) pushFx({ type: ev.skill, x: ev.x, z: ev.z, at: w.time });
@@ -177,6 +183,9 @@ export default function GameLoop({ data, touch }: { data: TerrainData; touch: bo
       }
     }
     w.events.length = 0;
+    // ---- 저장 (중요한 순간엔 바로, 그 밖엔 30초마다)
+    tickAutosave(dt, purifiedNow);
+    if (important) void saveNow();
 
     // ---- 카메라
     heroPos.set(h.x, height(h.x, h.z), h.z);

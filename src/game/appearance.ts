@@ -30,6 +30,8 @@ export interface Appearance {
   beard: boolean; // 남성만
   /** 체형 (예전 저장본에는 없음 → 보통) */
   body?: BodyType;
+  /** 머리색 직접 지정 (#hex) — 두드림 온라인 직업 고정 외형용. 본편은 쓰지 않음(FIXED_HAIR) */
+  hairOverride?: string;
 }
 
 export const SKINS = [

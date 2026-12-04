@@ -422,7 +422,7 @@ function slotHead(b: PartBuilder, look: Appearance, w: Record<Slot, Worn>) {
   const S = b.rig.spec;
   const J = S.joint;
   const skin = skinHex(look.skin);
-  const hair = hairHex(FIXED_HAIR.color); // 머리 모양·색 고르기 없음 (v2.30 진우님 결정) — 모두 같은 짧은 머리
+  const hair = look.hairOverride ?? hairHex(FIXED_HAIR.color); // 머리 모양·색 고르기 없음 (v2.30 진우님 결정) — 모두 같은 짧은 머리
   const h: HeadFrame = { c: J.head.clone().add(V(0, S.headH * 0.4, 0.014)), a: S.headW / 2, b: S.headH / 2, d: S.headD / 2 };
   const at = (ux: number, uy: number, uz: number) => V(h.c.x + ux * h.a, h.c.y + uy * h.b, h.c.z + uz * h.d);
   const helmet = w.safety.tags.includes("helmet");
