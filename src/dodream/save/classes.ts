@@ -9,7 +9,7 @@ import type { Slot } from "../../game/catalog";
  */
 export type ClassId = "office" | "professor" | "doctor" | "student" | "stewardess" | "guide";
 
-export type Accessory = "tieBand" | "dressShirt" | "roundGlasses" | "stethoscope" | "scarf" | "stewScarf" | "stewCap" | "hairBun";
+export type Accessory = "tieBand" | "dressShirt" | "roundGlasses" | "stethoscope" | "scarf" | "stewScarf" | "stewCap" | "hairBun" | "hairPin";
 
 export interface ClassDef {
   id: ClassId;
@@ -99,11 +99,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: "stewardess",
     name: "스튜어디스",
     archetype: "아마존",
-    look: "20대 · 남색 승무원 유니폼 · 목 스카프 · 승무원 모자 · 올림머리",
+    look: "20대 · 청자색(하늘빛) 승무원 유니폼 · 베이지 구두 · 청자색·베이지 목 스카프 · 쪽머리와 비녀 머리핀",
     pitch: "만 미터 상공의 비상 상황도 미소로 정리한다. 멀리서, 정확하게.",
     appearance: base("s1", "#2a1e18"),
-    equipped: { ...none, shoes: "sneakers:#2a2c30", top: "top_tee:white", pants: "pants_basic:#1e2a48", jacket: "arc_gamma:#1e2a48" },
-    accessories: ["stewScarf", "stewCap", "hairBun"],
+    equipped: { ...none, shoes: "sneakers:#e8dcc0", top: "top_tee:#efe6d2", pants: "pants_basic:#86bccb", jacket: "arc_gamma:#86bccb" },
+    accessories: ["stewScarf", "hairBun", "hairPin"],
     build: [0.94, 0.99],
   },
   guide: {

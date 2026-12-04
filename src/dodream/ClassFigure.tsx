@@ -72,22 +72,27 @@ function buildAccessory(kind: Accessory, rig: Rig, skin: string): { bone: keyof 
     return { bone: "chest", obj: g };
   }
   if (kind === "stewScarf") {
-    // 승무원 목 스카프: 붉은 띠 + 옆으로 맨 매듭과 두 자락
-    const mat = toon("#c8372d");
-    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 6, 20), mat);
+    // 승무원 목 스카프: 청자색 띠 + 옆으로 맨 매듭, 베이지·청자색 두 자락
+    const mat = toon("#e8dcc0");
+    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.082, 0.02, 6, 22), mat);
     wrap.rotation.x = Math.PI / 2;
     wrap.scale.set(1, 1, 0.85);
-    wrap.position.set(0, -0.02, 0.008);
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), mat);
-    knot.position.set(0.04, -0.03, 0.06);
+    wrap.position.set(0, 0.0, 0.012);
+    const stripe = new THREE.Mesh(new THREE.TorusGeometry(0.083, 0.008, 4, 22), toon("#3f8aa0"));
+    stripe.rotation.x = Math.PI / 2;
+    stripe.scale.set(1, 1, 0.85);
+    stripe.position.set(0, 0.012, 0.012);
+    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.026, 8, 6), toon("#3f8aa0"));
+    knot.position.set(0.05, -0.012, 0.075);
+    g.add(stripe);
     g.add(wrap, knot);
     for (const [rz, len] of [
       [0.5, 0.07],
       [-0.1, 0.09],
     ] as const) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.03, len, 0.006), toon("#e0a23a"));
+      const t = new THREE.Mesh(new THREE.BoxGeometry(0.03, len, 0.006), toon(len > 0.08 ? "#e8dcc0" : "#3f8aa0"));
       t.geometry.translate(0, -len / 2, 0);
-      t.position.set(0.045, -0.035, 0.065);
+      t.position.set(0.055, -0.02, 0.08);
       t.rotation.set(0.2, 0, rz);
       g.add(t);
     }
@@ -107,6 +112,16 @@ function buildAccessory(kind: Accessory, rig: Rig, skin: string): { bone: keyof 
     badge.position.set(0, 0.006, h.a * 0.78);
     cap.add(band, badge);
     g.add(cap);
+    return { bone: "head", obj: g };
+  }
+  if (kind === "hairPin") {
+    // 쪽머리에 꽂은 비녀 모양 머리핀 (가로로 길게, 끝에 청자색 장식)
+    const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.006, 0.006, h.a * 1.5, 6), toon("#d8c8a0"));
+    pin.rotation.z = Math.PI / 2 - 0.15;
+    pin.position.set(0, h.y + h.b * 0.2, h.z - h.d * 1.2);
+    const gem = new THREE.Mesh(new THREE.SphereGeometry(0.014, 8, 6), toon("#4f9bb0"));
+    gem.position.set(h.a * 0.74, h.y + h.b * 0.3, h.z - h.d * 1.2);
+    g.add(pin, gem);
     return { bone: "head", obj: g };
   }
   if (kind === "hairBun") {
