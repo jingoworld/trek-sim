@@ -1136,12 +1136,18 @@ export default function Walker({ data }: { data: TerrainData }) {
       camera.getWorldDirection(tmpDir);
       seeThrough.uSeeA.value.copy(camera.position);
       seeThrough.uSeeB.value.copy(camera.position).addScaledVector(tmpDir, 3);
+      seeThrough.uSeeAhead.value = 0;
     } else {
       seeThrough.uSeeTerrain.value = xray || kindHere === 2 || climbAmt.current > 0.3 ? 1 : 0;
       seeThrough.uSeeMode.value = xray ? 1 : 0;
       seeThrough.uSeeR.value = 1 + 2.2 * climbAmt.current;
       seeThrough.uSeeA.value.copy(camera.position);
       seeThrough.uSeeB.value.set(ws.pos.x, ws.pos.y + 1.1, ws.pos.z);
+      // 가는 방향 8 m 앞 길 (v2.50): 그 시선을 가리는 나무도 흐리게 → 숲 속에서 길을 찾을 수 있게
+      const ax = ws.pos.x + Math.sin(ws.heading) * 8;
+      const az = ws.pos.z + Math.cos(ws.heading) * 8;
+      seeThrough.uSeeC.value.set(ax, ground(ax, az) + 0.6, az);
+      seeThrough.uSeeAhead.value = 1;
     }
     // 나무 (v2.39): 카메라~캐릭터 사이 수관은 넓게 비움 (1인칭은 눈앞만)
     seeThrough.uSeeTree.value = follow.fpv ? 0 : 3.4;

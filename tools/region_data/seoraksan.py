@@ -30,9 +30,9 @@ MASSIFS = [
          half=70, cliff=55, base=600, knob=170, knobH=22,
          ramp=dict(course="ulsanbawi", from_cp="Gyejoam Heundeul Rock", offset=200, grade=0.95)),  # 철계단 길: 계조암 위 200 m 갈림(2012 새 탐방로)부터 정상
 ]
-# 지그재그 철계단 (v2.48): 흔들바위 뒤 450~760 m(바위 벽 아래 ~ 바위 위, 수평 약 160 m에 260 m 오름)를 축으로 폭 20 m 안에서 14 번 꺾어 오름
-# (계단 경사 약 0.8 ≈ 39°). 실제 철계단도 벽을 좌우로 꺾으며 오름
-SWITCHBACKS = [dict(course="ulsanbawi", from_cp="Gyejoam Heundeul Rock", a=450, b=760, flights=14, width=20)]
+# 지그재그 철계단 (v2.48): 흔들바위 뒤 450~760 m(바위 벽 아래 ~ 바위 위, 수평 약 160 m에 260 m 오름)를 축으로 폭 30 m 안에서 12 번 꺾어 오름 (v2.50: 20 m → 30 m, 계단 칸이 축과 거의 직각이라 카메라에 옆모습)
+# (계단 경사 약 0.68 ≈ 34°). 실제 철계단도 벽을 좌우로 꺾으며 오름
+SWITCHBACKS = [dict(course="ulsanbawi", from_cp="Gyejoam Heundeul Rock", a=450, b=760, flights=12, width=30)]
 P = {n: (la, lo) for n, la, lo, _k in LANDMARKS}
 
 

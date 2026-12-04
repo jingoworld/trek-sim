@@ -61,8 +61,11 @@ export const seeThrough = {
   uSeeTerrain: { value: 0 },
   /** 0: 시선 둘레 가는 관만 점무늬로 비움. 1: 투시(v2.35) — 캐릭터보다 카메라 쪽에 있으며 시선 높이로 솟은 것을 모두 잘라 냄 */
   uSeeMode: { value: 0 },
-  /** 나무 (v2.39): 카메라와 캐릭터 사이 나무는 이 반경(m)까지 넓게 점무늬로 비움 — 수관이 넓어 가는 관으로는 안 보이므로 */
+  /** 나무: 0 이면 가리는 나무 페이드 끔 (1인칭), 0.5 이상이면 켬 (v2.50: 나무 통째로 흐리게 — TREE_OCC_VERTEX) */
   uSeeTree: { value: 0 },
+  /** 가는 방향 앞 길 (v2.50): 카메라 → 이 점 시선을 가리는 나무도 통째로 흐리게. uSeeAhead 0 이면 끔 */
+  uSeeC: { value: new THREE.Vector3() },
+  uSeeAhead: { value: 0 },
 };
 
 /**
@@ -99,6 +102,45 @@ export const atmo = {
   uTime: { value: 0 },
   uNight: { value: 0 },
 };
+
+/**
+ * 가리는 나무 통째로 흐리게 (v2.50, 진우님 '사방이 나무일 때 길을 찾기 힘듦' — 원신 등 3인칭 RPG 의 가림 물체 페이드):
+ * 예전에는 시선 둘레 관(최대 3.4 m)만 점무늬로 뚫어 캐릭터 둘레만 보였음 → 나무(인스턴스)마다 정점 셰이더에서
+ * '카메라 → 캐릭터 시선 원뿔(카메라 쪽 0.8 m → 캐릭터 쪽 3.5 m) + 수관 반지름' 안에 줄기 축이 들어오고, 캐릭터보다 카메라 쪽이며,
+ * 그 자리 시선 높이가 나무 꼭대기보다 낮으면(= 정말 가리면) 그 나무 전체를 vOcc = 1 로 → 조각 셰이더가 95 % 비움.
+ * 나무 하나 단위로 판단하므로 구멍 대신 나무 전체가 옅어지고, 그 사이 길과 주변이 이어져 보임. 그림자는 그대로.
+ * 카메라 → '가는 방향 8 m 앞 길'(uSeeC) 시선을 가리는 나무도 같이 → 숲 속에서도 앞길이 보임
+ */
+const TREE_OCC_VERTEX = `
+      #ifdef USE_INSTANCING
+      {
+        vec3 tb = (modelMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+        float sy = length(instanceMatrix[1].xyz);
+        float sx = max(length(instanceMatrix[0].xyz), length(instanceMatrix[2].xyz));
+        float o = 0.0;
+        for (int k = 0; k < 2; k++) {
+          // 시선 두 줄: 카메라 → 캐릭터 가슴, 카메라 → 가는 방향 8 m 앞 길 (길 찾기)
+          vec3 tgt = k == 0 ? uSeeB : uSeeC;
+          vec3 ab = tgt - uSeeA;
+          float Lh = max(length(ab.xz), 0.3);
+          float tu = dot(tb.xz - uSeeA.xz, ab.xz) / (Lh * Lh);
+          float t = clamp(tu, 0.0, 1.0);
+          vec3 P = uSeeA + ab * t;
+          float dh = length(tb.xz - P.xz);
+          // 수관 반지름 + 시선 원뿔 (카메라 쪽 0.8 m → 끝 쪽 3.5 m)
+          float reach = 0.42 * sx + mix(0.8, 3.5, t);
+          float lat = 1.0 - smoothstep(reach, reach + 1.5, dh);
+          // 시선 끝보다 카메라 쪽 (끝 뒤 0.5 m 까지), 카메라 뒤는 아님
+          float front = smoothstep(-0.05, 0.02, tu) * (1.0 - smoothstep(1.0 - 0.3 / Lh, 1.0 + 0.5 / Lh, tu));
+          // 그 자리 시선이 나무 꼭대기보다 낮을 때만 (위에서 내려다보면 낮은 나무는 안 가림)
+          float under = 1.0 - smoothstep(tb.y + sy * 0.95, tb.y + sy * 1.1 + 0.5, P.y);
+          o = max(o, lat * front * under * (k == 0 ? 1.0 : uSeeAhead));
+        }
+        vOcc = o * step(0.5, uSeeOn) * step(0.5, uSeeTree);
+      }
+      #else
+        vOcc = 0.0;
+      #endif`;
 
 /** 아무 MeshToonMaterial 에 2단 조명 + 높이 안개 (+ 지형 색·잉크·동굴·시야 가림) 을 주입 */
 export function injectAtmosphere(
@@ -143,8 +185,10 @@ export function injectAtmosphere(
         vec4 wp4 = modelMatrix * vec4(transformed, 1.0);
         vWNor = normalize(mat3(modelMatrix) * objectNormal);
       #endif
-      vWPos = wp4.xyz;`
+      vWPos = wp4.xyz;${opts.tree && !opts.noSeeThrough ? TREE_OCC_VERTEX : ""}`
     );
+  if (opts.tree && !opts.noSeeThrough)
+    shader.vertexShader = "uniform vec3 uSeeA; uniform vec3 uSeeB; uniform vec3 uSeeC; uniform float uSeeAhead; uniform float uSeeOn; uniform float uSeeTree;\nvarying float vOcc;\n" + shader.vertexShader;
 
   let frag =
     octDefine() +
@@ -310,14 +354,15 @@ export function injectAtmosphere(
   if (!opts.noSeeThrough) frag = frag.replace(
     "void main() {",
     `uniform vec3 uSeeA; uniform vec3 uSeeB; uniform float uSeeOn; uniform float uSeeR; uniform float uSeeTerrain; uniform float uSeeMode; uniform float uSeeTree;
+    ${opts.tree ? "varying float vOcc;" : ""}
     void main() {
       if (uSeeOn > 0.5${opts.terrain ? " && uSeeTerrain > 0.5" : ""}) {
         vec3 ab = uSeeB - uSeeA;
         float L2 = max(dot(ab, ab), 1e-4);
         float t = clamp(dot(vWPos - uSeeA, ab) / L2, 0.0, 1.0);
         float d = length(vWPos - (uSeeA + ab * t));
-        float rad = mix(0.4, 1.3, t) * uSeeR;
-${opts.tree ? "        rad = max(rad, uSeeTree * mix(0.45, 1.0, t));" : ""}
+        // 시선 원뿔 (v2.50): 카메라 쪽 0.5 m → 캐릭터 쪽 2 m (캐릭터 몸 전체와 발밑 길이 보이게)
+        float rad = mix(0.5, 2.0, t) * uSeeR;
         // 카메라 바로 앞과 캐릭터 발밑 근처는 남김
         float fade = (1.0 - smoothstep(rad * 0.55, rad, d)) * smoothstep(0.02, 0.1, t) * (1.0 - smoothstep(0.82, 0.92, t));
         // 시선보다 아래에 있는 땅(캐릭터 앞 바닥)은 시야를 가리지 않으니 남기고, 시선 높이로 솟은 것만 비움
@@ -342,6 +387,7 @@ ${opts.terrain ? "" : `        // 카메라 7 m 안에서 시선 앞을 가리�
           if (distance(vWPos, uSeeA) < 7.0 && tc > 0.0 && tc < 0.8) discard;
         }`}
         float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+${opts.tree ? "        fade = max(fade, vOcc * 0.95); // 가리는 나무는 통째로 95 % 비움 (옅은 점 윤곽만 남아 나무가 있다는 건 알 수 있게)" : ""}
         if (fade * mix(0.85, 1.02, uSeeMode) > ign) discard;
       }`
   );
