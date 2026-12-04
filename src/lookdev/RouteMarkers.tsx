@@ -264,6 +264,8 @@ function Signposts({ data, model, ground }: { data: TerrainData; model: RouteMod
       g.computeVertexNormals();
       return g;
     };
+    // 갈림길·이정표가 하나도 없는 코스(설악산 오색 등, v2.45): 빈 묶음은 합치지 않음 (mergeGeometries 가 빈 목록에서 멈춤)
+    if (!wood.length) return [];
     return [
       { geo: make(wood), mat: makeFlatMaterial(0.45, 0.33, 0.22, "signwood") },
       { geo: make(white), mat: makeFlatMaterial(0.95, 0.94, 0.9, "signwhite") },
@@ -314,6 +316,8 @@ function JunctionSigns({ data, ground }: { data: TerrainData; ground: Ground }) 
       g.computeVertexNormals();
       return g;
     };
+    // 갈림길·이정표가 하나도 없는 코스(설악산 오색 등, v2.45): 빈 묶음은 합치지 않음 (mergeGeometries 가 빈 목록에서 멈춤)
+    if (!wood.length) return [];
     return [
       { geo: make(wood), mat: makeFlatMaterial(0.45, 0.33, 0.22, "signwood") },
       { geo: make(white), mat: makeFlatMaterial(0.95, 0.94, 0.9, "signwhite") },

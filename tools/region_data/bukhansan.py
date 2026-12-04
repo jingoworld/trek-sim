@@ -28,8 +28,12 @@ LANDMARKS = [
     ("Gugi Visitor Center", 37.61632, 126.96172, "poi"),  # 구기탐방지원센터
     ("Seunggasa", 37.62674, 126.96074, "poi"),  # 승가사
     ("Samo Rock", 37.62810, 126.95960, "peak"),  # 사모바위 556
-    ("Songchu Trailhead", 37.71350, 126.98150, "poi"),  # 송추계곡 들머리 (오봉탐방지원센터 쪽 길 — OSM 에 센터 점이 없어 송추유원지 위 길 끝)
-    ("Obong 2.0km Sign", 37.70595, 126.98846, "poi"),  # 이정표 '자운봉 3.7 / 오봉 2.0 / 오봉탐방지원센터 1.0'
+    # 송추 (v2.45, 진우님: 주차장을 출발점으로 · 송추계곡 길과 여성봉 길) — 좌표: 카카오맵 장소 검색으로 확인
+    ("Songchu Parking", 37.71669, 126.97940, "poi"),  # 북한산국립공원 송추제1주차장
+    ("Obong Visitor Center", 37.71235, 126.98207, "poi"),  # 북한산국립공원 오봉탐방지원센터 (OSM 이정표 '자운봉 / 오봉 / 여성봉' 자리)
+    ("Songchu Falls Junction", 37.71105, 127.00186, "poi"),  # 송추폭포분기점 (카카오맵)
+    ("Songchu Falls", 37.70775, 127.00492, "poi"),  # 송추폭포 (카카오맵)
+    ("Yeoseongbong", 37.70223, 126.99280, "peak"),  # 여성봉 504 (OSM land peak · 카카오맵)
     ("Hoeryong Visitor Center", 37.72323, 127.03610, "poi"),  # 회룡탐방지원센터
     ("Hoeryongsa", 37.72007, 127.02743, "poi"),  # 회룡사
     ("Sapae Ridge", 37.71491, 127.01475, "pass"),  # 사패능선 (회룡골재)
@@ -79,7 +83,8 @@ COURSES = {
     # v2.44: 북한산성 (서쪽 고전 코스) · 비봉 (구기동) · 송추계곡 → 오봉 · 사패산 (회룡) · 도봉산 신선대
     "bukhansanseong": (W("Bukhansanseong Visitor Center", "Daeseomun", "Yaksuam Rest", "Wimun", "Baegundae"), "oneway", "wpen"),
     "bibong": (W("Gugi Visitor Center", "Seunggasa", "Samo Rock", "Bibong"), "oneway", "wpen"),
-    "songchu": (W("Songchu Trailhead", "Obong 2.0km Sign", "Obongsan"), "oneway", "wpen"),
+    "songchu": (W("Songchu Parking", "Obong Visitor Center", "Songchu Falls Junction", "Songchu Falls", "Obongsan"), "oneway", "wpen"),
+    "yeoseongbong": (W("Songchu Parking", "Obong Visitor Center", "Yeoseongbong", "Obongsan"), "oneway", "wpen"),
     "sapaesan": (W("Hoeryong Visitor Center", "Hoeryongsa", "Sapae Ridge", "Sapaesan"), "oneway", "wpen"),
     "sinseondae": (W("Dobong Visitor Center", "Dobong Seowon", "Dobong Shelter", "Madang Rock", "Sinseondae"), "oneway", "wpen"),
     "yongammun": (W("Baegundae", "Wimun", "Yongammun", "Doseonsa", "Baegundae Visitor Center"), "oneway", "wpen"),
@@ -87,7 +92,8 @@ COURSES = {
 COURSE_NAMES = {
     "bukhansanseong": "Bukhansanseong Visitor Center - Daeseomun - Wimun - Baegundae",
     "bibong": "Gugi Visitor Center - Seunggasa - Samo Rock - Bibong",
-    "songchu": "Songchu Valley - Obong",
+    "songchu": "Songchu Parking - Songchu Valley - Songchu Falls - Obong",
+    "yeoseongbong": "Songchu Parking - Yeoseongbong - Obong",
     "sapaesan": "Hoeryong Visitor Center - Hoeryongsa - Sapae Ridge - Sapaesan",
     "sinseondae": "Dobong Visitor Center - Dobong Seowon - Madang Rock - Sinseondae",
     "baegundae": "Bukhansan Baegundae: Baegundae Visitor Center - Harujae - Baegun Hut - Wimun - Baegundae",

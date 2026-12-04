@@ -165,22 +165,49 @@
    "y": 551.3
   },
   {
-   "name": "Songchu Trailhead",
+   "name": "Songchu Parking",
    "kind": "poi",
-   "lat": 37.7135,
-   "lon": 126.9815,
-   "x": 308.8,
-   "z": -6090.1,
-   "y": 129.6
+   "lat": 37.71669,
+   "lon": 126.9794,
+   "x": 123.5,
+   "z": -6444.1,
+   "y": 114.5
   },
   {
-   "name": "Obong 2.0km Sign",
+   "name": "Obong Visitor Center",
    "kind": "poi",
-   "lat": 37.70595,
-   "lon": 126.98846,
-   "x": 923.0,
-   "z": -5252.1,
-   "y": 334.9
+   "lat": 37.71235,
+   "lon": 126.98207,
+   "x": 359.1,
+   "z": -5962.4,
+   "y": 136.5
+  },
+  {
+   "name": "Songchu Falls Junction",
+   "kind": "poi",
+   "lat": 37.71105,
+   "lon": 127.00186,
+   "x": 2105.4,
+   "z": -5818.2,
+   "y": 252.3
+  },
+  {
+   "name": "Songchu Falls",
+   "kind": "poi",
+   "lat": 37.70775,
+   "lon": 127.00492,
+   "x": 2375.4,
+   "z": -5451.9,
+   "y": 339.4
+  },
+  {
+   "name": "Yeoseongbong",
+   "kind": "peak",
+   "lat": 37.70223,
+   "lon": 126.9928,
+   "x": 1305.9,
+   "z": -4839.2,
+   "y": 515.3
   },
   {
    "name": "Hoeryong Visitor Center",
