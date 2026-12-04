@@ -80,6 +80,35 @@ function graniteGeo() {
   return out;
 }
 
+/**
+ * 울산바위 같은 화강암 돔 봉우리 (v2.47): 위가 둥글고 옆이 가파르게 떨어지는 덩어리, 세로 절리(갈라진 틈) 여러 줄과
+ * 양파 껍질처럼 벗겨진 가로 띠. 높이 1 기준(위쪽 끝 y = 0.72), 바닥은 땅속으로
+ */
+function knobGeo() {
+  const ico = new THREE.IcosahedronGeometry(1, 3);
+  ico.deleteAttribute("normal");
+  ico.deleteAttribute("uv");
+  const g = mergeVertices(ico);
+  const p = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const ang = Math.atan2(v.z, v.x);
+    // 세로 절리: 둘레를 따라 7 줄 홈 (위로 갈수록 얕게)
+    const joint = Math.pow(Math.abs(Math.sin(ang * 3.5 + 0.7)), 18) * 0.13 * (1 - Math.max(0, v.y) * 0.6);
+    // 벗겨진 가로 띠
+    const sheet = Math.max(0, Math.sin(v.y * 9.0)) * 0.025;
+    const lump = Math.sin(v.x * 3.1 + v.z * 1.7) * 0.04;
+    const r = 1 + lump - joint - sheet;
+    // 옆면은 가파르게(초타원), 위는 둥글게
+    const k = Math.sign(v.y) * Math.pow(Math.abs(v.y), 0.8);
+    p.setXYZ(i, v.x * r * 1.05, (v.y < -0.4 ? -0.4 + (v.y + 0.4) * 0.3 : k) * 0.72 * r, v.z * r * 1.05);
+  }
+  const out = g.toNonIndexed();
+  out.computeVertexNormals();
+  return out;
+}
+
 const SIGN_W = 1.1;
 function signTexture() {
   const c = document.createElement("canvas");
@@ -110,6 +139,7 @@ const MAX_STEP = 1600;
 const MAX_PEBBLE = 2600;
 const MAX_ROCK = 420;
 const MAX_SIGN = 24;
+const MAX_KNOB = 16;
 
 export default function KoreaScene({ data, q }: { data: TerrainData; q: QualitySpec }) {
   const [k, setK] = useState<KoreaData | null>(null);
@@ -130,8 +160,14 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
       water: true,
     });
     const rock = makeRockMaterial();
+    // 큰 화강암 돔 (울산바위): 회백색 바탕 + 빗물이 흘러내린 검은 세로 줄(물자국) + 아래쪽 이끼 낀 어두운 띠. 실사는 바위 결 법선
+    const knob = makeFlatMaterial(0.8, 0.79, 0.76, "kknob", false, {
+      albedo: `mix(mix(srgb(0.84,0.83,0.80), srgb(0.70,0.69,0.66), smoothstep(0.35, 0.75, fract(sin(floor(vWPos.x * 0.07 + vWPos.z * 0.05) * 12.9898) * 43758.5))),
+        srgb(0.36,0.35,0.34), smoothstep(0.82, 0.97, sin(vWPos.x * 0.55 + sin(vWPos.z * 0.21) * 2.0 + vWPos.z * 0.31) * 0.5 + 0.5) * smoothstep(0.3, 0.9, sin(vWPos.y * 0.04 + vWPos.x * 0.013) * 0.5 + 0.5) * 0.85)`,
+      bump: 1.0,
+    });
     const sign = new THREE.MeshBasicMaterial({ map: signTexture(), side: THREE.DoubleSide });
-    return { prop, water, rock, sign };
+    return { prop, water, rock, sign, knob };
   }, []);
   const geos = useMemo(() => {
     const post = white(new THREE.CylinderGeometry(0.06, 0.07, 1, 6).translate(0, 0.5, 0));
@@ -139,7 +175,7 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
     const step = white(new THREE.BoxGeometry(1.7, 0.09, 0.34));
     const pebble = new THREE.IcosahedronGeometry(1, 0);
     const sign = new THREE.PlaneGeometry(SIGN_W, SIGN_W * 0.625);
-    return { post, rope, step, pebble, granite: graniteGeo(), sign };
+    return { post, rope, step, pebble, granite: graniteGeo(), sign, knob: knobGeo() };
   }, []);
   useEffect(
     () => () => {
@@ -156,6 +192,7 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
   const pebbles = useRef<THREE.InstancedMesh>(null);
   const rocks = useRef<THREE.InstancedMesh>(null);
   const signs = useRef<THREE.InstancedMesh>(null);
+  const knobs = useRef<THREE.InstancedMesh>(null);
   const course = useLookDev((s) => s.course);
   const reverse = useLookDev((s) => s.reverse);
 
@@ -316,6 +353,41 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
     }
   }, [k, data, course, reverse]);
 
+  // ---- 화강암 바위산 봉우리 (울산바위) ----
+  useEffect(() => {
+    const K = knobs.current;
+    const ms = getRegion().korea?.massif;
+    if (!K) return;
+    const A = ms && data.landmarks.find((l) => l.name === ms.a);
+    const B = ms && data.landmarks.find((l) => l.name === ms.b);
+    if (!ms || !A || !B) {
+      K.count = 0;
+      return;
+    }
+    const rand = rng(8128);
+    const m4 = new THREE.Matrix4();
+    const qt = new THREE.Quaternion();
+    const dirYaw = Math.atan2(B.x - A.x, B.z - A.z);
+    let n = 0;
+    for (let i = 0; i < ms.n && n < MAX_KNOB; i++) {
+      // 동쪽 끝 정상 전망대(코스 끝) 40 m 안은 비움 — 사람이 서는 곳
+      const t = 0.1 + (i / Math.max(1, ms.n - 1)) * 0.92;
+      const side = (rand() - 0.5) * ms.size * 1.1;
+      const x = A.x + (B.x - A.x) * t + Math.cos(dirYaw) * side;
+      const z = A.z + (B.z - A.z) * t - Math.sin(dirYaw) * side;
+      const sx = ms.size * (0.7 + rand() * 0.5);
+      const sy = ms.size * (1.0 + rand() * 0.7);
+      // 둥근 봉우리가 바위 덩어리 위로 20~40 m 솟음 (꼭대기 = top - 0~30 m)
+      const top = ms.top - rand() * 30;
+      qt.setFromAxisAngle(new THREE.Vector3(0, 1, 0), dirYaw + (rand() - 0.5) * 0.6);
+      m4.compose(new THREE.Vector3(x, top - sy * 0.72, z), qt, new THREE.Vector3(sx, sy, sx * (0.7 + rand() * 0.4)));
+      K.setMatrixAt(n++, m4);
+    }
+    K.count = n;
+    K.instanceMatrix.needsUpdate = true;
+    K.computeBoundingSphere();
+  }, [data]);
+
   // ---- 시냇물 리본 (병합 메시 하나) ----
   const stream = useMemo(() => {
     if (!k) return null;
@@ -358,6 +430,7 @@ export default function KoreaScene({ data, q }: { data: TerrainData; q: QualityS
       <instancedMesh ref={pebbles} args={[geos.pebble, mats.rock, MAX_PEBBLE]} receiveShadow frustumCulled={false} />
       <instancedMesh ref={rocks} args={[geos.granite, mats.rock, MAX_ROCK]} castShadow receiveShadow frustumCulled={false} />
       <instancedMesh ref={signs} args={[geos.sign, mats.sign, MAX_SIGN]} frustumCulled={false} />
+      <instancedMesh ref={knobs} args={[geos.knob, mats.knob, MAX_KNOB]} castShadow receiveShadow />
       {stream && <mesh geometry={stream} material={mats.water} receiveShadow />}
       {getRegion().korea?.autumn && q.trees && <FallingLeaves count={420} />}
       {q.trees && q.decimate === 1 && <LightShafts data={data} />}

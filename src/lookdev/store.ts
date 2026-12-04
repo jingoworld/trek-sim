@@ -8,8 +8,8 @@ import type { PresetId, ViewId } from "./presets";
 export type Mode = "free" | "walk";
 export const TIME_SCALES = [1, 3, 6, 12, 30, 60] as const;
 
-/** 자동 걷기는 게임의 '자동' 기능: 레벨 8부터 해금 (v2.37 곡선) (주소에 ?dev 를 붙이면 개발용으로 항상 해금) */
-export const AUTO_UNLOCK_LEVEL = 8;
+/** 자동 걷기: 레벨 1부터 (v2.47 진우님 결정, 예전 레벨 8) (주소에 ?dev 를 붙이면 개발용으로 항상 해금) */
+export const AUTO_UNLOCK_LEVEL = 1;
 export const canUseAuto = (level: number) => DEV_MODE || level >= AUTO_UNLOCK_LEVEL;
 
 export interface WalkHud {

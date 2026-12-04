@@ -320,7 +320,18 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
       return false;
     };
     const hgt = (x: number, z: number) => terrainHeight(data, x, z);
-    return { vegAt, nearTrail, nearBuilding, inLake, hgt };
+    // 화강암 바위산 덩어리(울산바위, v2.47) 위·절벽에는 나무 없음
+    const ms = getRegion().korea?.massif;
+    const mA = ms && data.landmarks.find((l) => l.name === ms.a);
+    const mB = ms && data.landmarks.find((l) => l.name === ms.b);
+    const onMassif = (x: number, z: number) => {
+      if (!ms || !mA || !mB) return false;
+      const vx = mB.x - mA.x;
+      const vz = mB.z - mA.z;
+      const t = THREE.MathUtils.clamp(((x - mA.x) * vx + (z - mA.z) * vz) / (vx * vx + vz * vz), -0.08, 1.08);
+      return Math.hypot(x - (mA.x + vx * t), z - (mA.z + vz * t)) < 120;
+    };
+    return { vegAt, nearTrail, nearBuilding, inLake, hgt, onMassif };
   }, [data, veg]);
 
   /** 구역 생성. sparse: 먼 구역은 나무를 성기게(대신 조금 크게) */
@@ -379,7 +390,7 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
           // 절벽엔 나무가 없음
           const sl = Math.hypot(site.hgt(x + 3, z) - site.hgt(x - 3, z), site.hgt(x, z + 3) - site.hgt(x, z - 3)) / 6;
           if (sl > (korean ? 1.0 : species === MUGO ? 1.0 : 1.25)) continue;
-          if (site.nearTrail(x, z) || site.nearBuilding(x, z) || site.inLake(x, z)) continue;
+          if (site.nearTrail(x, z) || site.nearBuilding(x, z) || site.inLake(x, z) || site.onMassif(x, z)) continue;
           const r5 = hash(tx * 97 + i, tz * 89 + j, 5);
           let size: number;
           if (korean) {

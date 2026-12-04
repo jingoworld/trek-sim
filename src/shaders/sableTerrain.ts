@@ -434,8 +434,12 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
     vec4 aer = aerialSample(p, aerB);
     // v2.36: 항공사진(LINZ)은 측량마다 촬영 시기가 달라(2005~2024) 측량 경계에서 눈·풀색이 '일자로' 바뀜.
     // 큰 색(계절·눈)은 한 시기 합성인 Sentinel(약 20 m)에서, 항공사진은 흐린 판과의 비(바위 결·나무·자갈 같은 잔 무늬)만 곱함
-    vec3 aerDetail = clamp(aer.rgb / max(aerB, vec3(0.02)), vec3(0.55), vec3(1.6));
-    sat = mix(sat, texture2D(uSat, vuv, 1.0).rgb * aerDetail, aer.a);
+    // v2.47 (진우님: 바닥에 이상한 초록 구역·검은 얼룩, 지면 깨짐): 1 m 항공사진에 찍힌 나무 수관·나무 그림자가 땅에 그대로 칠해져
+    // 3D 나무가 없는 길가에 짙은 초록 덩어리·검은 얼룩이 생겼고, 가파른 비탈에 늘어난 자갈 사진이 깨진 것처럼 보였음 →
+    // 어두운 쪽(그림자·수관) 대비를 0.55 → 0.82 까지만, 가파른 비탈(40~58°)은 항공사진 잔무늬를 빼고 위성색 + 바위 결로
+    vec3 aerDetail = clamp(aer.rgb / max(aerB, vec3(0.02)), vec3(0.82), vec3(1.45));
+    float aerW = aer.a * (1.0 - smoothstep(40.0, 58.0, slopeDeg));
+    sat = mix(sat, texture2D(uSat, vuv, 1.0).rgb * aerDetail, aerW);
     if (uAerGrid.w > 1.5) sat = mix(vec3(1.0, 0.0, 1.0), aer.rgb, aer.a); // 확인용(__aerialOn(2)): 항공사진 없는 곳은 자홍 // 확인용(__aerialOn(2)): 항공사진 없는 곳은 자홍
     terrainAer = aer.a;
     // v2.29: 잔대비 살리기 — 10 m 위성은 밉맵으로 더 흐려져 넓은 비탈이 한 가지 색으로 뭉개졌음.
@@ -444,6 +448,14 @@ vec3 terrainAlbedo(vec3 p, vec3 n){
       vec3 satB = texture2D(uSat, vuv, 2.5).rgb;
       satB = mix(satB, aer.rgb, aer.a);
       sat = max(sat + (sat - satB) * mix(0.9, 0.35, aer.a), 0.0);
+    }
+    // 아주 어두운 곳(위성·항공사진에 찍힌 숲 그늘·수관)은 바닥이 보이는 밝기까지 올림 — 3D 나무가 그 위에 따로 서 있으므로 (v2.47)
+    {
+      float lumS = dot(sat, vec3(0.3, 0.59, 0.11));
+      sat *= mix(1.0, 0.085 / max(lumS, 0.01), smoothstep(0.085, 0.035, lumS));
+      // 사진 속 그늘은 하늘빛을 받아 푸르스름함 → 어두운 곳은 따뜻한 중성색 쪽으로 (자갈 강바닥이 푸른 얼룩처럼 깨져 보이던 것)
+      float lum2 = dot(sat, vec3(0.3, 0.59, 0.11));
+      sat = mix(sat, vec3(lum2) * vec3(1.06, 1.0, 0.9), smoothstep(0.3, 0.12, lum2) * clamp((sat.b - sat.r) * 6.0, 0.0, 1.0) * 0.8);
     }
     // 채도: 중립 톤매핑(v2.29)은 채도를 덜 빼므로 1.3 → 1.22
     sat = max(mix(vec3(dot(sat, vec3(0.3, 0.59, 0.11))), sat, 1.22), 0.0);

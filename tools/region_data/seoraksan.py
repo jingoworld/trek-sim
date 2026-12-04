@@ -22,7 +22,13 @@ LANDMARKS = [
 ]
 SPIRES = [
     ("Daecheongbong", 38.11917, 128.46531, 1708, 120),
-    ("Ulsanbawi West Peak", 38.19937, 128.46579, 873, 120),
+]
+# 울산바위 (v2.47): 둘레 약 4 km, 동서 약 1 km 의 화강암 덩어리. 정상(철계단 끝) 873 m, 남쪽 벽 아래 숲은 약 620 m.
+# 능선 선: 동쪽 끝 정상 전망대(계단 끝, OSM viewpoint) → 가운데 봉우리(OSM 837) → 서봉(OSM 873). 봉우리 혹 6개쯤(간격 약 170 m)
+MASSIFS = [
+    dict(name="Ulsanbawi", crest=[(38.19418, 128.47473, 873), (38.19600, 128.47150, 835), (38.19772, 128.46802, 830), (38.19937, 128.46579, 840)],
+         half=70, cliff=55, base=600, knob=170, knobH=22,
+         ramp=dict(course="ulsanbawi", d0=3000)),  # 철계단 길: 코스 3.0 km 지점부터 정상까지 고른 경사
 ]
 P = {n: (la, lo) for n, la, lo, _k in LANDMARKS}
 

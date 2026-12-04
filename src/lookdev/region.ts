@@ -63,7 +63,13 @@ export interface RegionConfig {
    * 한국 산 (v2.39, korean 숲): 가을 단풍·떨어지는 잎·아침 빛줄기·시냇물·로프 난간·데크 계단·비법정 탐방로 등
    * (src/lookdev/korea/). 데이터는 public/terrain/<id>/korea.json (tools/build_korea.py)
    */
-  korea?: { autumn: boolean };
+  korea?: {
+    autumn: boolean;
+    /** 화강암 바위산 덩어리 (v2.47, 울산바위): 지명 a→b 능선을 따라 큰 둥근 바위 봉우리 n 개 (꼭대기 top m, 크기 size m) */
+    massif?: { a: string; b: string; top: number; n: number; size: number };
+  };
+  /** 초여름 야생화 (v2.47): 풀포기 일부의 잎 끝을 꽃으로 (돌로미티 성수기 6월 말~7월) */
+  flowers?: boolean;
   /** 바다 (v2.24): 해수면 고도(m). 피오르드랜드처럼 바다·피오르가 있는 지역만 */
   sea?: { level: number };
   /**
@@ -123,6 +129,7 @@ const DOLOMITI: RegionConfig = {
     },
   },
   forest: { kind: "alpine", treeLine: 2150 },
+  flowers: true,
   labelsKo: {
     "Rifugio Auronzo": "아우론초 산장 2,320m",
     "Maria Ausiliatrice": "마리아 아우실리아트리체 예배당",
@@ -1376,7 +1383,9 @@ const SEORAKSAN: RegionConfig = {
   // 설악: 화강암 바위산 (울산바위·공룡능선), 아고산 숲(신갈나무·눈잣나무), 정상부 바위와 덤불
   shader: SHADER_SEORAK,
   forest: { kind: "korean", treeLine: 1650, density: 0.85 },
-  korea: { autumn: true },
+  // 울산바위: 정상 전망대(동, 873 m) ~ 서봉 사이 약 1 km 에 둥근 화강암 봉우리가 줄지어 섬 (남쪽 벽 약 200 m)
+  korea: { autumn: true, massif: { a: "Ulsanbawi", b: "Ulsanbawi West Peak", top: 870, n: 9, size: 75 } },
+  sea: { level: 0 }, // 동해 (원경 동쪽, 속초·양양 앞바다) — v2.47
   wind: 4,
   trailMark: ["#5e4128", "#e2d2a8"],
   labelsKo: {
@@ -1441,6 +1450,7 @@ const HALLASAN: RegionConfig = {
   shader: SHADER_HALLA,
   forest: { kind: "korean", treeLine: 1750, density: 0.8 },
   korea: { autumn: true },
+  sea: { level: 0 }, // 제주 바다 (원경: 섬 둘레 전체) — v2.47
   wind: 6,
   trailMark: ["#5e4128", "#e2d2a8"],
   labelsKo: {

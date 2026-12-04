@@ -7,6 +7,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { makeFlatMaterial } from "./materials";
 import { getRegion } from "./region";
 import { terrainHeight, type TerrainData } from "./terrainData";
+import { getGround } from "./ground";
 import { walkState } from "./walk";
 import { DEV_MODE } from "../game/profile";
 import { useLookDev } from "./store";
@@ -20,7 +21,7 @@ import { useLookDev } from "./store";
  *   (마멋은 굴로 숨었다가 나중에 다시 나옴, 케아는 호기심에 다가옴)
  */
 
-type SpeciesId = "marmot" | "ibex" | "horse" | "goat" | "yak" | "llama" | "kea" | "chipmunk";
+type SpeciesId = "marmot" | "ibex" | "horse" | "goat" | "yak" | "llama" | "kea" | "chipmunk" | "cow";
 
 interface Species {
   name: string;
@@ -52,6 +53,8 @@ const SPECIES: Record<SpeciesId, Species> = {
   goat: { name: "염소", L: 0.85, H: 0.42, W: 0.3, leg: 0.48, neck: 0.25, neckUp: 0.85, head: 0.22, fur: "#e6ded0", belly: "#6e5a48", dark: "#3a3026", horns: "goat", ears: 0.08, speed: 1.2, alert: 30, flee: 9 },
   yak: { name: "야크", L: 1.75, H: 0.9, W: 0.72, leg: 0.58, neck: 0.18, neckUp: 0.25, head: 0.42, fur: "#2b2521", belly: "#1f1a17", dark: "#d8d2c6", horns: "yak", ears: 0.1, skirt: true, speed: 1.0, alert: 30, flee: 6 },
   llama: { name: "라마", L: 1.05, H: 0.5, W: 0.38, leg: 0.8, neck: 0.78, neckUp: 1.35, head: 0.28, fur: "#efe6d6", belly: "#8a6a4a", dark: "#4a3a2c", ears: 0.16, speed: 1.2, alert: 30, flee: 6 },
+  // 소 (v2.47, 돌로미티 여름 목초지 말가의 브라운 스위스 · 핀츠가우어): 회갈색, 크고 느림
+  cow: { name: "소", L: 1.75, H: 0.78, W: 0.62, leg: 0.66, neck: 0.3, neckUp: 0.3, head: 0.44, fur: "#8a735c", belly: "#d8cdbb", dark: "#2f2620", horns: "goat", ears: 0.12, speed: 0.7, alert: 20, flee: 5 },
   // 다람쥐 (한국 산 숲, v2.39): 등에 검은 줄, 작고 재빠름
   chipmunk: { name: "다람쥐", L: 0.17, H: 0.09, W: 0.09, leg: 0.03, neck: 0.03, neckUp: 0.6, head: 0.06, fur: "#a8743e", belly: "#e2c9a0", dark: "#2e2218", ears: 0.015, speed: 2.4, alert: 18, flee: 6, hide: true },
   kea: { name: "케아", L: 0.3, H: 0.17, W: 0.16, leg: 0.07, neck: 0.04, neckUp: 0.8, head: 0.11, fur: "#6d7a38", belly: "#d8682a", dark: "#3a3026", bird: true, speed: 0.9, alert: 25, flee: 2.5, curious: true },
@@ -380,6 +383,7 @@ export default function Animals({ data, density = 1 }: { data: TerrainData; dens
         <Herd key={h.sp} data={data} sp={h.sp} animals={h.animals} />
       ))}
       {region.id === "everest" && <YakTrain data={data} />}
+      {region.id === "dolomiti" && <DolomitiEvents data={data} />}
     </>
   );
 }
@@ -519,6 +523,266 @@ export function YakTrain({ data }: { data: TerrainData }) {
       <instancedMesh ref={bodyRef} args={[geo.body, mat, TRAIN_N]} castShadow frustumCulled={false} />
       <instancedMesh ref={headRef} args={[geo.head, mat, TRAIN_N]} castShadow frustumCulled={false} />
       <instancedMesh ref={legRef} args={[geo.leg, mat, TRAIN_N * 4]} castShadow frustumCulled={false} />
+    </>
+  );
+}
+
+// ---------------------------------------------------------------- 돌로미티 동물 이벤트 (v2.47, 진우님 요청)
+// ① 길을 막고 선 소떼 (말가 목초지, 1,600~2,350 m) — 가까이 가면 천천히 비켜섬
+// ② 산 위에서 바위 비탈을 따라 달려 내려오는 아이벡스 무리 (2,150 m 위)
+// ③ 길옆 땅에서 갑자기 튀어나와 휘파람을 부는 마멋 (1,900 m 위)
+// 걷기 모드에서만, 앞 코스·둘레 지형을 보고 몇 분마다 한 번씩. 종류마다 InstancedMesh 3개(몸·머리·다리)
+interface EvAnimal {
+  x: number;
+  z: number;
+  yaw: number;
+  phase: number;
+  moving: number; // 0~1 (다리 흔들기)
+  pitch: number; // 머리 숙임 (+ 아래)
+  rise: number; // 0 = 땅속, 1 = 땅 위 (마멋)
+  vx: number;
+  vz: number;
+  off: number; // 소: 길에서 옆으로 비켜선 거리
+}
+const EV_MAX = { cow: 8, ibex: 5, marmot: 1 } as const;
+type EvKind = keyof typeof EV_MAX;
+
+function useEvMeshes(sp: SpeciesId, n: number) {
+  const [geo, mat] = useMemo(() => {
+    const m = makeFlatMaterial(1, 1, 1, "animal", true, { albedo: "vec3(1.0)" });
+    m.vertexColors = true;
+    return [buildSpecies(SPECIES[sp]), m] as const;
+  }, [sp]);
+  useEffect(() => () => [geo.body, geo.head, geo.leg].forEach((g) => g.dispose()), [geo]);
+  const body = useRef<THREE.InstancedMesh>(null);
+  const head = useRef<THREE.InstancedMesh>(null);
+  const leg = useRef<THREE.InstancedMesh>(null);
+  const el = (
+    <>
+      <instancedMesh ref={body} args={[geo.body, mat, n]} castShadow frustumCulled={false} />
+      <instancedMesh ref={head} args={[geo.head, mat, n]} frustumCulled={false} />
+      <instancedMesh ref={leg} args={[geo.leg, mat, n * 4]} frustumCulled={false} />
+    </>
+  );
+  /** 동물 하나 그리기 (i 번째). a 가 null 이면 숨김 */
+  const draw = (i: number, a: EvAnimal | null, y: number) => {
+    const B = body.current;
+    const H = head.current;
+    const L = leg.current;
+    if (!B || !H || !L) return;
+    const s = SPECIES[sp];
+    if (!a) {
+      B.setMatrixAt(i, zero);
+      H.setMatrixAt(i, zero);
+      for (let k = 0; k < 4; k++) L.setMatrixAt(i * 4 + k, zero);
+      return;
+    }
+    const sink = (1 - a.rise) * (s.leg + s.H + 0.1);
+    bodyM.compose(v.set(a.x, y - sink + Math.abs(Math.sin(a.phase * 2)) * 0.03 * a.moving, a.z), q.setFromEuler(e.set(sp === "marmot" ? -0.9 * a.rise * (1 - a.moving) : 0, a.yaw, 0, "YXZ")), one);
+    B.setMatrixAt(i, bodyM);
+    partM.compose(geo.neckRoot, q.setFromEuler(e.set(a.pitch, 0, 0, "YXZ")), one);
+    H.setMatrixAt(i, tmpM.multiplyMatrices(bodyM, partM));
+    const legX = [-s.W * 0.33, s.W * 0.33, -s.W * 0.33, s.W * 0.33];
+    const legZ = [s.L * 0.36, s.L * 0.36, -s.L * 0.36, -s.L * 0.36];
+    for (let k = 0; k < 4; k++) {
+      const sw = Math.sin(a.phase + (k === 0 || k === 3 ? 0 : Math.PI)) * 0.55 * a.moving;
+      partM.compose(v.set(legX[k], s.leg, legZ[k]), q.setFromEuler(e.set(sw, 0, 0)), one);
+      L.setMatrixAt(i * 4 + k, tmpM.multiplyMatrices(bodyM, partM));
+    }
+  };
+  const flush = () => {
+    for (const r of [body, head, leg]) if (r.current) r.current.instanceMatrix.needsUpdate = true;
+  };
+  return { el, draw, flush };
+}
+
+export function DolomitiEvents({ data }: { data: TerrainData }) {
+  const mode = useLookDev((s) => s.mode);
+  const cows = useEvMeshes("cow", EV_MAX.cow);
+  const ibex = useEvMeshes("ibex", EV_MAX.ibex);
+  const marmot = useEvMeshes("marmot", EV_MAX.marmot);
+  const S = useRef({
+    cow: { list: [] as EvAnimal[], d: -1, next: 20, warned: false },
+    ibex: { list: [] as EvAnimal[], t: 0, next: 60, warned: false },
+    marmot: { list: [] as EvAnimal[], t: 0, next: 30 },
+  });
+  useEffect(() => {
+    if (DEV_MODE)
+      Object.assign(globalThis, {
+        __dolEvents: S.current,
+        __dolEvent: (k: EvKind) => {
+          if (k === "cow") S.current.cow.next = 0;
+          if (k === "ibex") S.current.ibex.next = 0;
+          if (k === "marmot") S.current.marmot.next = 0;
+        },
+      });
+  }, []);
+  const path = useMemo(() => {
+    const p = data.features.route.points;
+    const cum = [0];
+    for (let i = 1; i < p.length; i++) cum.push(cum[i - 1] + Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]));
+    return { p, cum, len: cum[cum.length - 1] };
+  }, [data]);
+  const at = (d: number) => {
+    const { p, cum } = path;
+    let lo = 0;
+    let hi = cum.length - 1;
+    while (hi - lo > 1) {
+      const m = (lo + hi) >> 1;
+      if (cum[m] < d) lo = m;
+      else hi = m;
+    }
+    const t = (d - cum[lo]) / Math.max(1e-3, cum[hi] - cum[lo]);
+    const dx = p[hi][0] - p[lo][0];
+    const dz = p[hi][2] - p[lo][2];
+    const l = Math.hypot(dx, dz) || 1;
+    return { x: p[lo][0] + dx * t, y: p[lo][1] + (p[hi][1] - p[lo][1]) * t, z: p[lo][2] + dz * t, tx: dx / l, tz: dz / l };
+  };
+  const H = (x: number, z: number) => terrainHeight(data, x, z);
+  const gnd = useMemo(() => getGround(data), [data]);
+
+  useFrame((_, dtRaw) => {
+    const dt = Math.min(dtRaw, 0.1);
+    const st = useLookDev.getState();
+    const walk = mode === "walk";
+    const P = walkState.pos;
+    const pd = st.hud.d;
+    const R = S.current;
+    const now = performance.now() / 1000;
+
+    // ① 소떼: 앞 코스 80~200 m 의 목초지(1,600~2,350 m, 완만) 길 위에 6~8마리
+    const C = R.cow;
+    if (walk) {
+      C.next -= dt;
+      if (C.list.length && (C.d < pd - 80 || C.d > pd + 400)) C.list = []; // 지나갔거나 순간 이동
+      if (!C.list.length && C.next <= 0 && path.len > 400) {
+        C.next = 300 + Math.random() * 200;
+        for (let dd = pd + 80; dd < Math.min(path.len - 30, pd + 260); dd += 20) {
+          const a = at(dd);
+          const sl = Math.hypot(H(a.x + 6, a.z) - H(a.x - 6, a.z), H(a.x, a.z + 6) - H(a.x, a.z - 6)) / 12;
+          if (a.y < 1600 || a.y > 2350 || sl > 0.3) continue;
+          C.d = dd;
+          C.warned = false;
+          const n = 6 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < n; i++) {
+            const b = at(dd + (i - n / 2) * 3.2 + Math.random() * 1.5);
+            const lat = (Math.random() - 0.5) * 3.5;
+            C.list.push({ x: b.x - b.tz * lat, z: b.z + b.tx * lat, yaw: Math.random() * 6.3, phase: Math.random() * 6, moving: 0, pitch: 0.9, rise: 1, vx: -b.tz, vz: b.tx, off: lat });
+          }
+          break;
+        }
+      }
+      for (const a of C.list) {
+        const dx = a.x - P.x;
+        const dz = a.z - P.z;
+        const dist = Math.hypot(dx, dz);
+        // 사람이 12 m 안에 오면 길 옆으로 천천히 비켜섬 (최대 6 m), 아니면 풀 뜯기
+        const want = dist < 12 && Math.abs(a.off) < 6;
+        if (want) {
+          const sgn = a.off >= 0 ? 1 : -1;
+          a.off += sgn * 0.6 * dt;
+          a.x += a.vx * sgn * 0.6 * dt;
+          a.z += a.vz * sgn * 0.6 * dt;
+          a.yaw += (Math.atan2(a.vx * sgn, a.vz * sgn) - a.yaw) * Math.min(1, dt * 2);
+          a.phase += dt * 3;
+        }
+        a.moving += ((want ? 1 : 0) - a.moving) * Math.min(1, dt * 3);
+        a.pitch += ((want ? 0.2 : 0.9 + 0.1 * Math.sin(now * 0.7 + a.phase)) - a.pitch) * Math.min(1, dt * 2);
+      }
+      if (C.list.length && !C.warned && C.d - pd < 60) {
+        C.warned = true;
+        st.showToast({ title: "소떼가 길을 막고 있습니다", note: "말가(여름 목장)의 소들이 길 위에서 풀을 뜯고 있어요. 천천히 다가가면 비켜섭니다. 소 뒤쪽(뒷발)으로 바짝 지나가지 말고, 송아지와 어미 사이로 가지 마세요." });
+      }
+    } else C.list = [];
+
+    // ② 아이벡스: 2,150 m 위에서, 캐릭터 위쪽 120~260 m 의 가파른 비탈에 나타나 내려옴
+    const I = R.ibex;
+    if (walk) {
+      I.next -= dt;
+      if (!I.list.length && I.next <= 0 && P.y > 2150) {
+        I.next = 420 + Math.random() * 240;
+        let best: { x: number; z: number; y: number } | null = null;
+        // 캐릭터 위쪽 비탈: 100~450 m 안에서 30 m 이상 높은 곳 중 가장 높은 곳 (너무 높은 암벽 꼭대기는 피함: +250 m 까지)
+        for (let k = 0; k < 120; k++) {
+          const ang = Math.random() * 6.3;
+          const r = 100 + Math.random() * 350;
+          const x = P.x + Math.cos(ang) * r;
+          const z = P.z + Math.sin(ang) * r;
+          const y = H(x, z);
+          if (y > P.y + 30 && y < P.y + 250 && (!best || y > best.y)) best = { x, z, y };
+        }
+        if (best) {
+          I.t = 0;
+          I.warned = false;
+          const n = 3 + Math.floor(Math.random() * 3);
+          for (let i = 0; i < n; i++) I.list.push({ x: best.x + (Math.random() - 0.5) * 12, z: best.z + (Math.random() - 0.5) * 12, yaw: 0, phase: Math.random() * 6, moving: 1, pitch: -0.1, rise: 1, vx: 0, vz: 0, off: 0 });
+        }
+      }
+      if (I.list.length) {
+        I.t += dt;
+        for (const a of I.list) {
+          // 비탈 아래(경사 반대)로, 사람 쪽은 피해서 달려 내려옴 (약 4 m/s), 60 m 쯤 내려오면 멈춰 풀 뜯기
+          const gx = (H(a.x + 3, a.z) - H(a.x - 3, a.z)) / 6;
+          const gz = (H(a.x, a.z + 3) - H(a.x, a.z - 3)) / 6;
+          const run = I.t < 16 ? 1 : 0;
+          const l = Math.hypot(gx, gz) || 1;
+          a.vx += (-gx / l * 4 - a.vx) * Math.min(1, dt * 2);
+          a.vz += (-gz / l * 4 - a.vz) * Math.min(1, dt * 2);
+          a.x += a.vx * dt * run;
+          a.z += a.vz * dt * run;
+          if (run) a.yaw = Math.atan2(a.vx, a.vz);
+          a.moving += (run - a.moving) * Math.min(1, dt * 2);
+          a.phase += dt * 9 * a.moving;
+          a.pitch += ((run ? -0.1 : 0.8) - a.pitch) * Math.min(1, dt * 2);
+        }
+        const a0 = I.list[0];
+        if (!I.warned && Math.hypot(a0.x - P.x, a0.z - P.z) < 480) {
+          I.warned = true;
+          st.showToast({ title: "아이벡스가 바위 비탈을 달려 내려옵니다!", note: "알프스 아이벡스(스테인복) 무리예요. 가파른 바위도 뛰어다닙니다. 사진은 멀리서 — 가까이 가거나 먹이를 주지 마세요. 위에서 돌이 굴러올 수 있으니 비탈 바로 아래에 서 있지 마세요." });
+        }
+        if (I.t > 90 || Math.hypot(a0.x - P.x, a0.z - P.z) > 900) I.list = [];
+      }
+    } else I.list = [];
+
+    // ③ 마멋: 1,900 m 위, 길옆 6~12 m 앞에서 쏙 나와 일어서서 휘파람, 4초 뒤 다시 굴로
+    const M = R.marmot;
+    if (walk) {
+      M.next -= dt;
+      if (!M.list.length && M.next <= 0 && P.y > 1900 && walkState.moving) {
+        M.next = 120 + Math.random() * 120;
+        const a = at(Math.min(path.len, pd + 14));
+        const side = Math.random() < 0.5 ? -1 : 1;
+        const lat = side * (3 + Math.random() * 2); // 풀이 없는 길가 (풀숲에 가려 안 보이지 않게)
+        M.t = 0;
+        M.list.push({ x: a.x - a.tz * lat, z: a.z + a.tx * lat, yaw: Math.atan2(P.x - a.x, P.z - a.z), phase: 0, moving: 0, pitch: -0.3, rise: 0, vx: 0, vz: 0, off: 0 });
+      }
+      if (M.list.length) {
+        M.t += dt;
+        const a = M.list[0];
+        a.rise = M.t < 0.35 ? M.t / 0.35 : M.t < 4.5 ? 1 : Math.max(0, 1 - (M.t - 4.5) / 0.3);
+        a.yaw = Math.atan2(P.x - a.x, P.z - a.z);
+        if (M.t > 0.4 && M.t - dt <= 0.4) st.showToast({ title: "삐익! 마멋이 튀어나왔습니다", note: "알프스 마멋이 굴에서 나와 일어서서 경고 휘파람을 붑니다. 동료들에게 '사람이 왔다'고 알리는 소리예요. 먹이는 주지 마세요." });
+        if (M.t > 5) M.list = [];
+      }
+    } else M.list = [];
+
+    // 그리기
+    const put = (mesh: ReturnType<typeof useEvMeshes>, list: EvAnimal[], n: number) => {
+      for (let i = 0; i < n; i++) {
+        const a = list[i] ?? null;
+        mesh.draw(i, a, a ? gnd.surface(a.x, a.z) - 0.04 : 0);
+      }
+      mesh.flush();
+    };
+    put(cows, C.list, EV_MAX.cow);
+    put(ibex, I.list, EV_MAX.ibex);
+    put(marmot, M.list, EV_MAX.marmot);
+  });
+  return (
+    <>
+      {cows.el}
+      {ibex.el}
+      {marmot.el}
     </>
   );
 }

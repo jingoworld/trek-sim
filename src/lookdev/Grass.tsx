@@ -145,7 +145,14 @@ export default function Grass({ data, radius }: { data: TerrainData; radius: num
         // 풀밭이 확실하면 빽빽하게, 경계는 성기게
         float hgt = (0.16 + r3 * 0.2) * step(r1, keep * 1.3) * fadeD * (1.0 - step(0.98, veg.g));
         float ang = r2 * 6.2832;
-        vec3 transformed = vec3(position.x * cos(ang) - position.z * sin(ang), position.y, position.x * sin(ang) + position.z * cos(ang));
+        // 야생화 (v2.47, region.flowers): 풀포기 약 40 % 는 잎 끝을 넓혀 꽃송이로
+        float flw = ${getRegion().flowers ? "step(hsh(cell + 71.3), 0.42)" : "0.0"};
+        vec3 pp = position;
+        // 맨 윗마디(높이 2/3 위)를 납작하게 펴서 꽃머리로: 옆으로 넓히고 위아래로 눌러 접시꽃처럼
+        float petal = flw * smoothstep(0.6, 0.7, tip);
+        pp.xz *= 1.0 + petal * 1.6;
+        pp.y = mix(pp.y, 0.66 + (pp.y - 0.66) * 0.2, petal);
+        vec3 transformed = vec3(pp.x * cos(ang) - pp.z * sin(ang), pp.y, pp.x * sin(ang) + pp.z * cos(ang));
         transformed *= vec3(hgt * 1.4, hgt, hgt * 1.4);
         // 바람: 잎 끝이 흔들림 (큰 돌풍 + 잔떨림)
         float gust = sin(uTime * 1.3 + wxz.x * 0.08 + wxz.y * 0.05) * 0.5 + 0.5;
@@ -155,7 +162,13 @@ export default function Grass({ data, radius }: { data: TerrainData; radius: num
         // 지역 초지 두 톤 (지형 셰이더와 같은 띠 크기), 잎 끝은 한 톤 밝게
         float dryB = step(0.55, hsh(floor(wxz / 23.0)) * 0.6 + r3 * 0.4);
         vec3 gc = mix(${glslColor(getRegion().shader.palette.meadow)}, ${glslColor(getRegion().shader.palette.meadowDry)}, dryB);
-        vGrassCol = gc * mix(0.86, 1.12, step(0.55, tip));`
+        vGrassCol = gc * mix(0.86, 1.12, step(0.55, tip));
+        // 꽃 색: 알프스 초여름 — 보라 캄파눌라 · 노랑 아르니카·미나리아재비 · 흰 데이지·에델바이스 · 분홍 알펜로제 · 파랑 용담
+        {
+          float pick = hsh(cell + 5.1);
+          vec3 fc = pick < 0.24 ? vec3(0.58, 0.38, 0.86) : pick < 0.46 ? vec3(0.99, 0.84, 0.18) : pick < 0.66 ? vec3(0.97, 0.96, 0.92) : pick < 0.84 ? vec3(0.93, 0.36, 0.52) : vec3(0.22, 0.38, 0.92);
+          vGrassCol = mix(vGrassCol, pow(fc, vec3(2.2)), petal);
+        }`
       );
       // 풀잎은 위를 향한 법선으로 (지면과 같은 빛, 잎 뒷면이 검지 않게)
       s.vertexShader = s.vertexShader.replace("#include <beginnormal_vertex>", "vec3 objectNormal = normalize(vec3(normal.x * 0.3, 1.0, normal.z * 0.3));");

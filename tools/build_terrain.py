@@ -318,6 +318,63 @@ def build_near(dem, lidar=None):
             H = np.where(win, H + (summit - top) * cone * rel, H)
         print(f"  {name:20s} DEM {before:6.0f} -> {H[d < 40].max():6.0f} (real {summit}, base {base:.0f})")
 
+    # 2c) 화강암 바위산 덩어리 (v2.47, region_data MASSIFS — 설악산 울산바위): 30 m DEM 이 뭉갠 거대한 바위 덩어리를 다시 세움.
+    #     능선 선(crest)을 따라 둥근 정상부 + 봉우리 혹 + 둘레 수직에 가까운 절벽. 원래 지형보다 높은 곳만 바꿈
+    for m in getattr(_D, "MASSIFS", []) if _D is not None else []:
+        pts = [(*to_local(la, lo), hh) for la, lo, hh in m["crest"]]
+        half, cliff, base = m["half"], m["cliff"], m["base"]
+        best_d = np.full(H.shape, 1e9)
+        crest_h = np.zeros(H.shape)
+        along = np.zeros(H.shape)
+        acc = 0.0
+        for (ax, az, ah), (bx, bz, bh) in zip(pts[:-1], pts[1:]):
+            vx, vz = bx - ax, bz - az
+            L2 = vx * vx + vz * vz
+            t = np.clip(((X - ax) * vx + (Z - az) * vz) / L2, 0, 1)
+            d = np.hypot(X - (ax + vx * t), Z - (az + vz * t))
+            sel = d < best_d
+            best_d = np.where(sel, d, best_d)
+            crest_h = np.where(sel, ah + (bh - ah) * t, crest_h)
+            along = np.where(sel, acc + t * np.sqrt(L2), along)
+            acc += float(np.sqrt(L2))
+        # 정상부: 가운데가 둥글게 (가장자리 30 m 낮아짐) + 봉우리 혹 (간격 m["knob"], 높이 ±m["knobH"])
+        knobs = np.cos(along / m["knob"] * 2 * np.pi) * 0.5 + 0.5
+        top = crest_h - 30 * np.clip(best_d / half, 0, 1) ** 2 - m["knobH"] * (1 - knobs)
+        # 둘레 절벽: half ~ half + cliff 에서 base 까지 거의 수직 (아래쪽만 조금 완만한 너덜)
+        f = np.clip((best_d - half) / cliff, 0, 1)
+        sculpt = np.where(best_d <= half, top, top + (base - top) * (f ** 0.45))
+        sculpt = np.where(best_d < half + cliff, sculpt, -1e9)
+        # 철계단 길(코스 선 둘레 22 m): 절벽 대신 계단 경사로 — 이전 build_features 결과(features.json)의 코스 선을 씀
+        rp = m.get("ramp")
+        fpath = os.path.join(OUT, "features.json")
+        if rp and os.path.exists(fpath):
+            cpts = json.load(open(fpath))["courses"][rp["course"]]["points"]
+            cum = [0.0]
+            for a, b in zip(cpts[:-1], cpts[1:]):
+                cum.append(cum[-1] + float(np.hypot(b[0] - a[0], b[2] - a[2])))
+            seg = [(p, c) for p, c in zip(cpts, cum) if c >= rp["d0"]]
+            (x0r, _, z0r), c0 = seg[0]
+            i0 = int(np.clip(round((z0r - z0) / cell), 0, H.shape[0] - 1))
+            j0 = int(np.clip(round((x0r - x0) / cell), 0, H.shape[1] - 1))
+            h0 = float(H[i0, j0])
+            h1 = float(m["crest"][0][2])
+            total = seg[-1][1] - c0
+            rd = np.full(H.shape, 1e9)
+            rh = np.zeros(H.shape)
+            for (pa, ca), (pb, cb) in zip(seg[:-1], seg[1:]):
+                vx, vz = pb[0] - pa[0], pb[2] - pa[2]
+                L2 = max(vx * vx + vz * vz, 1e-6)
+                t = np.clip(((X - pa[0]) * vx + (Z - pa[2]) * vz) / L2, 0, 1)
+                d = np.hypot(X - (pa[0] + vx * t), Z - (pa[2] + vz * t))
+                sel = d < rd
+                rd = np.where(sel, d, rd)
+                rh = np.where(sel, h0 + (h1 - h0) * ((ca + (cb - ca) * t) - c0) / total, rh)
+            rw = np.clip((rd - 10) / 12, 0, 1)  # 길 10 m 안은 경사로, 22 m 에서 원래 절벽
+            sculpt = np.where(rd < 22, np.minimum(sculpt, rh + (sculpt - rh) * rw), sculpt)
+        before = H[best_d < half].max() if (best_d < half).any() else 0
+        H = np.maximum(H, sculpt)
+        print(f"  massif {m['name']}: crest {before:.0f} -> {H[best_d < half].max():.0f} m, cells {(best_d < half + cliff).sum()}")
+
     # 3) fine crag detail on rock (horizontal-ish strata + noise), only where steep
     gy, gx = np.gradient(H, cell)
     slope = np.sqrt(gx * gx + gy * gy)
