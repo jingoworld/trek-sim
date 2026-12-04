@@ -801,4 +801,16 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .cam-ctl .cc-group.row { flex-direction: row; }
 .cam-ctl .cc-cap { font-size: 10px; color: #fff; opacity: .85; text-shadow: 0 1px 2px rgba(0,0,0,.6); }
 .cam-ctl .cc-alt { font-size: 10.5px; line-height: 1.35; color: #fff; text-align: center; padding: 4px 6px; border-radius: 8px; background: rgba(20, 26, 38, .5); white-space: nowrap; }
-@media (pointer: coarse) { .cam-ctl { bottom: calc(120px + env(safe-area-inset-bottom)); } .cam-ctl button { width: 44px; height: 44px; } }
+/* 휴대폰: 아래 메뉴 패널과 겹치지 않게 오른쪽 위(레벨 배지 아래)로. 가로 화면은 작게 */
+@media (pointer: coarse) {
+  .cam-ctl { bottom: auto; top: calc(150px + env(safe-area-inset-top)); right: calc(10px + env(safe-area-inset-right)); gap: 6px; }
+  .cam-ctl button { width: 44px; height: 44px; }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  .cam-ctl { top: calc(48px + env(safe-area-inset-top)); gap: 4px; }
+  .cam-ctl button { width: 36px; height: 36px; font-size: 15px; }
+  .cam-ctl .compass { width: 40px; height: 40px; }
+  .cam-ctl .cc-group { gap: 2px; padding: 2px; }
+  .cam-ctl .cc-cap { display: none; }
+  .cam-ctl .cc-alt { font-size: 9.5px; padding: 2px 5px; }
+}
