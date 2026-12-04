@@ -34,12 +34,14 @@ interface MpState {
   enabled: boolean;
   /** 지역 id → 접속자 수 (나 포함) */
   counts: Record<string, number>;
+  /** 지금 접속한 전체 인원 (지구본에 있는 사람 포함, 나 포함) */
+  total: number;
   /** 같은 지역의 다른 플레이어 (렌더러가 매 프레임 읽음, 리렌더 없이 Map 직접) */
   peers: Map<string, Peer>;
   peerCount: number;
 }
 
-export const useMp = create<MpState>(() => ({ enabled: false, counts: {}, peers: new Map(), peerCount: 0 }));
+export const useMp = create<MpState>(() => ({ enabled: false, counts: {}, total: 0, peers: new Map(), peerCount: 0 }));
 
 const SOLO = typeof window !== "undefined" && new URLSearchParams(window.location.search).has("solo");
 const myId = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().slice(0, 12) : Math.random().toString(36).slice(2, 14);
@@ -64,7 +66,7 @@ export function startMultiplayer(nick: string, color: string) {
         const r = metas[0]?.region;
         if (r) counts[r] = (counts[r] ?? 0) + 1;
       }
-      useMp.setState({ counts });
+      useMp.setState({ counts, total: Object.keys(st).length });
     })
     .subscribe((status) => {
       if (status === "SUBSCRIBED") {

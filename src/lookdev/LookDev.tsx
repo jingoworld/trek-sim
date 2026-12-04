@@ -17,6 +17,7 @@ import Scene from "./Scene";
 import WalkHud, { GuideToast } from "./WalkHud";
 import MobileControls from "./MobileControls";
 import FullscreenButton from "../game/FullscreenButton";
+import { useMp } from "../game/multiplayer";
 import { TIME_SCALES } from "./store";
 import { isTouchDevice } from "./touchInput";
 import { useLookDev } from "./store";
@@ -182,6 +183,7 @@ export default function LookDev() {
           {data && s.openInteract && <InteractPanel data={data} />}
           {raw && s.mode === "walk" && s.finished && <ContinuePanel data={raw} />}
           <WorldClockChip offset={s.timeOffset} />
+          <RegionOnline region={region.id} />
           <GuideToast />
           <PlayerBadge onGear={() => openPanel("gear")} onCourses={() => openPanel("courses")} onStamps={() => openPanel("stamps")} />
           {mobileWalk && (
@@ -339,6 +341,19 @@ export default function LookDev() {
           </footer>
         </>
       )}
+    </div>
+  );
+}
+
+/** 걷는 중: 이 지역에 지금 몇 명 있는지 (멀티 1단계, v2.38) */
+function RegionOnline({ region }: { region: string }) {
+  const on = useMp((m) => m.enabled);
+  const n = useMp((m) => m.counts[region] ?? 0);
+  const near = useMp((m) => m.peerCount);
+  if (!on) return null;
+  return (
+    <div className="mp-chip" title="같은 지역에 들어온 사람은 이름표와 함께 보입니다 (가까운 12명)">
+      ● 이 지역 {Math.max(1, n)}명{near ? ` · 근처 ${near}명` : ""}
     </div>
   );
 }

@@ -751,3 +751,11 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .fs-help ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.5; }
 .globe-fs { position: absolute; z-index: 7; bottom: calc(16px + env(safe-area-inset-bottom)); right: calc(16px + env(safe-area-inset-right)); width: 40px; height: 40px; border-radius: 10px;
   border: 1px solid rgba(255,255,255,.35); background: rgba(20, 26, 38, .5); color: #fff; font-size: 18px; cursor: pointer; }
+
+/* ---------- v2.38 멀티: 0명도 표시 · 전체 접속자 · 걷는 중 지역 인원 ---------- */
+.online-count.zero { background: rgba(0, 0, 0, .28); color: rgba(255, 255, 255, .85); }
+.region-card .online-count.zero { background: rgba(0, 0, 0, .12); color: #4a3f34; }
+.globe-title .mp-total { margin-top: 6px; font-size: 12px; font-weight: 700; opacity: .9; }
+.mp-chip { position: absolute; z-index: 10; top: 58px; left: 50%; transform: translateX(-50%); white-space: nowrap; font-size: 12px; font-weight: 700; color: #fff; padding: 4px 10px; border-radius: 999px;
+  background: rgba(20, 26, 38, .5); backdrop-filter: blur(6px); pointer-events: none; }
+.stage.mobile-walk .mp-chip { top: calc(56px + env(safe-area-inset-top)); left: auto; transform: none; right: calc(10px + env(safe-area-inset-right)); font-size: 10.5px; padding: 3px 8px; }

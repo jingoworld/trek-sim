@@ -300,6 +300,8 @@ function Rig({ focus, diving, onDived }: { focus: Region | null; diving: boolean
 export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) => void }) {
   const [sel, setSel] = useState<Region | null>(null);
   const online = useMp((s) => s.counts);
+  const mpOn = useMp((s) => s.enabled);
+  const mpTotal = useMp((s) => s.total);
   // 지역 데이터 다운로드 (v2.38): 위쪽 게이지가 차야 입장. 받는 동안 조작법·난이도 안내
   const dl = useDownload();
   const [guide, setGuide] = useState<null | "download" | "tiers">(null);
@@ -380,6 +382,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
           진고월드 <span>Jin Go World</span>
         </h1>
         <p>두 발로 떠나는 세계 명산 트레킹</p>
+        <p className="mp-total">{mpOn ? `● 지금 ${mpTotal}명 접속 중` : "○ 혼자 모드 (서버 연결 안 됨)"}</p>
       </header>
       <AccountChip />
       <FullscreenButton className="globe-fs" label={false} />
@@ -436,7 +439,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
           {sel.active ? (
             <>
               {dlBar("incard")}
-              {online[sel.id] ? <span className="online-count">지금 {online[sel.id]}명 걷는 중</span> : null}
+              {mpOn && <span className={online[sel.id] ? "online-count" : "online-count zero"}>지금 {online[sel.id] ?? 0}명 걷는 중</span>}
               <button className="go" onClick={enter}>{selReady ? "입장하기" : "데이터 받고 입장"}</button>
             </>
           ) : (
@@ -451,7 +454,11 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
             <button key={r.id} className={`${r.active ? "active" : ""} ${sel?.id === r.id ? "sel" : ""}`} onClick={() => setSel(r)}>
               {r.name}
               {!r.active && <small>준비 중</small>}
-              {r.active && online[r.id] ? <span className="online-count" title={`지금 ${online[r.id]}명 접속 중`}>{online[r.id]}명</span> : null}
+              {r.active && mpOn ? (
+                <span className={online[r.id] ? "online-count" : "online-count zero"} title={`지금 이 지역에서 ${online[r.id] ?? 0}명 걷는 중`}>
+                  {online[r.id] ?? 0}명
+                </span>
+              ) : null}
             </button>
           ))}
         </nav>
