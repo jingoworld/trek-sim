@@ -19,7 +19,7 @@ import { fastTravelTo, walkState } from "./walk";
 
 const MINI_R = 700; // m
 
-function hillshade(data: TerrainData) {
+export function hillshade(data: TerrainData) {
   const { grid, h } = data.near;
   const W = 720;
   const H = Math.round((W * grid.height) / grid.width);

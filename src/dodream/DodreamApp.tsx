@@ -15,6 +15,8 @@ import { ACT1 } from "./acts";
 import { buildSection, game } from "./game";
 import { QUARTER, camState } from "./camera/quarterCamera";
 import { bindKeyboard, input } from "./input";
+import { useDodream } from "./store";
+import MapHud from "./ui/MapHud";
 import DodreamScene from "./DodreamScene";
 import Hud from "./ui/Hud";
 import TouchControls from "./ui/TouchControls";
@@ -63,8 +65,12 @@ export default function DodreamApp() {
       if (!alive) return;
       const course = raw.features.courses[SECTION.courseId];
       const d: TerrainData = { ...raw, features: { ...raw.features, route: course, junctions: course.junctions } };
-      const w = buildSection(d, SECTION);
-      camState.yaw = camState.yawWant = w.startHeading + Math.PI; // 주인공 뒤에서 가는 방향을 보게
+      buildSection(d, SECTION);
+      // 디아블로처럼 시점 고정: 코스 전체(시작 → 정상) 방향이 화면 위쪽이 되게
+      const pts = game.route!.pts;
+      const a = pts[0];
+      const b = pts[pts.length - 1];
+      camState.yaw = camState.yawWant = Math.atan2(b.x - a.x, b.z - a.z) + Math.PI;
       camState.snapped = false;
       setData(d);
     });
@@ -74,7 +80,14 @@ export default function DodreamApp() {
     };
   }, [q, style]);
 
-  useEffect(() => bindKeyboard(), []);
+  useEffect(
+    () =>
+      bindKeyboard(
+        () => !useDodream.getState().dead && useDodream.getState().toggleMap(),
+        () => useDodream.getState().set({ mapOpen: false })
+      ),
+    []
+  );
 
   // 캔버스 위 마우스·손가락 (조이스틱·버튼은 TouchControls 가 따로)
   useEffect(() => {
@@ -87,8 +100,13 @@ export default function DodreamApp() {
     };
     const down = (e: PointerEvent) => {
       if (e.target !== el.querySelector("canvas")) return;
-      if (e.button === 2) return;
       setPos(e);
+      if (e.button === 2) {
+        // 우클릭: 결재 도장 (커서 쪽)
+        input.pointer.rdown = true;
+        input.pointer.rpressed = true;
+        return;
+      }
       input.pointer.down = true;
       input.pointer.pressed = true;
     };
@@ -96,7 +114,10 @@ export default function DodreamApp() {
       setPos(e);
       input.pointer.inside = e.target === el.querySelector("canvas");
     };
-    const up = () => (input.pointer.down = false);
+    const up = (e: PointerEvent) => {
+      if (e.button === 2) input.pointer.rdown = false;
+      else input.pointer.down = false;
+    };
     const wheel = (e: WheelEvent) => {
       input.zoom += e.deltaY;
       e.preventDefault();
@@ -136,6 +157,7 @@ export default function DodreamApp() {
         </div>
       )}
       {data && <Hud section={`${ACT1.title} · ${SECTION.id} ${SECTION.title}`} town={SECTION.town} touch={touch} />}
+      {data && <MapHud data={data} touch={touch} />}
       {data && touch && <TouchControls />}
     </div>
   );

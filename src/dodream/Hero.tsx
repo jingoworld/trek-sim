@@ -1,4 +1,5 @@
 "use client";
+/* eslint-disable react-hooks/immutability -- R3F useFrame 루프에서 게임 상태·뼈대·three.js 객체를 직접 갱신 */
 import { useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
@@ -9,6 +10,7 @@ import { clipCycle } from "../animation/clipLocomotion";
 import { UAL_LOCO } from "../animation/ualLoco";
 import type { TerrainData } from "../lookdev/terrainData";
 import { HERO } from "./combat/combat";
+import { SKILLS } from "./combat/skills";
 import { game, heightFn } from "./game";
 
 /**
@@ -36,7 +38,7 @@ export default function Hero({ data }: { data: TerrainData }) {
   const ref = useRef<CharacterHandle>(null);
   const height = useMemo(() => heightFn(data), [data]);
   const look = useMemo(() => defaultAppearance("male", "회사원"), []);
-  const anim = useRef({ phase: 0, amount: 0, time: 0, hurt: 0, lastHp: HERO.maxHp, down: 0 });
+  const anim = useRef({ phase: 0, amount: 0, time: 0, hurt: 0, lastHp: HERO.maxHp, down: 0, spin: 0 });
   const cycle = useMemo(() => clipCycle(UAL_LOCO, 1.2), []);
 
   // 노트북 가방: 오른손에 쥐고 휘두름 (진회색 서류 가방 + 손잡이)
@@ -50,14 +52,38 @@ export default function Hero({ data }: { data: TerrainData }) {
     g.add(body, strap);
     return g;
   }, []);
+  // 결재 도장 (붉은 인주 도장: 손잡이 + 둥근 도장면) — 결재 도장 쾅 때만 보임
+  const seal = useMemo(() => {
+    const g = new THREE.Group();
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 0.35, 10), new THREE.MeshToonMaterial({ color: "#6b4a2e" }));
+    handle.position.y = -0.1;
+    const head = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.16, 20), new THREE.MeshToonMaterial({ color: "#c8433a" }));
+    head.position.y = -0.36;
+    g.add(handle, head);
+    g.visible = false;
+    return g;
+  }, []);
+  // 회오리 바람 고리 (발밑)
+  const whirlRing = useMemo(() => {
+    const m = new THREE.Mesh(
+      new THREE.RingGeometry(1.6, 2.3, 40, 1, 0, Math.PI * 1.5).rotateX(-Math.PI / 2),
+      new THREE.MeshBasicMaterial({ color: "#e8f4ff", transparent: true, opacity: 0.45, depthWrite: false, side: THREE.DoubleSide, toneMapped: false })
+    );
+    m.position.y = 0.5;
+    m.visible = false;
+    return m;
+  }, []);
   useEffect(() => {
     const hand = ref.current?.rig.bones.hand_R;
-    if (!hand) return;
-    hand.add(bag);
+    const root = ref.current?.root;
+    if (!hand || !root) return;
+    hand.add(bag, seal);
+    root.add(whirlRing);
     return () => {
-      hand.remove(bag);
+      hand.remove(bag, seal);
+      root.remove(whirlRing);
     };
-  }, [bag]);
+  }, [bag, seal, whirlRing]);
 
   useFrame((_, rawDt) => {
     const c = ref.current;
@@ -87,9 +113,14 @@ export default function Hero({ data }: { data: TerrainData }) {
     c.pose(a.phase, a.amount, 0, 0, false, a.time);
 
     const B = c.rig.bones;
-    if (h.attackT >= 0) {
+    const act = h.action;
+    const S = act ? SKILLS[act.skill] : null;
+    const u = act && S ? Math.min(1, act.t / S.dur) : 0;
+    seal.visible = act?.skill === "stamp";
+    bag.visible = !seal.visible;
+    whirlRing.visible = h.whirling;
+    if (act?.skill === "bash") {
       // 가방 휘두르기: 0~45% 머리 위로 들어 올림 → 45~70% 앞으로 내려침 → 나머지 거둠
-      const u = h.attackT / HERO.attack.time;
       let arm: number;
       let twist: number;
       if (u < 0.45) {
@@ -109,6 +140,44 @@ export default function Hero({ data }: { data: TerrainData }) {
       B.forearm_R.rotation.set(-0.35, 0, 0);
       B.chest.rotation.y += twist;
       B.spine.rotation.x += Math.max(0, -arm - 1.5) * -0.08 + (u > 0.45 && u < 0.8 ? 0.18 : 0);
+    } else if (act?.skill === "stamp") {
+      // 결재 도장: 두 손으로 머리 위까지 들었다가(0~55%) 땅에 쾅 (55~70%), 몸을 숙임
+      const up = u < 0.55 ? ease(u / 0.55) : u < 0.7 ? 1 - ease((u - 0.55) / 0.15) : 0;
+      const bend = u < 0.55 ? -0.15 * ease(u / 0.55) : u < 0.85 ? 0.45 : 0.45 * (1 - (u - 0.85) / 0.15);
+      const arm = -3.0 * up - 0.9 * (1 - up) * (u > 0.5 ? 1 : 0);
+      B.upperarm_R.rotation.set(arm, 0, 0.25);
+      B.upperarm_L.rotation.set(arm, 0, -0.25);
+      B.forearm_R.rotation.set(-0.3, 0, 0);
+      B.forearm_L.rotation.set(-0.3, 0, 0);
+      B.spine.rotation.x += bend;
+    } else if (act?.skill === "shout") {
+      // 회식 함성: 두 팔 번쩍, 가슴을 펴고 고개를 젖힘
+      const k = Math.sin(Math.min(1, u * 1.6) * Math.PI * 0.5) * (u > 0.85 ? (1 - u) / 0.15 : 1);
+      B.upperarm_R.rotation.set(-2.9 * k, 0, 0.4 * k);
+      B.upperarm_L.rotation.set(-2.9 * k, 0, -0.4 * k);
+      B.forearm_R.rotation.set(-0.6 * k, 0, 0);
+      B.forearm_L.rotation.set(-0.6 * k, 0, 0);
+      B.spine.rotation.x -= 0.25 * k;
+      B.head.rotation.x -= 0.35 * k;
+    } else if (act?.skill === "leap") {
+      // 출근길 점프: 웅크려 뛰어올라 다리를 접고, 가방을 머리 위로 → 착지
+      const k = Math.sin(u * Math.PI);
+      c.root.position.y += k * 3.2;
+      B.thigh_L.rotation.x = -1.1 * k;
+      B.thigh_R.rotation.x = -0.6 * k;
+      B.shin_L.rotation.x = 1.4 * k;
+      B.shin_R.rotation.x = 1.0 * k;
+      B.upperarm_R.rotation.set(-2.6 * k, 0, -0.15);
+      B.upperarm_L.rotation.set(-1.2 * k, 0, 0);
+      B.spine.rotation.x += 0.25 * k;
+    } else if (h.whirling) {
+      // 야근 회오리: 두 팔을 옆으로 뻗고 빙글빙글 (몸통째 돌림)
+      a.spin += dt * 16;
+      c.root.rotation.y = h.heading + a.spin;
+      B.upperarm_R.rotation.set(-0.2, 0, 1.45);
+      B.upperarm_L.rotation.set(-0.2, 0, -1.45);
+      B.forearm_R.rotation.set(0, 0, 0);
+      B.forearm_L.rotation.set(0, 0, 0);
     } else {
       // 들고 다닐 때: 팔을 살짝 굽혀 가방을 몸 옆에
       B.forearm_R.rotation.x -= 0.25;

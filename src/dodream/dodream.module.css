@@ -54,6 +54,11 @@
   font-size: 13px;
   color: #f0d9a8;
 }
+.title small {
+  margin-top: 2px;
+  font-size: 12px;
+  color: #bfe9ff;
+}
 
 .count {
   position: absolute;
@@ -117,6 +122,7 @@
 
 .status {
   position: absolute;
+  z-index: 1;
   left: 50%;
   bottom: max(14px, env(safe-area-inset-bottom));
   transform: translateX(-50%);
@@ -301,34 +307,310 @@
   border-radius: 50%;
   background: #f4ecdfaa;
 }
+/* ---- 휴대폰 (디아블로 이모탈식): 오른쪽 아래 공격 + 스킬 반원 */
+.actionPad {
+  position: absolute;
+  right: max(10px, env(safe-area-inset-right));
+  bottom: max(10px, env(safe-area-inset-bottom));
+  width: 270px;
+  height: 260px;
+  pointer-events: none;
+}
 .attackBtn {
   position: absolute;
-  right: max(22px, env(safe-area-inset-right));
-  bottom: calc(max(22px, env(safe-area-inset-bottom)) + 70px);
+  right: 22px;
+  bottom: 22px;
   width: 84px;
   height: 84px;
   border-radius: 50%;
   border: 3px solid #c9a46b;
   background: #3a3d44d0;
-  font-size: 34px;
+  font-size: 36px;
   touch-action: none;
+  pointer-events: auto;
 }
 .attackBtn:active {
   background: #c8433a;
 }
-.rotBtns {
+.skillBtn {
   position: absolute;
-  right: max(12px, env(safe-area-inset-right));
-  top: 64px;
-  display: flex;
-  gap: 8px;
-}
-.rotBtns button {
-  width: 44px;
-  height: 44px;
+  width: 64px;
+  height: 64px;
   border-radius: 50%;
-  border: 1px solid #f4ecdf66;
-  background: #1e1b18a0;
+  border: 2px solid #c9a46b;
+  background: #2a2c32d8;
+  font-size: 27px;
   color: #f4ecdf;
-  font-size: 20px;
+  touch-action: none;
+  pointer-events: auto;
+  overflow: visible;
+}
+.skillBtn span {
+  position: relative;
+  z-index: 1;
+}
+.skillBtn .cd {
+  border-radius: 50%;
+}
+.aimArrow {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  height: 6px;
+  margin-top: -3px;
+  transform-origin: 0 50%;
+  background: linear-gradient(90deg, #fff0, #ffe9a8);
+  border-radius: 3px;
+  pointer-events: none;
+}
+
+/* ---- 상태 막대 */
+.statusTouch {
+  left: max(12px, env(safe-area-inset-left));
+  transform: none;
+  bottom: auto;
+  top: calc(max(10px, env(safe-area-inset-top)) + 64px);
+  padding: 6px 10px;
+}
+.statusTouch .meters {
+  width: min(210px, 34vw);
+}
+.lv {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.runBtn {
+  pointer-events: auto;
+  font-size: 11px;
+  padding: 3px 6px;
+  border-radius: 6px;
+  border: 1px solid #f4ecdf55;
+  background: #2a2c32;
+  color: #f4ecdf99;
+  cursor: pointer;
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.runBtn small {
+  opacity: 0.6;
+}
+.runOn {
+  color: #1e1b18;
+  background: #f0d9a8;
+  border-color: #f0d9a8;
+}
+.fury {
+  height: 12px;
+}
+.fury i {
+  background: linear-gradient(#f2a33a, #c46a1c);
+}
+.fury span {
+  line-height: 12px;
+  font-size: 10px;
+}
+.skills {
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+.slot {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  border: 2px solid #c9a46b;
+  border-radius: 8px;
+  background: #3a3d44;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+}
+.slot small {
+  position: absolute;
+  bottom: 0;
+  right: 2px;
+  font-size: 9px;
+  opacity: 0.8;
+  text-shadow: 0 1px 2px #000;
+}
+.slotIcon {
+  font-size: 22px;
+  position: relative;
+  z-index: 1;
+}
+.slotLocked {
+  opacity: 0.45;
+  filter: grayscale(1);
+}
+.slotNoFury {
+  border-color: #6b5848;
+}
+.slotNoFury .slotIcon,
+.slotNoFury > span {
+  opacity: 0.5;
+}
+.cd {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: #000a;
+  z-index: 2;
+}
+.cdNum {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  z-index: 3;
+  font-size: 16px;
+  color: #fff;
+}
+
+.countTouch {
+  /* 모바일: 오른쪽은 미니맵·스킬 버튼 자리라 왼쪽 상태 막대 밑으로 */
+  right: auto;
+  left: max(12px, env(safe-area-inset-left));
+  top: calc(max(10px, env(safe-area-inset-top)) + 136px);
+  font-size: 12px;
+}
+.toastWarn {
+  border-color: #c8433a;
+  color: #ffc9c4;
+}
+.toastGood {
+  border-color: #5fd0ff;
+  color: #d9f6ff;
+}
+
+/* ---- 지도 */
+.minimap {
+  position: absolute;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(14px, env(safe-area-inset-bottom));
+  width: 180px;
+  height: 180px;
+  padding: 0;
+  border: 2px solid #c9a46b;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #1e1b18;
+  cursor: pointer;
+}
+.minimap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.minimap span {
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  font-size: 11px;
+  color: #f4ecdf;
+  text-shadow: 0 1px 2px #000;
+}
+/* PC 좁은 창: 아래 상태 막대와 겹치지 않게 미니맵을 그 위로 */
+@media (max-width: 1180px) {
+  .minimap:not(.minimapTouch) {
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 92px);
+    width: 150px;
+    height: 150px;
+  }
+}
+.minimapTouch {
+  bottom: auto;
+  top: max(10px, env(safe-area-inset-top));
+  width: 130px;
+  height: 130px;
+}
+.mapFull {
+  position: absolute;
+  inset: 0;
+  background: #120f0ce6;
+  z-index: 5;
+}
+.mapFull canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+.mapTitle {
+  position: absolute;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 1px 3px #000;
+}
+.mapTitle b {
+  display: block;
+  font-size: 18px;
+  color: #f0d9a8;
+}
+.mapTitle span {
+  font-size: 12px;
+  opacity: 0.85;
+}
+.wp {
+  position: absolute;
+  /* 마름모를 그 자리에, 이름은 오른쪽 (코스가 남북으로 길어 위아래로 쌓으면 겹침) */
+  transform: translate(-10px, -50%);
+  gap: 6px;
+  text-align: left;
+  background: none;
+  border: none;
+  color: #f4ecdf;
+  display: flex;
+  align-items: center;
+  text-shadow: 0 1px 3px #000, 0 0 2px #000;
+  cursor: default;
+  padding: 0;
+}
+.wp i {
+  width: 16px;
+  height: 16px;
+  transform: rotate(45deg);
+  background: #77706a;
+  border: 2px solid #1e1b18;
+}
+.wp i {
+  flex: none;
+}
+.wpLeft {
+  flex-direction: row-reverse;
+  transform: translate(calc(-100% + 10px), -50%);
+  text-align: right;
+}
+.wpLeft span {
+  align-items: flex-end;
+}
+.wp span {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.15;
+}
+.wp b {
+  font-size: 13px;
+  white-space: nowrap;
+}
+.wp small {
+  font-size: 11px;
+  opacity: 0.75;
+  white-space: nowrap;
+}
+.wpOn {
+  cursor: pointer;
+}
+
+.wpOn i {
+  background: #5fd0ff;
+  box-shadow: 0 0 10px #5fd0ff;
+}
+.wpOn:hover b {
+  color: #bfe9ff;
 }
