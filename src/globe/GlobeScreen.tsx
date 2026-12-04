@@ -6,7 +6,7 @@ import { Canvas, useFrame, useLoader, useThree } from "@react-three/fiber";
 import { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
-import { CAI_INFO, coursesIn } from "../game/catalog";
+import { coursesIn } from "../game/catalog";
 import { GainsFeed, GearPanel, LevelUpBanner, PlayerBadge } from "../game/GameUI";
 import { isTouchDevice } from "../lookdev/touchInput";
 import { useLookDev } from "../lookdev/store";
@@ -18,6 +18,8 @@ import { downloadRegion, mb, useDownload } from "../lookdev/regionDownload";
 import GuideModal from "../game/GuideModal";
 import FullscreenButton from "../game/FullscreenButton";
 import { tierOf } from "../game/difficulty";
+import { courseState, fmtHM, nextCourses, regionSummary, useCourseCtx, type CourseCtx } from "../game/courseStatus";
+import { COURSES } from "../game/catalog";
 
 /** 오른쪽 위: 닉네임 · 저장 상태 · 로그아웃 */
 function AccountChip() {
@@ -145,7 +147,7 @@ function Stars() {
 }
 
 // ---------- 스팟 표시: HTML 마커(점) + 이름. 점은 늘 보이고, 이름은 다른 점·이름을 피해 배치 ----------
-function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelect: (r: Region) => void }) {
+function GlobeMarkers({ selected, onSelect, badges }: { selected: string | null; onSelect: (r: Region) => void; badges: Record<string, string> }) {
   const { camera, gl, size } = useThree();
   const els = useRef<{ dot: HTMLButtonElement; label: HTMLButtonElement }[]>([]);
   const pts = useMemo(() => GLOBE_ITEMS.map((r) => new THREE.Vector3(...latLonToVec(r.lat, r.lon, 1.0))), []);
@@ -166,6 +168,10 @@ function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelec
       const label = document.createElement("button");
       label.className = r.active ? "glabel active" : "glabel";
       label.textContent = r.name;
+      // 내 레벨로 갈 수 있는 코스 수 (v2.51)
+      const b = document.createElement("span");
+      b.className = "gcnt";
+      label.appendChild(b);
       const pick = (e: Event) => {
         e.stopPropagation();
         select.current(r);
@@ -179,6 +185,16 @@ function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelec
     const nodes = els.current;
     return () => nodes.forEach((n) => (n.dot.remove(), n.label.remove()));
   }, [gl]);
+  // 지명 옆 배지: '갈 수 있는 코스 / 전체' (다 다녀왔으면 ✓)
+  useEffect(() => {
+    els.current.forEach((n, i) => {
+      const b = n.label.querySelector(".gcnt");
+      if (!b) return;
+      const t = badges[GLOBE_ITEMS[i].id] ?? "";
+      b.textContent = t;
+      b.className = t ? (t.startsWith("✓") ? "gcnt all" : t.startsWith("0/") ? "gcnt zero" : "gcnt") : "gcnt none";
+    });
+  }, [badges, gl]);
 
   useFrame(() => {
     // 1) 점 위치 (앞면만)
@@ -319,6 +335,22 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
   const [diving, setDiving] = useState(false);
   const [fade, setFade] = useState(false);
   const [gear, setGear] = useState(false);
+  // 내 레벨·장비로 갈 수 있는 코스 · 다녀온 코스 (v2.51)
+  const ctx = useCourseCtx();
+  const [availOpen, setAvailOpen] = useState(false);
+  const sumOf = (id: string) => {
+    const ids = GROUPS[id] ? membersOf(id).map((m) => m.id) : [id];
+    return ids.map((x) => regionSummary(x, ctx)).reduce((a, b) => ({ total: a.total + b.total, open: a.open + b.open, done: a.done + b.done }), { total: 0, open: 0, done: 0 });
+  };
+  const badges = useMemo(() => {
+    const out: Record<string, string> = {};
+    for (const r of GLOBE_ITEMS) {
+      const sm = sumOf(r.id);
+      if (sm.total) out[r.id] = sm.done === sm.total ? `✓ ${sm.total}` : `${sm.open}/${sm.total}`;
+    }
+    return out;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ctx.level, ctx.tags, ctx.completed]);
   // '코스' 버튼: 마지막으로 들어간 지역 카드를 엶 (지명·점·아래 목록을 눌렀을 때와 같은 카드)
   const lastRegion = useLookDev((s) => s.region);
   const home = REGIONS.find((r) => r.id === lastRegion) ?? REGIONS.find((r) => r.active)!;
@@ -371,7 +403,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
         <Suspense fallback={null}>
           <Earth />
         </Suspense>
-        <GlobeMarkers selected={sel ? (globeItemOf(sel.id)?.id ?? sel.id) : null} onSelect={setSel} />
+        <GlobeMarkers selected={sel ? (globeItemOf(sel.id)?.id ?? sel.id) : null} onSelect={setSel} badges={badges} />
         <Rig
           focus={sel}
           diving={diving}
@@ -416,14 +448,16 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
           <p className="rc-summary">산을 고르세요</p>
           <ul className="rc-mountains">
             {membersOf(sel.id).map((m) => {
-              const n = coursesIn(m.id).filter((c) => c.playable).length;
+              const sm = regionSummary(m.id, ctx);
               return (
                 <li key={m.id}>
                   <button onClick={() => setSel(m)}>
                     <b>{m.name}</b>
                     <small>{m.highlight}</small>
                     <span className="cnt">
-                      코스 {n}개{mpOn ? ` · ${online[m.id] ?? 0}명` : ""}
+                      코스 {sm.total}개 · <em className={sm.open ? "open" : "zero"}>갈 수 있음 {sm.open}</em>
+                      {sm.done ? ` · ✓ 다녀옴 ${sm.done}` : ""}
+                      {mpOn ? ` · ${online[m.id] ?? 0}명` : ""}
                     </span>
                   </button>
                 </li>
@@ -449,22 +483,39 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
             const list = coursesIn(sel.id);
             if (!list.length) return <p className="hl">대표 코스: {sel.highlight}</p>;
             const ready = list.filter((c) => c.playable).length;
+            const sm = regionSummary(sel.id, ctx);
             return (
               <>
                 <p className="rc-summary">
                   걸을 수 있는 코스 {ready}개{list.length > ready ? ` · 준비 중 ${list.length - ready}개` : ""}
                   <button className="link" onClick={() => setGuide("tiers")}>난이도 안내</button>
                 </p>
+                <p className="rc-mine">
+                  내 레벨 {ctx.level}: <b className={sm.open ? "open" : "zero"}>갈 수 있음 {sm.open}</b> · 다녀옴 {sm.done}/{sm.total}
+                </p>
                 <ul className="rc-courses">
                   {list.map((c) => {
                     const t = tierOf(c);
+                    const cs = courseState(c, ctx);
+                    const st = !c.playable
+                      ? "준비 중"
+                      : cs.done
+                        ? `✓ 다녀옴${cs.done.count > 1 ? ` ${cs.done.count}회` : ""}`
+                        : cs.open
+                          ? "갈 수 있음"
+                          : !cs.lock.levelOk
+                            ? `Lv ${c.level} 필요`
+                            : "장비 필요";
                     return (
-                      <li key={c.id}>
+                      <li key={c.id} className={!c.playable ? "prep" : cs.done ? "done" : cs.open ? "open" : "locked"}>
                         <span className="tier-badge sm" style={{ background: t.color }} title={`${t.what} · 한국으로 치면 ${t.korea}`}>
                           {t.name}
                         </span>
-                        <span className="nm">{c.name}</span>
-                        <span className="st">{c.playable ? CAI_INFO[c.cai].label : "준비 중"}</span>
+                        <span className="nm" title={cs.done && cs.done.best > 0 ? `최고 기록 ${fmtHM(cs.done.best)}` : undefined}>
+                          {c.name}
+                          {c.playable && !cs.warmOk && <i className="cold" title="지금 옷으로는 정상부 새벽이 너무 춥습니다"> ❄</i>}
+                        </span>
+                        <span className="st">{st}</span>
                       </li>
                     );
                   })}
@@ -484,12 +535,19 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
         </aside>
       )}
 
+      {!diving && !sel && (
+        <button className="avail-btn" onClick={() => setAvailOpen((v) => !v)} aria-expanded={availOpen}>
+          Lv {ctx.level} · 갈 수 있는 코스 {COURSES.filter((c) => courseState(c, ctx).open).length}개
+        </button>
+      )}
+      {availOpen && !diving && !sel && <AvailPanel ctx={ctx} onPick={(id) => { setAvailOpen(false); setSel(REGIONS.find((r) => r.id === id) ?? null); }} onClose={() => setAvailOpen(false)} />}
       {!diving && (
         <nav className="region-chips" aria-label="지역 목록">
           {[...GLOBE_ITEMS].sort((a, b) => Number(b.active) - Number(a.active)).map((r) => (
             <button key={r.id} className={`${r.active ? "active" : ""} ${sel && (globeItemOf(sel.id)?.id ?? sel.id) === r.id ? "sel" : ""}`} onClick={() => setSel(r)}>
               {r.name}
               {!r.active && <small>준비 중</small>}
+              {r.active && badges[r.id] && <small className={`avail ${badges[r.id].startsWith("✓") ? "all" : badges[r.id].startsWith("0/") ? "zero" : ""}`}>{badges[r.id]}</small>}
               {r.active && mpOn ? (
                 <span className={countOf(r.id) ? "online-count" : "online-count zero"} title={`지금 이 지역에서 ${countOf(r.id)}명 걷는 중`}>
                   {countOf(r.id)}명
@@ -507,5 +565,59 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
       {gear && <GearPanel onClose={() => setGear(false)} />}
       <div className={fade ? "globe-fade on" : "globe-fade"} />
     </div>
+  );
+}
+
+/** 지구본: 내 레벨·장비로 지금 갈 수 있는 코스를 지역별로 (v2.51). 다녀온 코스는 ✓, 아래에 곧 열리는 코스 */
+function AvailPanel({ ctx, onPick, onClose }: { ctx: CourseCtx; onPick: (regionId: string) => void; onClose: () => void }) {
+  const open = COURSES.filter((c) => courseState(c, ctx).open);
+  const byRegion = new Map<string, typeof open>();
+  for (const c of open) byRegion.set(c.regionId, [...(byRegion.get(c.regionId) ?? []), c]);
+  const next = nextCourses(ctx, 4);
+  return (
+    <aside className="avail-panel" role="dialog" aria-label="갈 수 있는 코스">
+      <button className="x" onClick={onClose} aria-label="닫기">✕</button>
+      <h2>레벨 {ctx.level} · 갈 수 있는 코스 {open.length}개</h2>
+      <p className="sub">✓ 는 다녀온 코스. 지역을 누르면 지구본에서 그 지역 카드가 열립니다.</p>
+      {[...byRegion.entries()].map(([rid, list]) => {
+        const reg = REGIONS.find((r) => r.id === rid);
+        return (
+          <section key={rid}>
+            <button className="rg" onClick={() => onPick(rid)}>
+              {reg?.name ?? rid} <small>{list.filter((c) => ctx.completed[c.id]).length}/{list.length} 다녀옴</small>
+            </button>
+            <ul>
+              {list.map((c) => {
+                const cs = courseState(c, ctx);
+                return (
+                  <li key={c.id} className={cs.done ? "done" : ""}>
+                    <span className="tier-badge sm" style={{ background: tierOf(c).color }}>{tierOf(c).name}</span>
+                    <span className="nm">{c.name}</span>
+                    <span className="st">
+                      {cs.done ? "✓" : ""}
+                      {!cs.warmOk ? " ❄" : ""}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
+        );
+      })}
+      {next.length > 0 && (
+        <section className="next">
+          <h3>곧 열리는 코스</h3>
+          <ul>
+            {next.map((c) => (
+              <li key={c.id}>
+                <span className="lv">Lv {c.level}</span>
+                <span className="nm">{c.name}</span>
+                <span className="st">{REGIONS.find((r) => r.id === c.regionId)?.name}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+    </aside>
   );
 }

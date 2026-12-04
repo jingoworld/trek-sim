@@ -23,6 +23,8 @@ import { HUT_KO, isHut } from "./Interact";
 import type { Interactable } from "./store";
 import { regionSpots, spotById, spotView } from "./photoSpots";
 import { currentStats, DEV_MODE, GLIDE_LEVEL, REWARD, useProfile } from "../game/profile";
+import { airTemp, clothingWarmth, feelsLike, thermal, warmthHint, warmthNeeded, type ColdLevel } from "../game/climate";
+import { worldHour } from "./worldClock";
 import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
 import { getGround } from "./ground";
@@ -47,6 +49,8 @@ const SPRINT_DRAIN = 0.04; // /m
 const UPHILL_DRAIN = 0.35; // 경사 0.15 초과분 × 이 값 /m (경사 30 % 를 1 km 오르면 약 52)
 const REGEN = 9; // /s (서 있으면 1.5배)
 const OFFTRAIL_DRAIN = 0.05; // /m, 등산로 밖 이동
+const COLD_DRAIN = 0.006; // /m 보온 1 °C 부족당 (v2.51)
+const HOT_DRAIN = 0.004; // /m 너무 두꺼운 옷 1 °C 당
 const RECOVER_TO = 0.7; // 탈진 후 이 비율까지 회복해야 다시 움직임
 const CHECKPOINT_RADIUS = 35; // m
 const MOVE_KEYS = new Set(["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"]);
@@ -141,6 +145,8 @@ export default function Walker({ data }: { data: TerrainData }) {
   const snaps = useRef<{ a: PoseSnap | undefined; b: PoseSnap | undefined }>({ a: undefined, b: undefined });
   const steepTimer = useRef(0);
   const lastWarn = useRef(0);
+  const lastColdWarn = useRef(0);
+  const thermRef = useRef<{ t: number; feel: number; level: ColdLevel; warmth: number }>({ t: 15, feel: 15, level: "ok", warmth: 0 });
   const lastDarkWarn = useRef(-1e9);
   const lamp = useRef<THREE.SpotLight>(null);
   const lampTarget = useMemo(() => new THREE.Object3D(), []);
@@ -597,6 +603,26 @@ export default function Walker({ data }: { data: TerrainData }) {
     const zBefore = ws.pos.z;
     let slopeNow = 0;
     let railSgn = 0;
+    // 기온·보온 (v2.51, game/climate.ts): 고도·시각·바람으로 체감 온도, 입은 옷의 보온값으로 '추움' 정도
+    const regionNow = getRegion();
+    const tAir = airTemp(regionNow.id, ws.pos.y, worldHour(st.timeOffset));
+    const feelAt = (y: number) => feelsLike(airTemp(regionNow.id, y, worldHour(st.timeOffset)), regionNow.wind ?? 3, y, regionNow.shader.treeLine);
+    const feel = feelAt(ws.pos.y);
+    const warmth = clothingWarmth(useProfile.getState().equipped);
+    const therm = thermal(feel, warmth, !ws.moving);
+    thermRef.current = { t: tAir, feel, level: therm.level, warmth };
+    // 저체온 위험(편한 하한보다 15 °C 넘게 추움): 더 높이 오르지 못함 — 내려가거나 옷을 더 입어야 함
+    const coldBlocks = (yNext: number) => {
+      if (yNext <= ws.pos.y + 0.05 || thermal(feelAt(yNext), warmth).level !== "danger") return false;
+      if (performance.now() - lastColdWarn.current > 6000) {
+        lastColdWarn.current = performance.now();
+        st.showToast({
+          title: `너무 춥습니다 — 체감 ${Math.round(feel)}°C`,
+          note: `이 옷(보온 +${Math.round(warmth)}°C)으로는 저체온 위험이라 더 오를 수 없습니다. 장비 창에서 ${warmthHint(warmthNeeded(feel))}(을)를 입거나, 해가 올라 따뜻해질 때 오르세요. 내려가는 것은 됩니다.`,
+        });
+      }
+      return true;
+    };
 
     // --- 패러글라이딩: 이륙 요청 처리 → 비행 중이면 걷기 대신 glide.ts 로 진행
     const G = glide.current;
@@ -705,6 +731,10 @@ export default function Walker({ data }: { data: TerrainData }) {
       const j = Math.min(i + 1, model.pts.length - 1);
       const segT = model.time[j] - model.time[i];
       speed = (segT > 0 ? (model.cum[j] - model.cum[i]) / segT : 1.2) * gearSpeed;
+      if (coldBlocks(routeAt(ws.d + 3).p.y)) {
+        speed = 0;
+        st.setPlaying(false);
+      }
       ws.d = Math.min(model.total, ws.d + speed * st.timeScale * dt);
       const r = routeAt(ws.d);
       ws.pos.copy(r.p);
@@ -737,17 +767,17 @@ export default function Walker({ data }: { data: TerrainData }) {
         lastWarn.current = performance.now();
         st.showToast({ title: "비아페라타 구간", note: "헬멧과 하네스(비아페라타 세트)가 있어야 들어갈 수 있습니다. 장비 창에서 구입하세요." });
       }
-      // 오를 수 있는 경사는 신발에 따라 다름 (운동화 0.8 ~ 어프로치화 1.1).
-      // 등산로 밖은 레벨별 한계 각도까지만 (v2.30, profile.offTrailDeg: Lv1 25° → Lv43 40°, v2.37)
-      const trailAhead = slope <= 0 || gnd.onTrail(ws.pos.x + mv.x * 2, ws.pos.z + mv.z * 2);
-      // 아이벡스·해태: 신발·레벨 한계보다 가파른 비탈도 (v2.38)
+      // 오를 수 있는 경사는 신발에 따라 다름 (운동화 0.8 ~ 어프로치화 1.1). 등산로 밖도 같음 (v2.51: 레벨별 각도 제한 삭제 —
+      // 대신 등산로 밖 오르막은 경사가 클수록 체력이 훨씬 빨리 닳음, 아래 체력 계산)
+      // 아이벡스·해태: 신발 한계보다 가파른 비탈도 (v2.38)
       const mSlope = mDef && !mDef.fly ? mDef.slope : 0;
-      const limit = Math.max(trailAhead ? stats.slopeLimit : Math.min(stats.slopeLimit, stats.offSlope), mSlope);
-      if (!roped && !blockedFerrata && !trailAhead && slope >= limit && slope < stats.slopeLimit && !mSlope && performance.now() - lastWarn.current > 4000) {
+      const limit = Math.max(stats.slopeLimit, mSlope);
+      if (!roped && !blockedFerrata && slope >= limit && performance.now() - lastWarn.current > 4000) {
         lastWarn.current = performance.now();
-        st.showToast({ title: "너무 가파릅니다", note: `등산로 밖에서는 레벨 ${stats.level} 기준 ${Math.round((Math.atan(stats.offSlope) * 180) / Math.PI)}°까지 오를 수 있습니다. 레벨이 오르면 더 가파른 비탈도 오릅니다.` });
+        st.showToast({ title: "너무 가파릅니다", note: `지금 신발로는 ${Math.round((Math.atan(stats.slopeLimit) * 180) / Math.PI)}°까지 오를 수 있습니다. 중등산화·어프로치화는 더 가파른 비탈도 오릅니다 (40° 넘는 바위는 비아페라타 장비로).` });
       }
-      if (!blockedFerrata && (slope < limit || roped)) {
+      const tooCold = !roped && slope > 0.02 && coldBlocks(ws.pos.y + slope * 2);
+      if (!blockedFerrata && !tooCold && (slope < limit || roped)) {
         // 급한 내리막에서 거의 멈춘 듯 느려지지 않게 최저 1.2 km/h. 내리막은 신발·스틱 효과
         const down = slope < -0.05 ? stats.downhill : 1;
         speed = roped
@@ -793,8 +823,13 @@ export default function Walker({ data }: { data: TerrainData }) {
     const drainSlope = railSgn !== 0 || kindNow === 1 ? Math.min(slopeNow, 0.4) : slopeNow;
     // 고도(v2.21): 해발 3,000 m 위 오르막은 숨이 차서 체력이 더 듦 (5,500 m 에서 최대 +60%) — 레벨 능력 '고소 적응'이 줄임
     const thin = 1 + THREE.MathUtils.clamp((ws.pos.y - 3000) / 2500, 0, 1) * 0.6 * (1 - stats.acclim);
-    if (ws.moving && drainSlope > 0.15) drainM += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * thin * (trail || kindNow === 1 ? 1 : 1.6);
+    // 등산로 밖 오르막 (v2.51): 길 없는 비탈은 경사가 클수록 훨씬 힘듦 — 경사 0.35(약 19°) 넘는 만큼 가파르게 늘어
+    //   같은 경사 등산로 대비 20° 1.6배 · 30° 2.5배 · 40° 3.6배. (레벨별 오를 수 있는 각도 제한은 v2.51 에서 없앰)
+    const offK = trail || kindNow === 1 ? 1 : 1.6 * (1 + 2.5 * Math.max(0, drainSlope - 0.35));
+    if (ws.moving && drainSlope > 0.15) drainM += (drainSlope - 0.15) * UPHILL_DRAIN * stats.uphillStamina * thin * offK;
     if (ws.moving && !trail) drainM += OFFTRAIL_DRAIN; // 길 없는 풀밭·너덜은 평지라도 힘듦
+    // 추위·더위 (v2.51): 모자라는 보온 1 °C 마다 1 km 에 6 씩 더 (10 °C 모자라면 빨리 걷기만큼), 너무 두꺼우면 더워서 1 °C 마다 1 km 에 4
+    if (ws.moving) drainM += Math.min(therm.deficit, 20) * COLD_DRAIN + Math.min(therm.over, 20) * HOT_DRAIN;
     if (G.on) drain += GLIDE.drainPerSec; // 브레이크 줄을 잡고 버팀
     // 걸은 거리 몫을 초당으로 (순간이동·코스 복귀 같은 큰 점프는 빼고)
     if (movedM < 50) drain += (drainM * movedM) / Math.max(dt, 1e-4);
@@ -802,7 +837,8 @@ export default function Walker({ data }: { data: TerrainData }) {
     else if (mDef) drain *= mDef.drain; // 탈것이 짐을 짐 (해태는 0)
     // 회복 지연 없음 (v2.30 진우님 결정: 체력은 아직 자유롭게 — v2.29 의 1.2초 지연을 뺌)
     if (drain > 0) stamina.current -= drain * dt;
-    else stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * dt;
+    // 추우면 쉬어도 회복이 느림 (보온 10 °C 모자라면 절반, 최소 25 %)
+    else stamina.current += REGEN * stats.regen * (resting ? 1.6 : ws.moving ? 1 : 1.5) * Math.max(0.25, 1 - therm.deficit / 20) * dt;
     stamina.current = THREE.MathUtils.clamp(stamina.current, 0, stats.staminaMax);
     if (stamina.current <= 0 && !exhausted.current) {
       exhausted.current = true;
@@ -1192,6 +1228,10 @@ export default function Walker({ data }: { data: TerrainData }) {
         stamina: stamina.current / stats.staminaMax,
         exhausted: exhausted.current,
         onTrail: onTrail.current,
+        temp: thermRef.current.t,
+        feel: thermRef.current.feel,
+        cold: thermRef.current.level,
+        warmth: thermRef.current.warmth,
       });
     }
   });

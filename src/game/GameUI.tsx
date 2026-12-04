@@ -6,6 +6,8 @@ import { CAI_INFO, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG
 import { defaultAppearance } from "./appearance";
 import CharacterPreview from "./CharacterPreview";
 import { GuestNotice } from "./AuthScreen";
+import { courseState, fmtHM, regionSummary, useCourseCtx } from "./courseStatus";
+import { warmthHint } from "./climate";
 import { tierOf } from "./difficulty";
 import { nextUnlock, stampProgress, STAMPS, titleOf, unlocksAt, type Stamp } from "./rewards";
 import {
@@ -15,6 +17,7 @@ import {
   levelFromXp,
   masteryLevel,
   MAX_LEVEL,
+  xpForNext,
   priceOf,
   useProfile,
   xpToReach,
@@ -32,6 +35,7 @@ function effectText(g: Gear) {
   if (e.slopeLimit) out.push(`최대 경사 ${Math.round((Math.atan(e.slopeLimit) * 180) / Math.PI)}°`);
   if (e.staminaMax) out.push(`체력 +${e.staminaMax}`);
   if (e.regen) out.push(`회복 ${pct(e.regen)}`);
+  if (g.warmth) out.push(`보온 ${g.warmth > 0 ? "+" : ""}${g.warmth}°C`);
   if (e.light) out.push(e.light > 1 ? "밤·터널에서 속도 그대로, 멀리 비춤" : "밤·터널에서 속도 유지");
   g.tags?.forEach((t) => out.push(TAG_LABEL[t]));
   return out.join(" · ");
@@ -146,7 +150,7 @@ export function LevelUpBanner() {
       <strong>레벨 {lv}</strong>
       <em>{titleOf(lv)}</em>
       <ul>
-        <li>보행 속도 +1% · 최대 체력 +2</li>
+        <li>보행 속도·최대 체력 조금 오름 · 다음 레벨까지 {fmtInt(xpForNext(lv))} XP</li>
         {unlocks.map((u) => (
           <li key={u} className="new">{u}</li>
         ))}
@@ -403,19 +407,27 @@ export function CoursePicker({
   const p = useProfile();
   const level = levelFromXp(p.xp);
   const stats = computeStats(level, p.equipped, p.mastery);
+  const ctx = useCourseCtx();
+  const sum = regionSummary(getRegion().id, ctx);
   return (
     <div className="modal" role="dialog" aria-label="코스 선택" onClick={onClose}>
       <div className="sheet wide" onClick={(e) => e.stopPropagation()}>
         <header>
-          <h2>코스 선택 · {getRegion().title}</h2>
+          <h2>
+            코스 선택 · {getRegion().title}
+            <small className="sum">
+              갈 수 있음 {sum.open}/{sum.total} · 다녀옴 {sum.done}/{sum.total}
+            </small>
+          </h2>
           <button className="x" onClick={onClose} aria-label="닫기">✕</button>
         </header>
         <ul className="courses">
           {coursesIn(getRegion().id).map((c) => {
             const lock = courseLock(c, level, stats.tags);
             const done = p.completed[c.id];
+            const cs = courseState(c, ctx);
             return (
-              <li key={c.id} className={lock.ok && c.playable ? "" : "dim"}>
+              <li key={c.id} className={`${lock.ok && c.playable ? "" : "dim"} ${done ? "done" : ""}`}>
                 <div className={`cai cai-${c.cai}`}>
                   <b>{c.cai}</b>
                   <small>{CAI_INFO[c.cai].stars}</small>
@@ -423,13 +435,24 @@ export function CoursePicker({
                 <div className="info">
                   <strong>
                     <span className="tier-badge sm" style={{ background: tierOf(c).color }}>{tierOf(c).name}</span> {c.name}
+                    {done && (
+                      <span className="done-badge" title={`완주 ${done.count}회 · 최고 기록 ${fmtHM(done.best)}`}>
+                        ✓ 다녀옴{done.count > 1 ? ` ${done.count}회` : ""}
+                      </span>
+                    )}
                   </strong>
                   <small>{c.nameLocal} · {CAI_INFO[c.cai].label} · 한국으로 치면 {tierOf(c).korea}</small>
                   <p>{c.desc}</p>
                   <p className="fx">
                     {c.km} km · 상승 {c.ascent} m · {c.hours}
-                    {done && ` · 완주 ${done.count}회`}
+                    {done && done.best > 0 && ` · 내 최고 기록 ${fmtHM(done.best)}`}
                   </p>
+                  {cs.cold && c.playable && (
+                    <p className={cs.warmOk ? "coldline ok" : "coldline no"}>
+                      정상부 {c.alt?.toLocaleString()} m 체감 새벽 {Math.round(cs.cold.dawn)}°C · 한낮 {Math.round(cs.cold.noon)}°C
+                      {cs.warmOk ? " · 지금 옷으로 괜찮음" : ` · 보온 부족 — ${warmthHint(cs.cold.need)} 필요 (지금 +${Math.round(ctx.warmth)}°C, 새벽엔 +${Math.round(cs.cold.need)}°C)`}
+                    </p>
+                  )}
                   <p className="req">
                     <span className={lock.levelOk ? "ok" : "no"}>레벨 {c.level}</span>
                     {c.tags.map((t) => (

@@ -65,6 +65,8 @@ export interface Gear {
   cost: number; // 첫 색상 가격 (포인트)
   effect: GearEffect;
   tags?: Tag[];
+  /** 보온값 (°C, v2.51): 입은 옷을 더해 '편한 체감 하한'을 낮춤 (climate.ts). 아래 WARMTH 표에서 넣음 */
+  warmth?: number;
   /** 배낭 용량(L) — 크기에 반영 */
   liters?: number;
   colors: Swatch[];
@@ -141,6 +143,11 @@ export const GEAR: Gear[] = [
     effect: { regen: 1.08, staminaMax: 5 }, colors: [sw(S.forest, "#e8e2cc"), sw(S.red, "#2a2c30"), sw(S.navy, "#c9d2e6")] },
   { id: "pat_nanopuff", slot: "jacket", brand: "Patagonia", name: "Nano Puff Jacket", kind: "puff", desc: "가벼운 보온 재킷. 산장 아침과 바람 부는 고개에서 체력을 지킨다.", level: 13, cost: 400,
     effect: { staminaMax: 15, regen: 1.05 }, colors: [sw(S.black, "#5a5e66"), sw(S.orange, "#2a2c30"), sw(S.sky, "#1d2a3a")] },
+  // v2.51 보온 단계: 바람막이 → 플리스 → 보온 재킷 → 원정대 다운 파카 (고산 다운 수트는 세트 의상)
+  { id: "tnf_denali", slot: "jacket", brand: "The North Face", name: "Denali Jacket", kind: "soft", desc: "두툼한 폴라 플리스. 쌀쌀한 가을 능선과 2,000~3,000 m 새벽에.", level: 3, cost: 150,
+    effect: { regen: 1.03 }, colors: [sw(S.black, "#5a5e66"), sw(S.red, "#2a2c30"), sw(S.khaki, "#2a2c30")] },
+  { id: "tnf_himalayan", slot: "jacket", brand: "The North Face", name: "Himalayan Parka", kind: "puff", desc: "원정대 다운 파카. 에베레스트 베이스캠프·4,000~5,500 m 고개의 새벽 영하 20 °C 바람을 견딘다. 낮은 곳에선 덥다.", level: 8, cost: 550,
+    effect: { staminaMax: 10 }, colors: [sw(S.red, "#2a2c30"), sw(S.yellow, "#2a2c30"), sw(S.black, "#5a5e66")] },
   { id: "arc_beta_ar", slot: "jacket", brand: "Arc'teryx", name: "Beta AR Jacket", kind: "shell", desc: "고어텍스 프로 하드쉘. 고산 날씨 변화에 대비하는 방수·투습 재킷.", level: 19, cost: 700,
     effect: { regen: 1.15, staminaMax: 10 }, colors: [sw(S.yellow, "#2a2c30"), sw(S.red, "#2a2c30"), sw(S.black, "#5a5e66"), sw(S.teal, "#2a2c30")] },
 
@@ -204,7 +211,7 @@ export const GEAR: Gear[] = [
       { id: "tweed", label: "트위드 브라운", c: "#6b5038", c2: "#e8e2cc" },
       { id: "navy", label: "네이비", c: "#2a3550", c2: "#d8a23a" },
     ] },
-  { id: "set_downsuit", slot: "outfit", brand: "", name: "고산 다운 수트", kind: "downsuit", desc: "8,000 m 원정대의 위아래 한 벌 거위털 수트와 털 후드. 겉모습만 바뀌고 능력치는 그대로.", level: 31, cost: 1400, effect: {},
+  { id: "set_downsuit", slot: "outfit", brand: "", name: "고산 다운 수트", kind: "downsuit", desc: "8,000 m 원정대의 위아래 한 벌 거위털 수트와 털 후드. 가장 따뜻함(보온 +40 °C) — 영하 30 °C 체감에도 걷지만 낮은 곳에선 몹시 덥다. 겉옷 능력치는 그대로.", level: 31, cost: 1400, effect: {},
     colors: [
       { id: "red", label: "레드", c: "#c8372d", c2: "#2a2c30" },
       { id: "yellow", label: "옐로", c: "#f2b830", c2: "#2a2c30" },
@@ -226,6 +233,17 @@ export const GEAR: Gear[] = [
   { id: "oakley_sutro", slot: "glasses", brand: "Oakley", name: "Sutro", kind: "wrap", desc: "넓은 일체형 렌즈의 스포츠 선글라스.", level: 3, cost: 120, effect: {},
     colors: [sw(S.black, "#c86a2a"), sw(S.white, "#4b6a8a")] },
 ];
+
+/**
+ * 보온값 (°C, v2.51 climate.ts): 티셔츠 한 장으로 걸을 때 편한 체감 하한 12 °C 에서 이만큼 더 내려감.
+ * 대략 의류 보온 단위(clo)와 등산 활동량을 감안한 게임용 값 — 바람막이 +4 · 플리스 +9 · 보온 재킷 +12 · 원정대 파카 +24 · 다운 수트 +40
+ */
+const WARMTH: Record<string, number> = {
+  windbreaker: 4, pat_houdini: 4, arc_gamma: 6, pat_torrentshell: 6, arc_beta_ar: 7, tnf_denali: 9, pat_nanopuff: 12, tnf_himalayan: 24,
+  ib_200oasis: 3, arc_toque: 2, pat_quandary_s: -2, arc_gamma_pant: 1, fjr_vidda: 1,
+  set_alpine: 6, set_poncho: 2, set_downsuit: 40,
+};
+for (const g of GEAR) if (WARMTH[g.id] !== undefined) g.warmth = WARMTH[g.id];
 
 export const GEAR_BY_ID = Object.fromEntries(GEAR.map((g) => [g.id, g])) as Record<string, Gear>;
 

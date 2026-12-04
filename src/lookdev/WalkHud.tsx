@@ -27,6 +27,15 @@ export function GuideToast() {
   );
 }
 
+/** 추위 상태 한마디 (v2.51 climate.ts) */
+const COLD_LABEL: Record<string, string> = {
+  ok: "",
+  chilly: " · 쌀쌀함",
+  cold: " · 추움: 체력 더 닳음",
+  danger: " · 저체온 위험: 더 못 오름",
+  hot: " · 더움: 옷을 가볍게",
+};
+
 export default function WalkHud({ route }: { route: RouteData }) {
   const s = useLookDev();
   const total = route.profile[route.profile.length - 1][0];
@@ -82,6 +91,14 @@ export default function WalkHud({ route }: { route: RouteData }) {
         <button onClick={s.restart}>처음부터</button>
         {lost && <button className="accent" onClick={s.resume}>코스로 복귀</button>}
         {!s.hud.onTrail && <span className="offtrail">등산로 밖 · 경험치 25% · 체력 소모</span>}
+        {s.hud.temp !== undefined && (
+          <span
+            className={`temp t-${s.hud.cold ?? "ok"}`}
+            title={`기온 ${Math.round(s.hud.temp)}°C (고도·시각 기준) · 바람 체감 ${Math.round(s.hud.feel ?? s.hud.temp)}°C · 입은 옷 보온 +${Math.round(s.hud.warmth ?? 0)}°C`}
+          >
+            {Math.round(s.hud.temp)}°C · 체감 {Math.round(s.hud.feel ?? s.hud.temp)}°C{COLD_LABEL[s.hud.cold ?? "ok"]}
+          </span>
+        )}
         <dl className="wstats">
           <div><dt>보행 시간</dt><dd>{formatClock(s.hud.trekSeconds)}</dd></div>
           <div><dt>거리</dt><dd>{(s.hud.d / 1000).toFixed(1)}/{route.stats.km.toFixed(1)}km</dd></div>

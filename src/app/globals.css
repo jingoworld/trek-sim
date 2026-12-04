@@ -380,6 +380,12 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 }
 
 .walkhud button.run { min-width: 76px; }
+.walkhud .temp { font-size: 11px; font-weight: 700; color: #e8eef5; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.1); white-space: nowrap; }
+.walkhud .temp.t-chilly { color: #bfe0ff; background: rgba(110,170,255,.16); }
+.walkhud .temp.t-cold { color: #8fc8ff; background: rgba(60,130,255,.25); }
+.walkhud .temp.t-danger { color: #fff; background: rgba(40,90,230,.75); animation: tempPulse 1.2s ease-in-out infinite; }
+.walkhud .temp.t-hot { color: #ffd2a0; background: rgba(255,120,40,.22); }
+@keyframes tempPulse { 50% { background: rgba(40,90,230,.4); } }
 .walkhud .offtrail { font-size: 11px; font-weight: 700; color: #ffb36b; padding: 3px 8px; border-radius: 6px; background: rgba(255,140,60,.15); }
 
 .worldclock {
@@ -824,3 +830,54 @@ input, textarea { -webkit-user-select: text; user-select: text; }
 .rc-mountains small { grid-column: 1 / -1; font-size: 11.5px; opacity: .7; line-height: 1.4; }
 .rc-mountains .cnt { grid-row: 1; grid-column: 2; font-size: 11.5px; color: #e0562a; font-weight: 700; }
 .rc-back { font: inherit; font-size: 12px; border: 0; background: none; color: #2f5e8a; cursor: pointer; padding: 0; margin-bottom: 2px; }
+.stage.mobile-walk .walkhud .temp.t-ok { display: none; }
+
+/* v2.51 다녀온 코스 · 갈 수 있는 코스 · 정상부 추위 */
+.courses li.done { border-color: #7cc6a4; background: #f2fbf6; }
+.done-badge { display: inline-block; margin-left: 6px; font-size: 11px; font-weight: 800; color: #fff; background: #3c9a6c; border-radius: 999px; padding: 1px 8px; vertical-align: 2px; }
+.courses .coldline { font-size: 12px; font-weight: 600; opacity: 1; }
+.courses .coldline.ok { color: #3b6a8f; }
+.courses .coldline.no { color: #c0392b; }
+.sheet h2 .sum { display: inline-block; margin-left: 10px; font-size: 12px; font-weight: 700; opacity: .65; }
+.glabel .gcnt { margin-left: 5px; font-size: 10px; font-weight: 800; color: #fff; background: #ff7a35; border-radius: 999px; padding: 0 6px; text-shadow: none; }
+.glabel .gcnt.zero { background: rgba(120,128,140,.85); }
+.glabel .gcnt.all { background: #3c9a6c; }
+.glabel .gcnt.none { display: none; }
+.region-chips button small.avail { opacity: 1; background: rgba(255,255,255,.22); border-radius: 999px; padding: 1px 6px; }
+.region-chips button small.avail.all { background: #3c9a6c; }
+.region-chips button small.avail.zero { opacity: .6; }
+.region-card .rc-mine { margin-top: 6px; font-size: 13px; opacity: 1; }
+.region-card .rc-mine .open, .rc-mountains em.open { color: #2f7d4f; font-style: normal; font-weight: 800; }
+.region-card .rc-mine .zero, .rc-mountains em.zero { color: #9a5a3a; font-style: normal; font-weight: 800; }
+.rc-courses li.done .st { color: #2f7d4f; opacity: 1; font-weight: 800; }
+.rc-courses li.open .st { color: #2f7d4f; opacity: 1; font-weight: 700; }
+.rc-courses li.locked { opacity: .55; }
+.rc-courses li.locked .st { color: #9a5a3a; opacity: 1; font-weight: 700; }
+.rc-courses .cold { font-style: normal; color: #3b7bd0; }
+.avail-btn {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: 100px; z-index: 11; font: inherit; font-size: 13px; font-weight: 800;
+  color: #fff; background: #2f7d4f; border: 0; border-radius: 999px; padding: 8px 16px; cursor: pointer; box-shadow: 0 6px 18px rgba(0,0,0,.35);
+}
+.avail-panel {
+  position: absolute; left: 50%; transform: translateX(-50%); bottom: 146px; z-index: 21; width: min(460px, calc(100vw - 32px)); max-height: 56vh; overflow-y: auto;
+  background: #faf6ec; color: #2b2f38; border-radius: 16px; padding: 16px 16px 12px; box-shadow: 0 20px 60px rgba(0,0,0,.45);
+}
+.avail-panel .x { position: absolute; top: 10px; right: 10px; width: 30px; height: 30px; border-radius: 9px; border: 0; background: rgba(0,0,0,.06); font: inherit; cursor: pointer; }
+.avail-panel h2 { font-size: 18px; margin: 0 0 2px; }
+.avail-panel .sub { font-size: 12px; opacity: .65; margin-bottom: 8px; }
+.avail-panel section { margin-top: 8px; }
+.avail-panel .rg { font: inherit; font-weight: 800; font-size: 14px; border: 0; background: none; padding: 2px 0; cursor: pointer; color: #c2561c; }
+.avail-panel .rg small { font-weight: 600; color: #2b2f38; opacity: .55; margin-left: 4px; }
+.avail-panel ul { list-style: none; display: flex; flex-direction: column; gap: 4px; margin: 4px 0 0; }
+.avail-panel li { display: flex; gap: 8px; align-items: center; font-size: 13px; }
+.avail-panel li .nm { flex: 1; font-weight: 600; }
+.avail-panel li.done .nm { color: #2f7d4f; }
+.avail-panel li .st { font-weight: 800; color: #2f7d4f; }
+.avail-panel .next h3 { font-size: 13px; margin: 6px 0 2px; opacity: .7; }
+.avail-panel .next .lv { font-size: 11px; font-weight: 800; background: #e8dfcc; border-radius: 6px; padding: 1px 6px; }
+.avail-panel .next .st { font-weight: 600; opacity: .6; color: inherit; }
+.rc-courses li.prep { opacity: .5; }
+@media (max-width: 760px) {
+  .avail-btn { left: 12px; transform: none; bottom: calc(146px + env(safe-area-inset-bottom)); font-size: 12px; padding: 7px 12px; }
+  .avail-panel { bottom: calc(190px + env(safe-area-inset-bottom)); max-height: 52vh; }
+}

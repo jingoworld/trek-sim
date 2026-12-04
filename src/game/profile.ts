@@ -4,21 +4,37 @@ import { createJSONStorage, persist, type StateStorage } from "zustand/middlewar
 import { gearOf, LEGACY_GEAR, parseRef, STARTER, STARTER_OWNED, type Course, type Gear, type Slot, type Tag } from "./catalog";
 import type { Appearance } from "./appearance";
 
-// ---------- 레벨 (v2.37 재설계: 레벨 200 = 코스 3배 × 정·역방향 × 5회) ----------
+// ---------- 레벨 (v2.51 재설계: 레벨업 간격을 고르게, 만렙 경험치 약 1/5) ----------
 /**
- * 근거 (README v2.37 표): 지금 걸을 수 있는 코스 82개의 정·역방향 1회 평균 보상 ≈ 2,200 XP
- * (거리 10 m 당 1 + 오른 고도 1 m 당 1 + 체크포인트 30 + 완주 300).
- * 코스가 3배(246개)로 늘었다고 보고 정·역방향 × 5회 = 2,460회 × 2,200 ≈ 541만 + 지역 도장 ≈ 3만 → 544만 XP 에서 레벨 200.
- * 곡선은 2차식(초반은 빨리, 뒤로 갈수록 한 레벨이 길게). 200 위로도 같은 식으로 계속 오르고, 능력치만 조금씩 오른다.
+ * 진우님 피드백 (v2.51): "레벨 오르는 재미가 필요, 만렙 필요 경험치도 절반 이하로".
+ * 예전(v2.37)은 2차식 누적 곡선으로 레벨 200 = 544만 XP — 초반은 코스 하나에 여러 레벨이 오르다가
+ * 레벨 100 근처에서는 한 레벨에 코스 25개(약 5.5만 XP)가 필요해 지루했음.
+ * 이제 '다음 레벨까지 필요한 경험치'를 직접 정함: 레벨 L → L+1 = 250 + 55·(L−1) XP.
+ *   Lv1→2 250 (약 2.5 km) · Lv10→11 745 · Lv50→51 2,945 (코스 1~1.5개) · Lv100→101 5,695 (약 2.5개) · Lv199→200 11,140 (약 5개)
+ *   누적: Lv10 4,230 · Lv20 14,155 · Lv50 76,930 · Lv100 291,555 · Lv200 1,133,305 (예전 544만의 21 %)
+ * 코스 한 번(정·역 평균) ≈ 2,200 XP (거리 10 m 당 1 + 오른 고도 1 m 당 1 + 체크포인트 30 + 완주 300).
+ * 200 위로도 같은 식으로 계속 오르고, 능력치만 조금씩 오른다.
  */
 export const STAT_CAP_LEVEL = 200;
-export const XP_AT_CAP = 5_440_000;
+const LV_BASE = 250;
+const LV_STEP = 55;
 /** 화면·계산 안전용 상한 (사실상 끝없음) */
 export const MAX_LEVEL = 999;
+/** 레벨 L → L+1 에 필요한 경험치 */
+export const xpForNext = (L: number) => LV_BASE + LV_STEP * (Math.max(1, L) - 1);
 /** 레벨 L 에 도달하는 데 필요한 누적 경험치 */
-export const xpToReach = (L: number) => Math.round(XP_AT_CAP * Math.pow(Math.max(0, L - 1) / (STAT_CAP_LEVEL - 1), 2));
+export const xpToReach = (L: number) => {
+  const n = Math.max(0, L - 1);
+  return LV_BASE * n + (LV_STEP * n * (n - 1)) / 2;
+};
+/** 레벨 200 누적 경험치 (참고·안내용) */
+export const XP_AT_CAP = xpToReach(STAT_CAP_LEVEL);
 export function levelFromXp(xp: number) {
-  let L = Math.max(1, Math.min(MAX_LEVEL, 1 + Math.floor((STAT_CAP_LEVEL - 1) * Math.sqrt(Math.max(0, xp) / XP_AT_CAP))));
+  // (LV_STEP/2)·n² + (LV_BASE − LV_STEP/2)·n − xp = 0 의 근 → n = L − 1
+  const A = LV_STEP / 2;
+  const B = LV_BASE - LV_STEP / 2;
+  const n = (-B + Math.sqrt(B * B + 4 * A * Math.max(0, xp))) / (2 * A);
+  let L = Math.max(1, Math.min(MAX_LEVEL, 1 + Math.floor(n)));
   while (L < MAX_LEVEL && xpToReach(L + 1) <= xp) L++;
   while (L > 1 && xpToReach(L) > xp) L--;
   return L;
@@ -69,31 +85,11 @@ export interface Stats {
   light: number; // 0 없음, 1 헤드랜턴, 2 강력
   /** 고소 적응 (v2.21 레벨 능력): 해발 3,000 m 위 오르막에서 더 드는 체력을 줄이는 비율 0~1 */
   acclim: number;
-  /** 등산로 밖에서 오를 수 있는 최대 경사 (rise/run, v2.30 레벨 능력). 신발 한계(slopeLimit)와 둘 중 작은 값 */
-  offSlope: number;
   /** 패러글라이딩 가능 (v2.30, GLIDE_LEVEL 능력) */
   glide: boolean;
   tags: Set<Tag>;
 }
 
-/**
- * 등산로 밖 오르막 한계 각도 (v2.30 진우님 결정 '레벨별 오를 수 있는 각도 제한, 루트 외에서').
- * 길 위는 정비된 노면이라 신발 한계만, 길 밖(풀밭·너덜·바위)은 레벨이 오를수록 더 가파른 곳까지.
- * 참고: CAI 일반 등산로(E)는 대개 25° 안쪽, 숙련자 길(EE)의 너덜·풀 비탈은 30~35°, 40° 넘으면 손을 써야 하는 바위(등반)
- */
-export const OFF_TRAIL_DEG: [number, number][] = [
-  [1, 25],
-  [8, 28],
-  [17, 32],
-  [26, 35],
-  [34, 38],
-  [43, 40],
-];
-export function offTrailDeg(level: number) {
-  let d = OFF_TRAIL_DEG[0][1];
-  for (const [lv, deg] of OFF_TRAIL_DEG) if (level >= lv) d = deg;
-  return d;
-}
 export const GLIDE_LEVEL = 17;
 /** 고소 적응 Ⅰ·Ⅱ 레벨 (v2.37: 예전 10·20 → 17·34) */
 export const ACCLIM_LEVELS = [17, 34] as const;
@@ -121,7 +117,6 @@ export function computeStats(level: number, equipped: Record<Slot, string>, mast
     regen: 1,
     light: 0,
     acclim: level >= ACCLIM_LEVELS[1] ? 0.75 : level >= ACCLIM_LEVELS[0] ? 0.5 : 0,
-    offSlope: Math.tan((offTrailDeg(level) * Math.PI) / 180),
     glide: level >= GLIDE_LEVEL || DEV_MODE,
     tags: new Set(),
   };

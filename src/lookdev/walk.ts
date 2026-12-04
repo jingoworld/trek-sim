@@ -3,13 +3,42 @@ import type { RouteData } from "./terrainData";
 
 /**
  * 코스 보행 모델.
- * 걷는 속도는 Tobler 등산 함수 v = 6·exp(-3.5·|경사 + 0.05|) km/h 에
- * 단체 트레킹 보정(0.85)을 곱해 쓴다 → 평지 약 4.3 km/h, 오르막·급내리막에서 느려짐.
+ * 걷는 속도 (v2.51): 오르막은 스위스 도보여행 안내판 시간 계산(경사별 km 당 시간), 내리막은 Tobler 등산 함수
+ * v = 6·exp(-3.5·|경사 + 0.05|) km/h × 단체 트레킹 보정 0.85 → 평지 약 4.2 km/h (toblerKmh 참고).
  */
 export const PACE_FACTOR = 0.85;
 
+/**
+ * v2.51 (진우님 '경사가 높아질수록 오르는 속도가 현저히 느려짐 — 암벽이 아니면 현실과 다름'):
+ * Tobler 식은 오르막에서 너무 빨리 느려짐 (경사 0.5 에서 0.74 km/h, 45° 계단 0.13 km/h = 수직 130 m/h).
+ * 오르막은 스위스 도보여행 안내판 시간 계산의 경사별 km 당 시간(근사값)으로:
+ *   평지 14.3분(4.2 km/h) · +10 % 18분 · +20 % 24분 · +30 % 31.6분 · +40 % 40.4분 · +50 % 50분(1.2 km/h = 수직 600 m/h)
+ * 그보다 가파르면(돌계단·철계단) 수직 600 m/h 를 유지 → 45° 0.6 km/h. 내리막은 Tobler(단체 보정 0.85) 그대로,
+ * 급한 내리막만 수직 850 m/h 를 바닥으로.
+ */
+const UP_KMH: [number, number][] = [
+  [0, 4.2],
+  [0.1, 60 / 18],
+  [0.2, 60 / 24],
+  [0.3, 60 / 31.6],
+  [0.4, 60 / 40.4],
+  [0.5, 1.2],
+];
+const V_UP_STEEP = 0.6; // km/h 수직 (경사 0.5 넘는 곳)
+const V_DOWN = 0.85; // km/h 수직 (급한 내리막 바닥)
 export function toblerKmh(slope: number) {
-  return 6 * Math.exp(-3.5 * Math.abs(slope + 0.05)) * PACE_FACTOR;
+  if (slope >= 0) {
+    if (slope >= 0.5) return V_UP_STEEP / slope;
+    for (let i = 1; i < UP_KMH.length; i++) {
+      const [s1, v1] = UP_KMH[i];
+      if (slope <= s1) {
+        const [s0, v0] = UP_KMH[i - 1];
+        return v0 + ((v1 - v0) * (slope - s0)) / (s1 - s0);
+      }
+    }
+  }
+  const tobler = 6 * Math.exp(-3.5 * Math.abs(slope + 0.05)) * PACE_FACTOR;
+  return Math.max(tobler, slope < -0.1 ? V_DOWN / -slope : 0);
 }
 
 /**

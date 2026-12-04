@@ -22,6 +22,11 @@ export interface WalkHud {
   stamina: number; // 0~1
   exhausted: boolean;
   onTrail: boolean;
+  /** 기온·체감 온도 (°C), 추위 상태, 입은 옷 보온값 (v2.51 climate.ts) */
+  temp?: number;
+  feel?: number;
+  cold?: "ok" | "chilly" | "cold" | "danger" | "hot";
+  warmth?: number;
 }
 
 /** 상호작용 대상: 이정표(체크포인트·갈림길) 또는 산장 */
