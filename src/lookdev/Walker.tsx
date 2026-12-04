@@ -28,7 +28,7 @@ import { touchInput } from "./touchInput";
 import { getGround } from "./ground";
 import { atmo, seeThrough } from "./materials";
 import { waterLevel, type TerrainData } from "./terrainData";
-import { buildRouteModel, ferrataSpeed, formatClock, locate, nearestD, toblerKmh, walkState, type RouteModel } from "./walk";
+import { buildRouteModel, ferrataSpeed, formatClock, locate, nearestD, toblerKmh, walkKeep, walkState, type RouteModel } from "./walk";
 
 // 걸음 주기 길이는 경사에 따라 (slopeGait.cycleLength: 평지 1.44 m, 오르막 짧게, 내리막 짧고 잦게)
 const MAX_ANIM_HZ = 2.0; // 다리 주기 상한 (초당 두 걸음 주기 = 빠른 걸음)
@@ -269,6 +269,25 @@ export default function Walker({ data }: { data: TerrainData }) {
   // 걷기 모드 시작 / 처음부터
   useEffect(() => {
     if (mode !== "walk") return;
+    const st0 = useLookDev.getState();
+    const keep = walkKeep.snap;
+    walkKeep.snap = null;
+    if (keep && Date.now() - keep.at < 60000 && keep.region === st0.region && keep.course === st0.course && keep.reverse === st0.reverse) {
+      // 스타일·화질을 바꿔 화면만 새로 만든 경우: 걷던 자리에서 그대로 이어 감
+      walkState.pos.set(keep.x, keep.y, keep.z);
+      walkState.heading = keep.heading;
+      walkState.d = keep.d;
+      walkState.trekSeconds = keep.trekSeconds;
+      walkState.lastCheckpoint = keep.lastCheckpoint;
+      nextJunction.current = 0;
+      finished.current = keep.finished;
+      glide.current = newGlide();
+      fly.current = newFly();
+      stamina.current = keep.stamina;
+      exhausted.current = false;
+      camera.near = 0.3;
+      cameraBehind();
+    } else {
     // 출발: 산장 건물을 벗어난 코스 30 m 지점, 진행 방향을 보고 선다
     const r = routeAt(START_D);
     walkState.pos.copy(r.p);
@@ -289,7 +308,17 @@ export default function Walker({ data }: { data: TerrainData }) {
     cameraBehind();
     useProfile.getState().visit(useLookDev.getState().course, checkpoints[0].name);
     checkpointToast(0, " — 조작: W A S D 걷기 · Shift 빠르게 · 화면을 클릭하면 마우스로 시점 회전, 휠로 줌 · Alt 커서 보이기 · C 카메라 뒤로 · 초록 화살표를 따라가세요.");
+    }
     return () => {
+      // 걷는 중에 화면만 새로 만드는 경우(스타일·화질 바꾸기 → Canvas 다시 만듦): 자리 보관
+      const now = useLookDev.getState();
+      if (now.mode === "walk" && now.restartToken === restartToken && now.screen === "region") {
+        walkKeep.snap = {
+          at: Date.now(), region: now.region, course: now.course, reverse: now.reverse,
+          d: walkState.d, x: walkState.pos.x, y: walkState.pos.y, z: walkState.pos.z, heading: walkState.heading,
+          trekSeconds: walkState.trekSeconds, lastCheckpoint: walkState.lastCheckpoint, stamina: stamina.current, finished: finished.current,
+        };
+      }
       // 아직 반영 안 된 걸음은 저장
       const acc = walkAcc.current;
       if (acc.m > 0) useProfile.getState().addWalk(acc.m, acc.up, acc.off / acc.m);

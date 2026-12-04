@@ -329,6 +329,9 @@ ${opts.tree ? "        rad = max(rad, uSeeTree * mix(0.45, 1.0, t));" : ""}
           float aboveU = vWPos.y - (uSeeA.y + ab.y * clamp(tu, 0.0, 1.0));
           // tu < 0 = 카메라 뒤쪽(시선 반대편)은 자르지 않음 — 1인칭처럼 카메라·캐릭터가 거의 겹치면 시선이 뒤집혀 앞산이 뚫리던 오류 (v2.38)
           fade = smoothstep(0.0, 0.03, tu) * (1.0 - smoothstep(0.84, 0.93, tu)) * smoothstep(-0.8, 0.2, aboveU);
+          // 시선에서 옆으로 먼 것(길 옆 산비탈 등)은 자르지 않음 (v2.40: 옆 산이 뚫려 보이던 문제) — 시선 둘레 관(카메라 쪽 2 m → 캐릭터 쪽 5 m)만
+          float latR = mix(2.0, 5.0, clamp(tu, 0.0, 1.0));
+          fade *= 1.0 - smoothstep(latR * 0.6, latR, d);
           // 카메라가 산 속에 있을 때 보이는 땅·물체의 뒷면(밑면)도 캐릭터 앞쪽이면 잘라 냄
           if (!gl_FrontFacing) fade = max(fade, smoothstep(0.0, 0.03, tu) * (1.0 - smoothstep(0.84, 0.93, tu)));
         }

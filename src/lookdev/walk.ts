@@ -114,3 +114,24 @@ export function fastTravelTo(d: number, checkpoint: number) {
   walkState.d = d;
   walkState.lastCheckpoint = checkpoint;
 }
+
+/**
+ * 스타일·화질을 바꾸면 화면(Canvas)을 새로 만들면서 Walker 도 다시 시작됨 (v2.40):
+ * 그때 걷던 자리·시간·체력을 잠깐 보관했다가 그대로 이어 감 (처음으로 돌아가지 않게)
+ */
+export interface WalkSnapshot {
+  at: number;
+  region: string;
+  course: string;
+  reverse: boolean;
+  d: number;
+  x: number;
+  y: number;
+  z: number;
+  heading: number;
+  trekSeconds: number;
+  lastCheckpoint: number;
+  stamina: number;
+  finished: boolean;
+}
+export const walkKeep: { snap: WalkSnapshot | null } = { snap: null };

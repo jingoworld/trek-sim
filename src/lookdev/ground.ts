@@ -180,7 +180,47 @@ export class Ground {
     const c = this.nearest(x, z);
     if (!c) return t;
     const w = this.weight(c.i, c.lateral);
-    return w > 0 ? t + (c.bed - t) * w : t;
+    const h = w > 0 ? t + (c.bed - t) * w : t;
+    return this.kind[c.i] === 0 ? Math.max(h, this.overlapTop(x, z, t)) : h;
+  }
+
+  /**
+   * 여러 코스 노면이 겹치는 곳(산장 앞 출발점 등, v2.40): 코스마다 다듬은 노면 높이가 조금씩 달라(최대 0.6 m 남짓)
+   * 화면에는 가장 높은 노면이 보이는데 캐릭터는 가장 가까운 코스 노면을 밟아 땅에 묻혀 보였음 → 겹친 일반 노면 중 가장 높은 면
+   */
+  private overlapTop(x: number, z: number, t: number) {
+    const ca = Math.floor(x / 8);
+    const cb = Math.floor(z / 8);
+    const bestI = new Map<number, number>();
+    const bestD = new Map<number, number>();
+    for (let a = -1; a <= 1; a++)
+      for (let b = -1; b <= 1; b++) {
+        const arr = this.hash.get(this.key(ca + a, cb + b));
+        if (!arr) continue;
+        for (const i of arr) {
+          const d = (this.cx[i] - x) ** 2 + (this.cz[i] - z) ** 2;
+          const s = this.sec[i];
+          if (d < (bestD.get(s) ?? Infinity)) {
+            bestD.set(s, d);
+            bestI.set(s, i);
+          }
+        }
+      }
+    let top = -Infinity;
+    for (const [si, i] of bestI) {
+      if (this.kind[i] !== 0) continue;
+      const dx = x - this.cx[i];
+      const dz = z - this.cz[i];
+      const along = dx * this.tx[i] + dz * this.tz[i];
+      const lateral = -dx * this.tz[i] + dz * this.tx[i];
+      const sec = this.sections[si];
+      const j = Math.min(sec.end - 1, Math.max(sec.start, i + (along >= 0 ? 1 : -1)));
+      const f = Math.min(1, Math.abs(along) / STEP);
+      const bed = this.bed[i] + (this.bed[j] - this.bed[i]) * f;
+      const w = bedWeight(lateral);
+      if (w > 0) top = Math.max(top, t + (bed - t) * w);
+    }
+    return top;
   }
 
   /** 지표면 높이 (터널 위에서는 산 표면) — 카메라용 */
@@ -189,7 +229,8 @@ export class Ground {
     const c = this.nearest(x, z);
     if (!c) return t;
     const w = this.weight(c.i, c.lateral, true);
-    return w > 0 ? t + (c.bed - t) * w : t;
+    const h = w > 0 ? t + (c.bed - t) * w : t;
+    return this.kind[c.i] === 0 ? Math.max(h, this.overlapTop(x, z, t)) : h;
   }
 
   /** 카메라용 지면: 터널 중심 ±3 m 안은 터널 바닥, 그 밖은 산 표면 */
