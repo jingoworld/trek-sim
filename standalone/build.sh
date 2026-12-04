@@ -5,6 +5,12 @@ cd "$(dirname "$0")/.."
 rm -rf standalone/dist && mkdir -p standalone/dist/terrain standalone/dist/globe
 npx esbuild standalone/main.tsx --bundle --minify --format=iife --target=es2020 \
   --jsx=automatic --define:process.env.NODE_ENV='"production"' --outfile=standalone/dist/app.js
+# 두드림 온라인 (/dodream/, 2026-12-04): 따로 묶어 본편 app.js 크기에 영향 없음. CSS 모듈은 app.css 로
+mkdir -p standalone/dist/dodream
+npx esbuild standalone/dodream.tsx --bundle --minify --format=iife --target=es2020 \
+  --jsx=automatic --define:process.env.NODE_ENV='"production"' --loader:.module.css=local-css \
+  --outfile=standalone/dist/dodream/app.js
+cp standalone/dodream.html standalone/dist/dodream/index.html
 cp standalone/index.html standalone/dist/
 cp standalone/_headers standalone/404.html standalone/manifest.webmanifest standalone/dist/  # Cloudflare Pages: 캐시 헤더 · 없는 파일은 404 · 홈 화면 앱 (v2.38)
 cp -r standalone/icons standalone/dist/

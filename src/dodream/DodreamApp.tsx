@@ -1,0 +1,142 @@
+"use client";
+
+import { Canvas } from "@react-three/fiber";
+import { useEffect, useRef, useState } from "react";
+import { setRegionConfig, getRegion } from "../lookdev/region";
+import { loadTerrain, type TerrainData } from "../lookdev/terrainData";
+import { atmo, setRenderStyle, setShaderOctaves } from "../lookdev/materials";
+import { STYLE_SPEC, type RenderStyle } from "../lookdev/style";
+import { QUALITY, type Quality } from "../lookdev/quality";
+import { isTouchDevice } from "../lookdev/touchInput";
+import { useLookDev } from "../lookdev/store";
+import { toonChar } from "../shaders/toonCharacter";
+import { setSablePalette } from "../shaders/sableTerrain";
+import { ACT1 } from "./acts";
+import { buildSection, game } from "./game";
+import { QUARTER, camState } from "./camera/quarterCamera";
+import { bindKeyboard, input } from "./input";
+import DodreamScene from "./DodreamScene";
+import Hud from "./ui/Hud";
+import TouchControls from "./ui/TouchControls";
+import css from "./dodream.module.css";
+
+/**
+ * 두드림 온라인 (부제: 트레일 탈환) — M0 뼈대.
+ * 액트 1 · 1-1 북한산 우이동 → 백운대 구간에서 변이 다람쥐를 정화한다.
+ * 진고월드 본편과 게임 내용(캐릭터·레벨·저장)은 완전히 분리, 지형 엔진만 공유.
+ */
+const SECTION = ACT1.sections[0];
+
+// 개발용(?dev): 자동 테스트·콘솔에서 게임 상태와 입력을 만질 수 있게
+if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("dev")) Object.assign(globalThis, { __dd: game, __ddInput: input });
+
+function devParam(k: string) {
+  const p = new URLSearchParams(window.location.search);
+  return p.has("dev") ? p.get(k) : null;
+}
+
+export default function DodreamApp() {
+  const [touch] = useState(isTouchDevice);
+  // 화질·스타일: 본편 설정을 읽지 않고 기기 기준 (휴대폰 하급·표준, PC 상급·애니)
+  // (?dev&q=low&style=lite 로 바꿔 볼 수 있음 — 자동 테스트용)
+  const [quality] = useState<Quality>(() => (devParam("q") as Quality) ?? (isTouchDevice() ? "low" : "high"));
+  const [style] = useState<RenderStyle>(() => (devParam("style") as RenderStyle) ?? (isTouchDevice() ? "lite" : "sable"));
+  const q = QUALITY[quality];
+  const [data, setData] = useState<TerrainData | null>(null);
+  const stage = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let alive = true;
+    setRegionConfig(SECTION.regionId);
+    setShaderOctaves(q.fbmOctaves);
+    setRenderStyle(style);
+    const ss = STYLE_SPEC[style];
+    toonChar.uInkWidth.value = ss.charInk;
+    toonChar.uHullOn.value = ss.charInk > 0 ? 1 : 0;
+    toonChar.uInkColorC.value.set(ss.ink);
+    const r = getRegion();
+    atmo.uFogBase.value = r.shader.fogBase;
+    setSablePalette(r.shader.palette, r.shader.peakH, r.shader.rockSlope, r.shader.snowLine, r.shader.fogBase);
+    // M0: 늘 맑은 오전 (월드 시계는 본편과 같은 '실제 6시간 = 하루' — 밤 전투는 나중에)
+    useLookDev.getState().jumpTo(10);
+    loadTerrain(q.decimate, q.heroTerrain).then((raw) => {
+      if (!alive) return;
+      const course = raw.features.courses[SECTION.courseId];
+      const d: TerrainData = { ...raw, features: { ...raw.features, route: course, junctions: course.junctions } };
+      const w = buildSection(d, SECTION);
+      camState.yaw = camState.yawWant = w.startHeading + Math.PI; // 주인공 뒤에서 가는 방향을 보게
+      camState.snapped = false;
+      setData(d);
+    });
+    return () => {
+      alive = false;
+      game.world = null;
+    };
+  }, [q, style]);
+
+  useEffect(() => bindKeyboard(), []);
+
+  // 캔버스 위 마우스·손가락 (조이스틱·버튼은 TouchControls 가 따로)
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const setPos = (e: PointerEvent) => {
+      const r = el.getBoundingClientRect();
+      input.pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
+      input.pointer.y = -((e.clientY - r.top) / r.height) * 2 + 1;
+    };
+    const down = (e: PointerEvent) => {
+      if (e.target !== el.querySelector("canvas")) return;
+      if (e.button === 2) return;
+      setPos(e);
+      input.pointer.down = true;
+      input.pointer.pressed = true;
+    };
+    const move = (e: PointerEvent) => {
+      setPos(e);
+      input.pointer.inside = e.target === el.querySelector("canvas");
+    };
+    const up = () => (input.pointer.down = false);
+    const wheel = (e: WheelEvent) => {
+      input.zoom += e.deltaY;
+      e.preventDefault();
+    };
+    const ctx = (e: MouseEvent) => e.preventDefault();
+    el.addEventListener("pointerdown", down);
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("contextmenu", ctx);
+    return () => {
+      el.removeEventListener("pointerdown", down);
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      el.removeEventListener("wheel", wheel);
+      el.removeEventListener("contextmenu", ctx);
+    };
+  }, []);
+
+  return (
+    <div className={css.stage} ref={stage}>
+      {data ? (
+        <Canvas
+          shadows="percentage"
+          flat
+          dpr={[1, q.dprMax]}
+          gl={{ antialias: q.antialias, powerPreference: "high-performance" }}
+          camera={{ fov: QUARTER.fov, near: 0.5, far: 60000, position: [0, 3000, 0] }}
+        >
+          <DodreamScene data={data} q={q} style={style} touch={touch} />
+        </Canvas>
+      ) : (
+        <div className={css.loading}>
+          <b>두드림 온라인</b>
+          <span>트레일 탈환</span>
+          <p>북한산 지형 불러오는 중…</p>
+        </div>
+      )}
+      {data && <Hud section={`${ACT1.title} · ${SECTION.id} ${SECTION.title}`} town={SECTION.town} touch={touch} />}
+      {data && touch && <TouchControls />}
+    </div>
+  );
+}
