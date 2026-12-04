@@ -1,0 +1,180 @@
+{
+ "origin": {
+  "lat": 33.36167,
+  "lon": 126.52917,
+  "name": "Hallasan"
+ },
+ "source": "Copernicus GLO-30 DEM (ESA) - towers re-sculpted to real summit heights",
+ "near": {
+  "width": 1179,
+  "height": 962,
+  "x0": -8299.065503004007,
+  "z0": -7578.59840121799,
+  "cell": 15.0
+ },
+ "far": {
+  "width": 640,
+  "height": 399,
+  "x0": -38081.51431943724,
+  "z0": -26433.59222833657,
+  "cell": 125.25873426317054
+ },
+ "landmarks": [
+  {
+   "name": "Seongpanak Visitor Center",
+   "kind": "poi",
+   "lat": 33.38497,
+   "lon": 126.61914,
+   "x": 8373.5,
+   "z": -2584.2,
+   "y": 754.0
+  },
+  {
+   "name": "Sokbat Shelter",
+   "kind": "hut",
+   "lat": 33.38014,
+   "lon": 126.58121,
+   "x": 4843.4,
+   "z": -2048.5,
+   "y": 1089.1
+  },
+  {
+   "name": "Jindallaebat Shelter",
+   "kind": "hut",
+   "lat": 33.36972,
+   "lon": 126.55559,
+   "x": 2458.9,
+   "z": -892.8,
+   "y": 1489.9
+  },
+  {
+   "name": "Hallasan Summit",
+   "kind": "peak",
+   "lat": 33.36094,
+   "lon": 126.53568,
+   "x": 605.9,
+   "z": 81.0,
+   "y": 1947.0
+  },
+  {
+   "name": "Gwaneumsa Trailhead",
+   "kind": "poi",
+   "lat": 33.42154,
+   "lon": 126.55024,
+   "x": 1961.0,
+   "z": -6640.3,
+   "y": 581.2
+  },
+  {
+   "name": "Tamna Valley",
+   "kind": "poi",
+   "lat": 33.40015,
+   "lon": 126.53974,
+   "x": 983.8,
+   "z": -4267.9,
+   "y": 899.2
+  },
+  {
+   "name": "Samgakbong Shelter",
+   "kind": "hut",
+   "lat": 33.37678,
+   "lon": 126.53068,
+   "x": 140.5,
+   "z": -1675.9,
+   "y": 1509.8
+  },
+  {
+   "name": "Yeongsil Rest Area",
+   "kind": "poi",
+   "lat": 33.34831,
+   "lon": 126.49657,
+   "x": -3034.1,
+   "z": 1481.8,
+   "y": 1226.6
+  },
+  {
+   "name": "Byeongpung Rock",
+   "kind": "poi",
+   "lat": 33.35922,
+   "lon": 126.50175,
+   "x": -2552.0,
+   "z": 271.7,
+   "y": 1603.9
+  },
+  {
+   "name": "Witseoreum Shelter",
+   "kind": "hut",
+   "lat": 33.36189,
+   "lon": 126.51735,
+   "x": -1100.1,
+   "z": -24.4,
+   "y": 1663.2
+  },
+  {
+   "name": "Eorimok",
+   "kind": "poi",
+   "lat": 33.39217,
+   "lon": 126.49508,
+   "x": -3172.8,
+   "z": -3382.8,
+   "y": 964.5
+  },
+  {
+   "name": "Sajebi Hill",
+   "kind": "peak",
+   "lat": 33.37498,
+   "lon": 126.49733,
+   "x": -2963.4,
+   "z": -1476.2,
+   "y": 1431.0
+  },
+  {
+   "name": "Manse Hill",
+   "kind": "peak",
+   "lat": 33.36819,
+   "lon": 126.50602,
+   "x": -2154.6,
+   "z": -723.1,
+   "y": 1608.1
+  },
+  {
+   "name": "Witseoreum",
+   "kind": "peak",
+   "lat": 33.36073,
+   "lon": 126.52103,
+   "x": -757.6,
+   "z": 104.3,
+   "y": 1745.6
+  },
+  {
+   "name": "Saraoreum",
+   "kind": "peak",
+   "lat": 33.3719,
+   "lon": 126.57098,
+   "x": 3891.3,
+   "z": -1134.6,
+   "y": 1331.0
+  },
+  {
+   "name": "Samgakbong",
+   "kind": "peak",
+   "lat": 33.37381,
+   "lon": 126.52653,
+   "x": -245.7,
+   "z": -1346.5,
+   "y": 1702.8
+  },
+  {
+   "name": "Hallasan Summit",
+   "kind": "peak",
+   "lat": 33.36094,
+   "lon": 126.53568,
+   "x": 605.9,
+   "z": 81.0,
+   "y": 1947.0
+  }
+ ],
+ "veg": {
+  "res": 10.0
+ }
+}

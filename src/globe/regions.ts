@@ -8,7 +8,18 @@ export interface Region {
   active: boolean; // 지금 들어갈 수 있는가
   desc: string;
   highlight: string; // 대표 코스
+  /** 나라 묶음 (v2.44): 같은 묶음의 지역은 지구본에 나라 하나로 보이고, 누르면 산(지역)을 고름 */
+  group?: string;
 }
+
+/** 나라 묶음 (v2.44): 지구본 점·목록에는 이것 하나만 */
+export const GROUPS: Record<string, Region> = {
+  korea: {
+    id: "korea", name: "대한민국", country: "국립공원 명산", lat: 36.3, lon: 127.6, active: true,
+    desc: "희끗한 화강암 암봉의 북한산, 공룡능선·울산바위의 설악산, 백록담이 있는 한라산, 남한 내륙 최고봉 천왕봉의 지리산. 우리나라 국립공원 명산을 코스별로 걷습니다.",
+    highlight: "북한산 백운대 · 설악산 대청봉 · 한라산 백록담 · 지리산 천왕봉",
+  },
+};
 
 export const REGIONS: Region[] = [
   { id: "dolomiti", name: "돌로미티", country: "이탈리아", lat: 46.62, lon: 12.3, active: true,
@@ -46,12 +57,27 @@ export const REGIONS: Region[] = [
   { id: "inca", name: "페루 · 잉카 트레일", country: "페루 쿠스코", lat: -13.22, lon: -72.49, active: true,
     desc: "잉카 제국의 돌길을 따라 운무림과 푸나 초원, 해발 4,215 m 와르미와뉴스카 고개를 넘어 태양의 문으로 마추픽추에 들어가는 길. 클래식 4일(Km 82)과 짧은 잉카 트레일(Km 104).",
     highlight: "와르미와뉴스카 고개 · 위냐이와이나 · 인티푼쿠(태양의 문) · 마추픽추" },
-  { id: "bukhansan", name: "대한민국 · 북한산 백운대", country: "대한민국 서울·경기 (북한산국립공원)", lat: 37.66, lon: 126.98, active: true,
-    desc: "서울 북쪽, 희끗한 화강암 암봉(백운대 836 m·인수봉·만경대)이 솟은 북한산국립공원. 가을 단풍 숲과 시냇물, 데크 계단을 지나 마지막 화강암 슬랩을 쇠난간을 잡고 올라 서울을 내려다본다. 첫 국내 코스.",
-    highlight: "백운대 코스 (하루재 · 백운산장 · 위문 · 정상)" },
+  { id: "bukhansan", name: "북한산 · 도봉산", country: "대한민국 서울·경기 (북한산국립공원)", lat: 37.66, lon: 126.98, active: true, group: "korea",
+    desc: "서울 북쪽, 희끗한 화강암 암봉(백운대 836 m·인수봉·만경대)과 도봉산(자운봉·신선대·오봉), 사패산이 이어진 북한산국립공원. 백운대·북한산성·비봉·송추계곡·사패산·도봉산 신선대 코스.",
+    highlight: "백운대 · 북한산성 · 비봉 · 송추계곡 오봉 · 사패산 · 도봉산 신선대" },
+  { id: "seoraksan", name: "설악산", country: "대한민국 강원 (설악산국립공원)", lat: 38.12, lon: 128.47, active: true, group: "korea",
+    desc: "남한에서 세 번째로 높은 대청봉(1,708 m)과 울산바위·천불동 계곡·공룡능선의 화강암 산. 가을 단풍이 가장 먼저 내려오는 산.",
+    highlight: "오색 → 대청봉 · 소공원 → 울산바위 · 비선대 · 금강굴" },
+  { id: "hallasan", name: "한라산", country: "대한민국 제주 (한라산국립공원)", lat: 33.36, lon: 126.53, active: true, group: "korea",
+    desc: "남한 최고봉(1,947 m)인 화산. 정상 분화구 백록담, 구상나무 숲과 선작지왓 고원의 진달래·철쭉. 성판악·관음사 정상 코스는 탐방 예약제.",
+    highlight: "성판악 → 백록담 · 관음사 → 백록담 · 영실 · 어리목 → 윗세오름" },
+  { id: "jirisan", name: "지리산", country: "대한민국 경남·전남·전북 (지리산국립공원)", lat: 35.33, lon: 127.63, active: true, group: "korea",
+    desc: "우리나라 첫 국립공원. 남한 내륙 최고봉 천왕봉(1,915 m)에서 노고단까지 큰 능선이 이어진 흙산. 중산리·백무동에서 천왕봉, 성삼재에서 노고단.",
+    highlight: "중산리 → 천왕봉 · 백무동 → 장터목 → 천왕봉 · 성삼재 → 노고단" },
   { id: "torres", name: "토레스 델 파이네", country: "칠레 파타고니아", lat: -50.94, lon: -72.98, active: false,
     desc: "화강암 첨봉과 빙하호, 파타고니아의 바람 속을 걷는 W 트레일.", highlight: "W 트레일" },
 ];
+
+/** 지구본에 보이는 항목: 묶음 없는 지역 + 나라 묶음 (v2.44) */
+export const GLOBE_ITEMS: Region[] = [...REGIONS.filter((r) => !r.group), ...Object.values(GROUPS)];
+export const membersOf = (groupId: string) => REGIONS.filter((r) => r.group === groupId);
+/** 지역 → 지구본 항목 (묶음에 속하면 그 나라) */
+export const globeItemOf = (id: string) => GROUPS[REGIONS.find((r) => r.id === id)?.group ?? ""] ?? REGIONS.find((r) => r.id === id);
 
 /** 위도·경도 → 반지름 1 구 위의 점 (three.js SphereGeometry 의 UV 와 같은 방향) */
 export function latLonToVec(lat: number, lon: number, r = 1): [number, number, number] {

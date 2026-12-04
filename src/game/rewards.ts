@@ -101,7 +101,11 @@ export const STAMPS: Stamp[] = [
     xp: 2000,
     pt: 800,
   },
-  { id: "bukhansan", name: "북한산 백운대", region: "북한산", courses: [["baegundae", "uidong"]], color: "#b4532e", xp: 200, pt: 80 },
+  { id: "bukhansan", name: "북한산 백운대", region: "북한산", courses: [["baegundae", "uidong", "bukhansanseong"]], color: "#b4532e", xp: 200, pt: 80 },
+  { id: "dobongsan", name: "도봉산 신선대", region: "북한산", courses: ["sinseondae"], color: "#8a5a3a", xp: 150, pt: 60 },
+  { id: "seorak", name: "설악산 대청봉", region: "설악산", courses: [["osaek", "hangyeryeong"]], color: "#9a3b2e", xp: 300, pt: 120 },
+  { id: "halla", name: "한라산 백록담", region: "한라산", courses: [["seongpanak", "gwaneumsa"]], color: "#3c5a4a", xp: 350, pt: 140 },
+  { id: "jiri", name: "지리산 천왕봉", region: "지리산", courses: [["jungsanri", "baekmudong"]], color: "#4d4a7a", xp: 350, pt: 140 },
 ];
 
 const doneOf = (completed: Record<string, { count: number }>, c: string | string[]) =>

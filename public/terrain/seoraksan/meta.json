@@ -1,0 +1,171 @@
+{
+ "origin": {
+  "lat": 38.11918,
+  "lon": 128.46541,
+  "name": "Daecheongbong"
+ },
+ "source": "Copernicus GLO-30 DEM (ESA) - towers re-sculpted to real summit heights",
+ "near": {
+  "width": 1170,
+  "height": 1147,
+  "x0": -8366.522937805084,
+  "z0": -10635.99908623697,
+  "cell": 15.0
+ },
+ "far": {
+  "width": 597,
+  "height": 640,
+  "x0": -27658.369141739284,
+  "z0": -31170.958707962283,
+  "cell": 95.53971824175576
+ },
+ "landmarks": [
+  {
+   "name": "Namseorak Visitor Center",
+   "kind": "poi",
+   "lat": 38.08481,
+   "lon": 128.44876,
+   "x": -1460.0,
+   "z": 3815.1,
+   "y": 442.9
+  },
+  {
+   "name": "Daecheongbong",
+   "kind": "peak",
+   "lat": 38.11917,
+   "lon": 128.46531,
+   "x": -8.8,
+   "z": 1.1,
+   "y": 1716.7
+  },
+  {
+   "name": "Jungcheongbong",
+   "kind": "peak",
+   "lat": 38.12139,
+   "lon": 128.45765,
+   "x": -680.5,
+   "z": -245.3,
+   "y": 1674.3
+  },
+  {
+   "name": "Socheongbong",
+   "kind": "peak",
+   "lat": 38.1249,
+   "lon": 128.45667,
+   "x": -766.4,
+   "z": -634.9,
+   "y": 1588.9
+  },
+  {
+   "name": "Kkeutcheong",
+   "kind": "peak",
+   "lat": 38.11675,
+   "lon": 128.45168,
+   "x": -1204.0,
+   "z": 269.7,
+   "y": 1614.9
+  },
+  {
+   "name": "Hangyeryeong Visitor Center",
+   "kind": "poi",
+   "lat": 38.09793,
+   "lon": 128.40605,
+   "x": -5205.3,
+   "z": 2358.7,
+   "y": 947.2
+  },
+  {
+   "name": "Hangyeryeong Junction",
+   "kind": "pass",
+   "lat": 38.11203,
+   "lon": 128.41029,
+   "x": -4833.5,
+   "z": 793.6,
+   "y": 1359.5
+  },
+  {
+   "name": "Sogongwon",
+   "kind": "poi",
+   "lat": 38.1727,
+   "lon": 128.49365,
+   "x": 2476.4,
+   "z": -5940.7,
+   "y": 197.7
+  },
+  {
+   "name": "Gyejoam Heundeul Rock",
+   "kind": "poi",
+   "lat": 38.18974,
+   "lon": 128.47507,
+   "x": 847.1,
+   "z": -7832.1,
+   "y": 432.6
+  },
+  {
+   "name": "Ulsanbawi",
+   "kind": "peak",
+   "lat": 38.19418,
+   "lon": 128.47473,
+   "x": 817.3,
+   "z": -8325.0,
+   "y": 714.9
+  },
+  {
+   "name": "Ulsanbawi West Peak",
+   "kind": "peak",
+   "lat": 38.19937,
+   "lon": 128.46579,
+   "x": 33.3,
+   "z": -8901.1,
+   "y": 871.4
+  },
+  {
+   "name": "Biseondae",
+   "kind": "poi",
+   "lat": 38.16317,
+   "lon": 128.4668,
+   "x": 121.9,
+   "z": -4882.9,
+   "y": 306.4
+  },
+  {
+   "name": "Geumganggul",
+   "kind": "poi",
+   "lat": 38.16453,
+   "lon": 128.46415,
+   "x": -110.5,
+   "z": -5033.8,
+   "y": 522.2
+  },
+  {
+   "name": "Gwongeumseong",
+   "kind": "poi",
+   "lat": 38.16373,
+   "lon": 128.48494,
+   "x": 1712.6,
+   "z": -4945.0,
+   "y": 738.6
+  },
+  {
+   "name": "Daecheongbong",
+   "kind": "peak",
+   "lat": 38.11917,
+   "lon": 128.46531,
+   "x": -8.8,
+   "z": 1.1,
+   "y": 1716.7
+  },
+  {
+   "name": "Ulsanbawi West Peak",
+   "kind": "peak",
+   "lat": 38.19937,
+   "lon": 128.46579,
+   "x": 33.3,
+   "z": -8901.1,
+   "y": 871.4
+  }
+ ],
+ "veg": {
+  "res": 10.0
+ }
+}

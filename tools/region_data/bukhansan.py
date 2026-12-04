@@ -21,6 +21,24 @@ LANDMARKS = [
     ("Wimun", 37.65759, 126.97950, "pass"),  # 백운봉암문(위문) (places)
     ("Baegundae", 37.65863, 126.97800, "peak"),  # 북한산(백운대) 836 (land peak)
     ("Yongammun", 37.65089, 126.98234, "pass"),  # 용암문 (places)
+    # --- v2.44 추가 코스 (infrastructure tourism=information · places · land) ---
+    ("Bukhansanseong Visitor Center", 37.65508, 126.94956, "poi"),  # 북한산성 탐방지원센터
+    ("Daeseomun", 37.65345, 126.95589, "pass"),  # 대서문 (북한산성 서문)
+    ("Yaksuam Rest", 37.65791, 126.97515, "poi"),  # 약수암쉼터 (spring)
+    ("Gugi Visitor Center", 37.61632, 126.96172, "poi"),  # 구기탐방지원센터
+    ("Seunggasa", 37.62674, 126.96074, "poi"),  # 승가사
+    ("Samo Rock", 37.62810, 126.95960, "peak"),  # 사모바위 556
+    ("Songchu Trailhead", 37.71350, 126.98150, "poi"),  # 송추계곡 들머리 (오봉탐방지원센터 쪽 길 — OSM 에 센터 점이 없어 송추유원지 위 길 끝)
+    ("Obong 2.0km Sign", 37.70595, 126.98846, "poi"),  # 이정표 '자운봉 3.7 / 오봉 2.0 / 오봉탐방지원센터 1.0'
+    ("Hoeryong Visitor Center", 37.72323, 127.03610, "poi"),  # 회룡탐방지원센터
+    ("Hoeryongsa", 37.72007, 127.02743, "poi"),  # 회룡사
+    ("Sapae Ridge", 37.71491, 127.01475, "pass"),  # 사패능선 (회룡골재)
+    ("Sapaesan", 37.72237, 127.01044, "peak"),  # 사패산 551 (land peak; 공식 552)
+    ("Dobong Visitor Center", 37.68599, 127.03613, "poi"),  # 도봉산탐방지원센터 (places)
+    ("Dobong Seowon", 37.68821, 127.02919, "poi"),  # 도봉서원
+    ("Dobong Shelter", 37.69355, 127.02232, "hut"),  # 도봉대피소
+    ("Madang Rock", 37.69415, 127.01711, "poi"),  # 도봉산 마당바위
+    ("Sinseondae", 37.69866, 127.01506, "peak"),  # 도봉산 신선대 726
     # --- 봉우리 (land natural=peak) ---
     ("Insubong", 37.66022, 126.98018, "peak"),  # 인수봉 811
     ("Mangyeongdae", 37.65626, 126.97975, "peak"),  # 만경대 801
@@ -58,9 +76,20 @@ COURSES = {
     # 우이동 코스: 우이분소 → 도선사 길 → 백운대탐방지원센터 → (위와 같음)
     "uidong": (W("Ui Ranger Station", "Baegundae Visitor Center", "Harujae", "Baegun Hut", "Wimun", "Baegundae"), "oneway", "wpen"),
     # 하산: 백운대 → 위문 → (만경대 아래 성곽길) → 용암문 → 용암문~도선사 길 → 도선사
+    # v2.44: 북한산성 (서쪽 고전 코스) · 비봉 (구기동) · 송추계곡 → 오봉 · 사패산 (회룡) · 도봉산 신선대
+    "bukhansanseong": (W("Bukhansanseong Visitor Center", "Daeseomun", "Yaksuam Rest", "Wimun", "Baegundae"), "oneway", "wpen"),
+    "bibong": (W("Gugi Visitor Center", "Seunggasa", "Samo Rock", "Bibong"), "oneway", "wpen"),
+    "songchu": (W("Songchu Trailhead", "Obong 2.0km Sign", "Obongsan"), "oneway", "wpen"),
+    "sapaesan": (W("Hoeryong Visitor Center", "Hoeryongsa", "Sapae Ridge", "Sapaesan"), "oneway", "wpen"),
+    "sinseondae": (W("Dobong Visitor Center", "Dobong Seowon", "Dobong Shelter", "Madang Rock", "Sinseondae"), "oneway", "wpen"),
     "yongammun": (W("Baegundae", "Wimun", "Yongammun", "Doseonsa", "Baegundae Visitor Center"), "oneway", "wpen"),
 }
 COURSE_NAMES = {
+    "bukhansanseong": "Bukhansanseong Visitor Center - Daeseomun - Wimun - Baegundae",
+    "bibong": "Gugi Visitor Center - Seunggasa - Samo Rock - Bibong",
+    "songchu": "Songchu Valley - Obong",
+    "sapaesan": "Hoeryong Visitor Center - Hoeryongsa - Sapae Ridge - Sapaesan",
+    "sinseondae": "Dobong Visitor Center - Dobong Seowon - Madang Rock - Sinseondae",
     "baegundae": "Bukhansan Baegundae: Baegundae Visitor Center - Harujae - Baegun Hut - Wimun - Baegundae",
     "yongammun": "Bukhansan descent: Baegundae - Wimun - Yongammun - Doseonsa",
     "uidong": "Bukhansan Baegundae from Ui-dong: Ui Ranger Station - Doseonsa - Harujae - Baegundae",

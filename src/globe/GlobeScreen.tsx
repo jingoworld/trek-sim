@@ -31,7 +31,7 @@ function AccountChip() {
     </div>
   );
 }
-import { latLonToVec, REGIONS, type Region } from "./regions";
+import { GLOBE_ITEMS, GROUPS, globeItemOf, latLonToVec, membersOf, REGIONS, type Region } from "./regions";
 
 // 정적 단일 페이지 빌드에서는 상대 경로
 const BASE = (globalThis as { TERRAIN_BASE?: string }).TERRAIN_BASE ? "globe/" : "/globe/";
@@ -148,7 +148,7 @@ function Stars() {
 function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelect: (r: Region) => void }) {
   const { camera, gl, size } = useThree();
   const els = useRef<{ dot: HTMLButtonElement; label: HTMLButtonElement }[]>([]);
-  const pts = useMemo(() => REGIONS.map((r) => new THREE.Vector3(...latLonToVec(r.lat, r.lon, 1.0))), []);
+  const pts = useMemo(() => GLOBE_ITEMS.map((r) => new THREE.Vector3(...latLonToVec(r.lat, r.lon, 1.0))), []);
   const v = useMemo(() => new THREE.Vector3(), []);
   const w = useMemo(() => new THREE.Vector3(), []);
   const select = useRef(onSelect);
@@ -159,7 +159,7 @@ function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelec
   useEffect(() => {
     const parent = gl.domElement.parentElement;
     if (!parent) return;
-    els.current = REGIONS.map((r) => {
+    els.current = GLOBE_ITEMS.map((r) => {
       const dot = document.createElement("button");
       dot.className = r.active ? "gdot active" : "gdot";
       dot.setAttribute("aria-label", r.name);
@@ -182,7 +182,7 @@ function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelec
 
   useFrame(() => {
     // 1) 점 위치 (앞면만)
-    const screen = REGIONS.map((_, i) => {
+    const screen = GLOBE_ITEMS.map((_, i) => {
       const p = pts[i];
       const facing = w.copy(p).normalize().dot(v.copy(camera.position).sub(p).normalize());
       v.copy(p).project(camera);
@@ -193,8 +193,8 @@ function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelec
       .filter((p) => p.facing > 0.12)
       .map((p) => ({ x0: p.x - R, y0: p.y - R, x1: p.x + R, y1: p.y + R }));
     // 2) 이름: 선택 > 지금 갈 수 있는 곳 > 나머지 순으로, 오른쪽·왼쪽·위·아래 중 빈 곳에
-    const order = REGIONS.map((_, i) => i).sort(
-      (a, b) => (REGIONS[b].id === selected ? 4 : 0) + (REGIONS[b].active ? 2 : 0) - ((REGIONS[a].id === selected ? 4 : 0) + (REGIONS[a].active ? 2 : 0))
+    const order = GLOBE_ITEMS.map((_, i) => i).sort(
+      (a, b) => (GLOBE_ITEMS[b].id === selected ? 4 : 0) + (GLOBE_ITEMS[b].active ? 2 : 0) - ((GLOBE_ITEMS[a].id === selected ? 4 : 0) + (GLOBE_ITEMS[a].active ? 2 : 0))
     );
     for (const i of order) {
       const { dot, label } = els.current[i] ?? {};
@@ -205,8 +205,8 @@ function GlobeMarkers({ selected, onSelect }: { selected: string | null; onSelec
       dot.style.display = vis ? "block" : "none";
       dot.style.opacity = op;
       dot.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px) translate(-50%, -50%)`;
-      dot.classList.toggle("sel", REGIONS[i].id === selected);
-      label.classList.toggle("sel", REGIONS[i].id === selected);
+      dot.classList.toggle("sel", GLOBE_ITEMS[i].id === selected);
+      label.classList.toggle("sel", GLOBE_ITEMS[i].id === selected);
       if (!vis) {
         label.style.display = "none";
         continue;
@@ -299,6 +299,11 @@ function Rig({ focus, diving, onDived }: { focus: Region | null; diving: boolean
 // ---------- 화면 ----------
 export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) => void }) {
   const [sel, setSel] = useState<Region | null>(null);
+  /** 나라 묶음(대한민국)을 고른 상태: 카드에서 산을 고름 (v2.44) */
+  const isGroup = !!sel && !!GROUPS[sel.id];
+  /** 접속 인원: 나라 묶음은 산들의 합 */
+  const countOf = (id: string) => (GROUPS[id] ? membersOf(id).reduce((n, m) => n + (online[m.id] ?? 0), 0) : (online[id] ?? 0));
+  const selActive = !!sel && !isGroup && sel.active;
   const online = useMp((s) => s.counts);
   const mpOn = useMp((s) => s.enabled);
   const mpTotal = useMp((s) => s.total);
@@ -307,7 +312,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
   const [guide, setGuide] = useState<null | "download" | "tiers">(null);
   const selReady = !!sel && !!dl.ready[sel.id];
   const startDownload = () => {
-    if (!sel?.active) return;
+    if (!sel || !selActive) return;
     void downloadRegion(sel.id);
     setGuide("download");
   };
@@ -319,7 +324,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
   const home = REGIONS.find((r) => r.id === lastRegion) ?? REGIONS.find((r) => r.active)!;
 
   const enter = () => {
-    if (!sel?.active) return;
+    if (!sel || !selActive) return;
     if (!useDownload.getState().ready[sel.id]) return startDownload();
     setGuide(null);
     setDiving(true);
@@ -366,7 +371,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
         <Suspense fallback={null}>
           <Earth />
         </Suspense>
-        <GlobeMarkers selected={sel?.id ?? null} onSelect={setSel} />
+        <GlobeMarkers selected={sel ? (globeItemOf(sel.id)?.id ?? sel.id) : null} onSelect={setSel} />
         <Rig
           focus={sel}
           diving={diving}
@@ -392,19 +397,50 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
       <GainsFeed />
       <LevelUpBanner />
 
-      {sel?.active && !diving && dlBar("top")}
+      {selActive && !diving && dlBar("top")}
       {guide && !diving && (
         <GuideModal
           regionName={sel?.name}
           startTab={guide === "tiers" ? "tiers" : "controls"}
-          onEnter={guide === "download" && sel?.active ? enter : undefined}
+          onEnter={guide === "download" && selActive ? enter : undefined}
           onClose={() => setGuide(null)}
         />
       )}
 
-      {sel && !diving && (
+      {sel && isGroup && !diving && (
         <aside className="region-card" role="dialog" aria-label={sel.name}>
           <button className="x" onClick={() => setSel(null)} aria-label="닫기">✕</button>
+          <small>{sel.country}</small>
+          <h2>{sel.name}</h2>
+          <p>{sel.desc}</p>
+          <p className="rc-summary">산을 고르세요</p>
+          <ul className="rc-mountains">
+            {membersOf(sel.id).map((m) => {
+              const n = coursesIn(m.id).filter((c) => c.playable).length;
+              return (
+                <li key={m.id}>
+                  <button onClick={() => setSel(m)}>
+                    <b>{m.name}</b>
+                    <small>{m.highlight}</small>
+                    <span className="cnt">
+                      코스 {n}개{mpOn ? ` · ${online[m.id] ?? 0}명` : ""}
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+      )}
+
+      {sel && !isGroup && !diving && (
+        <aside className="region-card" role="dialog" aria-label={sel.name}>
+          <button className="x" onClick={() => setSel(null)} aria-label="닫기">✕</button>
+          {sel.group && GROUPS[sel.group] && (
+            <button className="rc-back" onClick={() => setSel(GROUPS[sel.group!])}>
+              ← {GROUPS[sel.group].name}
+            </button>
+          )}
           <small>{sel.country}</small>
           <h2>{sel.name}</h2>
           <p>{sel.desc}</p>
@@ -450,13 +486,13 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
 
       {!diving && (
         <nav className="region-chips" aria-label="지역 목록">
-          {[...REGIONS].sort((a, b) => Number(b.active) - Number(a.active)).map((r) => (
-            <button key={r.id} className={`${r.active ? "active" : ""} ${sel?.id === r.id ? "sel" : ""}`} onClick={() => setSel(r)}>
+          {[...GLOBE_ITEMS].sort((a, b) => Number(b.active) - Number(a.active)).map((r) => (
+            <button key={r.id} className={`${r.active ? "active" : ""} ${sel && (globeItemOf(sel.id)?.id ?? sel.id) === r.id ? "sel" : ""}`} onClick={() => setSel(r)}>
               {r.name}
               {!r.active && <small>준비 중</small>}
               {r.active && mpOn ? (
-                <span className={online[r.id] ? "online-count" : "online-count zero"} title={`지금 이 지역에서 ${online[r.id] ?? 0}명 걷는 중`}>
-                  {online[r.id] ?? 0}명
+                <span className={countOf(r.id) ? "online-count" : "online-count zero"} title={`지금 이 지역에서 ${countOf(r.id)}명 걷는 중`}>
+                  {countOf(r.id)}명
                 </span>
               ) : null}
             </button>

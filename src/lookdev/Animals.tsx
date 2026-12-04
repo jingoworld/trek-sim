@@ -68,7 +68,9 @@ const SPAWN: Record<string, { sp: SpeciesId; y: [number, number]; herds: number;
     { sp: "yak", y: [3000, 4100], herds: 9, size: [3, 7], off: [40, 260] },
     { sp: "horse", y: [2900, 3800], herds: 6, size: [2, 5], off: [40, 220] },
   ],
-  bukhansan: [{ sp: "chipmunk", y: [150, 800], herds: 14, size: [1, 2], off: [3, 25] }],
+  bukhansan: [{ sp: "chipmunk", y: [50, 800], herds: 16, size: [1, 2], off: [3, 25] }],
+  seoraksan: [{ sp: "chipmunk", y: [200, 1500], herds: 14, size: [1, 2], off: [3, 25] }],
+  jirisan: [{ sp: "chipmunk", y: [400, 1700], herds: 14, size: [1, 2], off: [3, 25] }],
   inca: [{ sp: "llama", y: [2500, 3900], herds: 6, size: [2, 5], off: [15, 120] }],
   tmb: [
     { sp: "ibex", y: [2100, 3000], herds: 6, size: [2, 6], off: [50, 250] },

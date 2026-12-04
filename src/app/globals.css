@@ -814,3 +814,13 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .cam-ctl .cc-cap { display: none; }
   .cam-ctl .cc-alt { font-size: 9.5px; padding: 2px 5px; }
 }
+
+/* ---------- v2.44 나라 묶음(대한민국) 카드 ---------- */
+.rc-mountains { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rc-mountains button { width: 100%; text-align: left; font: inherit; display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; padding: 8px 10px; border-radius: 10px;
+  border: 1px solid rgba(0, 0, 0, .1); background: #fff; cursor: pointer; }
+.rc-mountains button:hover { border-color: #e0562a; }
+.rc-mountains b { font-size: 14px; }
+.rc-mountains small { grid-column: 1 / -1; font-size: 11.5px; opacity: .7; line-height: 1.4; }
+.rc-mountains .cnt { grid-row: 1; grid-column: 2; font-size: 11.5px; color: #e0562a; font-weight: 700; }
+.rc-back { font: inherit; font-size: 12px; border: 0; background: none; color: #2f5e8a; cursor: pointer; padding: 0; margin-bottom: 2px; }

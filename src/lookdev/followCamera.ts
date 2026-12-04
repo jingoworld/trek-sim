@@ -86,6 +86,8 @@ export class FollowCamera {
   /** 카메라가 있는 쪽의 방위 (캐릭터 기준). 0 = +z */
   yaw = 0;
   pitch: number;
+  /** 바라보는 쪽 오르막 경사각 (부드럽게, rad) */
+  private upSlope = 0;
   dist: number;
   private distNow: number;
   /** 지면 때문에 올린 높이 (부드럽게 감쇠) */
@@ -277,7 +279,19 @@ export class FollowCamera {
     this.distNow += (wantDist - this.distNow) * damp(12, dt); // 약 0.25초에 도착 (감속)
 
     // 방향 벡터 (바라보는 점 → 카메라)
-    let pitch = this.pitch + (0.12 - this.pitch) * this.tunnelBlend;
+    // 오르막을 볼 때 (v2.44, 진우님 '진입 시 산이 앞을 가림'): 바라보는 쪽 지면 경사만큼 카메라를 낮춰 올려다봄 → 화면이 산비탈로 꽉 차지 않고 길과 그 너머가 보임
+    {
+      const fx = -Math.sin(this.yaw);
+      const fz = -Math.cos(this.yaw);
+      const px = this.smoothPos.x;
+      const pz = this.smoothPos.z;
+      const s = (f.ground(px + fx * 12, pz + fz * 12) - f.ground(px - fx * 4, pz - fz * 4)) / 16;
+      const want = this.fpv || this.tunnel ? 0 : THREE.MathUtils.clamp(Math.atan(s), 0, 0.55);
+      this.upSlope += (want - this.upSlope) * damp(2, dt);
+    }
+    let pitch = this.pitch - this.upSlope * 0.85;
+    pitch = Math.max(t.minPitch, pitch);
+    pitch += (0.12 - pitch) * this.tunnelBlend;
     pitch += (t.climbPitch - pitch) * cb; // 클라이밍: 약간 아래에서 올려다봄
     const r0 = this.distNow;
 

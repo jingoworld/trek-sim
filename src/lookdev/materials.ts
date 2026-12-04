@@ -335,6 +335,11 @@ ${opts.tree ? "        rad = max(rad, uSeeTree * mix(0.45, 1.0, t));" : ""}
           // 카메라가 산 속에 있을 때 보이는 땅·물체의 뒷면(밑면)도 캐릭터 앞쪽이면 잘라 냄
           if (!gl_FrontFacing) fade = max(fade, smoothstep(0.0, 0.03, tu) * (1.0 - smoothstep(0.84, 0.93, tu)));
         }
+${opts.terrain ? "" : `        // 카메라 7 m 안에서 시선 앞을 가리는 물체(건물 벽·바위·나무)는 점무늬로 반쯤 남기지 말고 완전히 비움 (v2.44)
+        {
+          float tc = dot(vWPos - uSeeA, ab) / L2;
+          if (distance(vWPos, uSeeA) < 7.0 && tc > 0.0 && tc < 0.8) discard;
+        }`}
         float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
         if (fade * mix(0.85, 1.02, uSeeMode) > ign) discard;
       }`

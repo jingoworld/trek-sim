@@ -1,0 +1,171 @@
+{
+ "origin": {
+  "lat": 35.33694,
+  "lon": 127.73083,
+  "name": "Cheonwangbong"
+ },
+ "source": "Copernicus GLO-30 DEM (ESA) - towers re-sculpted to real summit heights",
+ "near": {
+  "width": 1273,
+  "height": 833,
+  "x0": -21894.449921530344,
+  "z0": -6996.360948113526,
+  "cell": 20.0
+ },
+ "far": {
+  "width": 640,
+  "height": 580,
+  "x0": -43713.44249374774,
+  "z0": -29185.897732489084,
+  "cell": 105.28204553626178
+ },
+ "landmarks": [
+  {
+   "name": "Jungsanri Visitor Center",
+   "kind": "poi",
+   "lat": 35.30387,
+   "lon": 127.74922,
+   "x": 1671.9,
+   "z": 3669.0,
+   "y": 616.7
+  },
+  {
+   "name": "Kal Rock",
+   "kind": "poi",
+   "lat": 35.31319,
+   "lon": 127.74178,
+   "x": 995.5,
+   "z": 2635.0,
+   "y": 828.6
+  },
+  {
+   "name": "Mang Rock",
+   "kind": "poi",
+   "lat": 35.31996,
+   "lon": 127.7395,
+   "x": 788.2,
+   "z": 1883.9,
+   "y": 1164.3
+  },
+  {
+   "name": "Beopgyesa",
+   "kind": "hut",
+   "lat": 35.3275,
+   "lon": 127.73631,
+   "x": 498.2,
+   "z": 1047.3,
+   "y": 1362.3
+  },
+  {
+   "name": "Cheonwangbong",
+   "kind": "peak",
+   "lat": 35.33695,
+   "lon": 127.73059,
+   "x": -21.8,
+   "z": -1.1,
+   "y": 1923.4
+  },
+  {
+   "name": "Baekmudong Visitor Center",
+   "kind": "poi",
+   "lat": 35.35869,
+   "lon": 127.67972,
+   "x": -4646.5,
+   "z": -2413.1,
+   "y": 534.6
+  },
+  {
+   "name": "Hadong Rock",
+   "kind": "poi",
+   "lat": 35.35315,
+   "lon": 127.69176,
+   "x": -3552.0,
+   "z": -1798.5,
+   "y": 909.1
+  },
+  {
+   "name": "Jangteomok Shelter",
+   "kind": "hut",
+   "lat": 35.33245,
+   "lon": 127.71627,
+   "x": -1323.7,
+   "z": 498.2,
+   "y": 1658.5
+  },
+  {
+   "name": "Jeseokbong",
+   "kind": "peak",
+   "lat": 35.33543,
+   "lon": 127.72105,
+   "x": -889.1,
+   "z": 167.5,
+   "y": 1813.5
+  },
+  {
+   "name": "Seongsamjae",
+   "kind": "pass",
+   "lat": 35.30677,
+   "lon": 127.51058,
+   "x": -20023.5,
+   "z": 3347.3,
+   "y": 1093.5
+  },
+  {
+   "name": "Nogodan Shelter",
+   "kind": "hut",
+   "lat": 35.2962,
+   "lon": 127.52633,
+   "x": -18591.6,
+   "z": 4520.0,
+   "y": 1340.5
+  },
+  {
+   "name": "Nogodan Pass",
+   "kind": "pass",
+   "lat": 35.29684,
+   "lon": 127.52957,
+   "x": -18297.0,
+   "z": 4449.0,
+   "y": 1432.3
+  },
+  {
+   "name": "Nogodan",
+   "kind": "peak",
+   "lat": 35.29371,
+   "lon": 127.53213,
+   "x": -18064.3,
+   "z": 4796.3,
+   "y": 1511.2
+  },
+  {
+   "name": "Tongcheonmun",
+   "kind": "poi",
+   "lat": 35.33653,
+   "lon": 127.72747,
+   "x": -305.5,
+   "z": 45.5,
+   "y": 1819.0
+  },
+  {
+   "name": "Seseok Shelter",
+   "kind": "hut",
+   "lat": 35.31811,
+   "lon": 127.69341,
+   "x": -3401.9,
+   "z": 2089.1,
+   "y": 1562.7
+  },
+  {
+   "name": "Cheonwangbong",
+   "kind": "peak",
+   "lat": 35.33695,
+   "lon": 127.73059,
+   "x": -21.8,
+   "z": -1.1,
+   "y": 1923.4
+  }
+ ],
+ "veg": {
+  "res": 10.0
+ }
+}

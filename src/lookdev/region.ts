@@ -6,7 +6,7 @@ import type { SablePaletteSpec } from "../shaders/sableTerrain";
  * 지형 셰이더 고도대(수목한계·너덜·바위 종류), 숲 수종, 시점, 지명 한국어 이름을 지역마다 둔다.
  * 데이터 생성은 tools/regions.py (같은 id).
  */
-export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca" | "everest" | "tmb" | "hauteroute" | "bukhansan";
+export type RegionId = "dolomiti" | "fitzroy" | "fiordland" | "annapurna" | "alai" | "inca" | "everest" | "tmb" | "hauteroute" | "bukhansan" | "seoraksan" | "hallasan" | "jirisan";
 
 export interface ViewSpec {
   label: string;
@@ -1187,8 +1187,8 @@ const EVEREST: RegionConfig = {
 
 const BUKHANSAN: RegionConfig = {
   id: "bukhansan",
-  title: "대한민국 · 북한산 백운대",
-  subtitle: "북한산국립공원 백운대 836m · 하루재 · 백운산장 · 백운봉암문(위문) · 인수봉 · 가을 단풍",
+  title: "대한민국 · 북한산 · 도봉산",
+  subtitle: "백운대 836m · 북한산성 · 비봉 · 송추계곡 오봉 · 사패산 · 도봉산 신선대 · 가을 단풍",
   terrainCredit: "Copernicus GLO-30 DEM (© ESA, 화강암 암봉 정상 고도 보정) · 12.5 m 지도",
   elevCredit: "Copernicus DEM",
   satCredit: "Copernicus Sentinel-2 (2023-10-29)",
@@ -1259,6 +1259,23 @@ const BUKHANSAN: RegionConfig = {
     Jaunbong: "도봉산 자운봉 740m",
     Seoninbong: "선인봉 708m",
     Obongsan: "오봉 660m",
+    "Bukhansanseong Visitor Center": "북한산성탐방지원센터",
+    Daeseomun: "대서문",
+    "Yaksuam Rest": "약수암 쉼터",
+    "Gugi Visitor Center": "구기탐방지원센터",
+    Seunggasa: "승가사",
+    "Samo Rock": "사모바위",
+    "Songchu Trailhead": "송추계곡 들머리",
+    "Obong 2.0km Sign": "오봉 2.0km 이정표",
+    "Hoeryong Visitor Center": "회룡탐방지원센터",
+    Hoeryongsa: "회룡사",
+    "Sapae Ridge": "사패능선 (회룡골재)",
+    Sapaesan: "사패산 552m",
+    "Dobong Visitor Center": "도봉탐방지원센터",
+    "Dobong Seowon": "도봉서원",
+    "Dobong Shelter": "도봉대피소",
+    "Madang Rock": "마당바위",
+    Sinseondae: "도봉산 신선대 726m",
   },
   shortKo: {
     "Ui Ranger Station": "우이분소",
@@ -1269,10 +1286,260 @@ const BUKHANSAN: RegionConfig = {
     Baegundae: "백운대",
     Yongammun: "용암문",
     Doseonsa: "도선사",
+    "Bukhansanseong Visitor Center": "북한산성",
+    Daeseomun: "대서문",
+    "Yaksuam Rest": "약수암",
+    "Gugi Visitor Center": "구기",
+    Seunggasa: "승가사",
+    "Samo Rock": "사모바위",
+    Bibong: "비봉",
+    "Songchu Trailhead": "송추",
+    "Obong 2.0km Sign": "이정표",
+    Obongsan: "오봉",
+    "Hoeryong Visitor Center": "회룡",
+    Hoeryongsa: "회룡사",
+    "Sapae Ridge": "사패능선",
+    Sapaesan: "사패산",
+    "Dobong Visitor Center": "도봉",
+    "Dobong Seowon": "도봉서원",
+    "Dobong Shelter": "도봉대피소",
+    "Madang Rock": "마당바위",
+    Sinseondae: "신선대",
   },
 };
 
-export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA, everest: EVEREST, tmb: TMB, hauteroute: HAUTEROUTE, bukhansan: BUKHANSAN };
+const SHADER_SEORAK: RegionConfig["shader"] = {
+  treeLine: 1650, scrubLine: 1720, screeH: 1500, granite: true, ice: false, fogBase: 150, peakH: 1150, rockSlope: 31, forestSteepMax: 45,
+  palette: {
+    meadow: "#9a9064", meadowDry: "#b9a274", forest: "#6f5a3e", scrub: "#7a6a48", scree: "#c9c2b4", dirt: "#c7ab80",
+    rockA: "#d3cec3", rockB: "#bdb6a9", band: "#a39c90", peak: "#e8e4db", wall: "#99938a", snow: "#f4f6f8",
+  },
+};
+const SHADER_HALLA: RegionConfig["shader"] = {
+  treeLine: 1750, scrubLine: 1850, screeH: 1700, granite: false, ice: false, fogBase: 300, peakH: 1850, rockSlope: 30, forestSteepMax: 45,
+  // 현무암(검은 회색)·조면암, 고원은 산죽·마른 풀
+  palette: {
+    meadow: "#8d8a5a", meadowDry: "#a99a68", forest: "#5e5a3c", scrub: "#6f7046", scree: "#6e6964", dirt: "#7a6450",
+    rockA: "#5f5a56", rockB: "#4c4744", band: "#3f3b39", peak: "#8a837c", wall: "#3a3634", snow: "#f4f6f8",
+  },
+};
+const SHADER_JIRI: RegionConfig["shader"] = {
+  treeLine: 1880, scrubLine: 1920, screeH: 1800, granite: true, ice: false, fogBase: 300, peakH: 1700, rockSlope: 33, forestSteepMax: 48,
+  palette: {
+    meadow: "#978e62", meadowDry: "#b39e70", forest: "#6a573b", scrub: "#7a6844", scree: "#b8b2a6", dirt: "#a88b66",
+    rockA: "#b9b4aa", rockB: "#a39d93", band: "#8d877e", peak: "#d6d2c9", wall: "#87827a", snow: "#f4f6f8",
+  },
+};
+
+/** 한국 산 공통 (v2.44): 10월 하순 해, 시간 버튼, 바람 */
+const KOREA_TIME = [
+  { id: "morning", label: "아침 햇살 (빛줄기)", hour: 7.6 },
+  { id: "noon", label: "한낮", hour: 12.4 },
+  { id: "evening", label: "저녁 노을", hour: 17.2 },
+  { id: "night", label: "밤", hour: 20 },
+];
+
+const SEORAKSAN: RegionConfig = {
+  id: "seoraksan",
+  title: "대한민국 · 설악산",
+  subtitle: "대청봉 1,708m · 오색 · 한계령 · 울산바위 · 비선대 · 금강굴 · 가을 단풍",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA, 대청봉·울산바위 정상 고도 보정) · 15 m 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2023-10-29 · 2024-11-12)",
+  lat: 38.12,
+  sunDecl: -12,
+  moonDecl: 10,
+  seasonNote: "10월 하순(단풍) 설악산 기준 해·달",
+  defaultCourse: "osaek",
+  defaultView: "summit",
+  timeJumps: KOREA_TIME,
+  views: (L, eye) => {
+    const dc = L["Daecheongbong"];
+    const us = L["Ulsanbawi"];
+    const sg = L["Sogongwon"];
+    const bs = L["Biseondae"];
+    const jc = L["Jungcheongbong"];
+    return {
+      summit: { label: "대청봉 정상 (공룡능선·동해)", pos: eye(dc.x - 30, dc.z + 25, 4), target: new THREE.Vector3(us.x, us.y - 200, us.z) },
+      ulsan: { label: "울산바위 (속초·동해)", pos: eye(us.x - 30, us.z + 20, 5), target: new THREE.Vector3(us.x + 3000, 0, us.z - 1500) },
+      biseon: { label: "비선대 (천불동 계곡)", pos: eye(bs.x + 30, bs.z + 30, 5), target: new THREE.Vector3(jc.x, jc.y - 400, jc.z) },
+      sogong: { label: "소공원 (권금성·울산바위)", pos: eye(sg.x + 50, sg.z + 40, 10), target: new THREE.Vector3(us.x, us.y - 200, us.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(dc.x + 5000, 4200, dc.z + 6000), target: new THREE.Vector3(dc.x, 900, dc.z) },
+    };
+  },
+  // 설악: 화강암 바위산 (울산바위·공룡능선), 아고산 숲(신갈나무·눈잣나무), 정상부 바위와 덤불
+  shader: SHADER_SEORAK,
+  forest: { kind: "korean", treeLine: 1650, density: 0.85 },
+  korea: { autumn: true },
+  wind: 4,
+  trailMark: ["#5e4128", "#e2d2a8"],
+  labelsKo: {
+    "Namseorak Visitor Center": "남설악탐방지원센터 (오색)",
+    Daecheongbong: "대청봉 1,708m",
+    Jungcheongbong: "중청봉 1,664m",
+    Socheongbong: "소청봉 1,550m",
+    Kkeutcheong: "끝청 1,604m",
+    "Hangyeryeong Visitor Center": "한계령탐방지원센터 (한계령 1,004m)",
+    "Hangyeryeong Junction": "한계령삼거리",
+    Sogongwon: "설악동 소공원 (신흥사)",
+    "Gyejoam Heundeul Rock": "계조암 · 흔들바위",
+    Ulsanbawi: "울산바위 전망대",
+    "Ulsanbawi West Peak": "울산바위 873m",
+    Biseondae: "비선대",
+    Geumganggul: "금강굴",
+    Gwongeumseong: "권금성",
+  },
+  shortKo: {
+    "Namseorak Visitor Center": "오색",
+    Daecheongbong: "대청봉",
+    Jungcheongbong: "중청",
+    Kkeutcheong: "끝청",
+    "Hangyeryeong Visitor Center": "한계령",
+    "Hangyeryeong Junction": "삼거리",
+    Sogongwon: "소공원",
+    "Gyejoam Heundeul Rock": "흔들바위",
+    Ulsanbawi: "울산바위",
+    Biseondae: "비선대",
+    Geumganggul: "금강굴",
+  },
+};
+
+const HALLASAN: RegionConfig = {
+  id: "hallasan",
+  title: "대한민국 · 한라산",
+  subtitle: "한라산 1,947m 백록담 · 성판악 · 관음사 · 영실 · 어리목 · 윗세오름",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA, 정상 고도 보정) · 15 m 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2024-11-12 · 2023-11-03)",
+  lat: 33.36,
+  sunDecl: -12,
+  moonDecl: 10,
+  seasonNote: "10월 하순 한라산 기준 해·달",
+  defaultCourse: "seongpanak",
+  defaultView: "summit",
+  timeJumps: KOREA_TIME,
+  views: (L, eye) => {
+    const sm = L["Hallasan Summit"];
+    const ws = L["Witseoreum Shelter"];
+    const bp = L["Byeongpung Rock"];
+    const jd = L["Jindallaebat Shelter"];
+    return {
+      summit: { label: "동능 정상 (백록담)", pos: eye(sm.x + 25, sm.z + 25, 6), target: new THREE.Vector3(sm.x - 300, sm.y - 120, sm.z) },
+      witse: { label: "윗세오름 (선작지왓 · 남벽)", pos: eye(ws.x - 40, ws.z + 30, 5), target: new THREE.Vector3(sm.x, sm.y - 100, sm.z) },
+      yeongsil: { label: "영실 병풍바위", pos: eye(bp.x - 60, bp.z - 60, 10), target: new THREE.Vector3(bp.x, bp.y, bp.z) },
+      jindallae: { label: "진달래밭대피소", pos: eye(jd.x + 40, jd.z + 30, 6), target: new THREE.Vector3(sm.x, sm.y - 100, sm.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(sm.x + 9000, 5000, sm.z + 9000), target: new THREE.Vector3(sm.x, 900, sm.z) },
+    };
+  },
+  // 한라산: 현무암·조면암 (검은 회색 바위), 정상부 초지·구상나무, 해발 1,400 m 위 선작지왓 고원
+  shader: SHADER_HALLA,
+  forest: { kind: "korean", treeLine: 1750, density: 0.8 },
+  korea: { autumn: true },
+  wind: 6,
+  trailMark: ["#5e4128", "#e2d2a8"],
+  labelsKo: {
+    "Seongpanak Visitor Center": "성판악탐방안내소 750m",
+    "Sokbat Shelter": "속밭대피소",
+    "Jindallaebat Shelter": "진달래밭대피소 1,500m",
+    "Hallasan Summit": "한라산 동능 정상 1,947m (백록담)",
+    "Gwaneumsa Trailhead": "관음사 탐방로 입구",
+    "Tamna Valley": "탐라계곡",
+    "Samgakbong Shelter": "삼각봉대피소",
+    "Yeongsil Rest Area": "영실휴게소 1,280m",
+    "Byeongpung Rock": "병풍바위",
+    "Witseoreum Shelter": "윗세오름대피소 1,700m",
+    Eorimok: "어리목탐방안내소 970m",
+    "Sajebi Hill": "사제비동산",
+    "Manse Hill": "만세동산",
+    Witseoreum: "윗세오름 1,741m",
+    Saraoreum: "사라오름 1,324m",
+    Samgakbong: "삼각봉 1,697m",
+  },
+  shortKo: {
+    "Seongpanak Visitor Center": "성판악",
+    "Sokbat Shelter": "속밭",
+    "Jindallaebat Shelter": "진달래밭",
+    "Hallasan Summit": "정상",
+    "Gwaneumsa Trailhead": "관음사",
+    "Tamna Valley": "탐라계곡",
+    "Samgakbong Shelter": "삼각봉",
+    "Yeongsil Rest Area": "영실",
+    "Byeongpung Rock": "병풍바위",
+    "Witseoreum Shelter": "윗세오름",
+    Eorimok: "어리목",
+    "Sajebi Hill": "사제비",
+    "Manse Hill": "만세동산",
+  },
+};
+
+const JIRISAN: RegionConfig = {
+  id: "jirisan",
+  title: "대한민국 · 지리산",
+  subtitle: "천왕봉 1,915m · 중산리 · 백무동 · 장터목 · 성삼재 · 노고단",
+  terrainCredit: "Copernicus GLO-30 DEM (© ESA, 천왕봉 정상 고도 보정) · 20 m 지도",
+  elevCredit: "Copernicus DEM",
+  satCredit: "Copernicus Sentinel-2 (2024-11-07 · 2024-11-22)",
+  lat: 35.33,
+  sunDecl: -12,
+  moonDecl: 10,
+  seasonNote: "10월 하순 지리산 기준 해·달",
+  defaultCourse: "jungsanri",
+  defaultView: "summit",
+  timeJumps: [{ id: "sunrise", label: "천왕봉 일출", hour: 6.9 }, ...KOREA_TIME.slice(1)],
+  views: (L, eye) => {
+    const cw = L["Cheonwangbong"];
+    const jt = L["Jangteomok Shelter"];
+    const ng = L["Nogodan"];
+    const bg = L["Beopgyesa"];
+    return {
+      summit: { label: "천왕봉 정상 (주능선)", pos: eye(cw.x + 20, cw.z + 20, 4), target: new THREE.Vector3(ng.x, ng.y - 300, ng.z) },
+      jangteomok: { label: "장터목 (제석봉·천왕봉)", pos: eye(jt.x - 30, jt.z + 20, 5), target: new THREE.Vector3(cw.x, cw.y - 50, cw.z) },
+      nogodan: { label: "노고단 (운해·섬진강)", pos: eye(ng.x + 20, ng.z - 20, 4), target: new THREE.Vector3(cw.x, cw.y - 300, cw.z) },
+      beopgye: { label: "법계사", pos: eye(bg.x + 30, bg.z + 30, 6), target: new THREE.Vector3(cw.x, cw.y - 50, cw.z) },
+      aerial: { label: "항공 뷰", pos: new THREE.Vector3(cw.x + 6000, 5000, cw.z + 9000), target: new THREE.Vector3((cw.x + ng.x) / 2, 900, (cw.z + ng.z) / 2) },
+    };
+  },
+  // 지리산: 흙이 두꺼운 흙산 (바위는 정상부·능선 군데군데, 회색 편마암), 정상까지 숲·주목·구상나무
+  shader: SHADER_JIRI,
+  forest: { kind: "korean", treeLine: 1880, density: 0.85 },
+  korea: { autumn: true },
+  wind: 5,
+  trailMark: ["#5e4128", "#e2d2a8"],
+  labelsKo: {
+    "Jungsanri Visitor Center": "중산리탐방지원센터 약 600m",
+    "Kal Rock": "칼바위",
+    "Mang Rock": "망바위",
+    Beopgyesa: "법계사 1,450m (로타리대피소)",
+    Cheonwangbong: "천왕봉 1,915m",
+    "Baekmudong Visitor Center": "백무동탐방지원센터",
+    "Hadong Rock": "하동바위",
+    "Jangteomok Shelter": "장터목대피소 1,653m",
+    Jeseokbong: "제석봉 1,808m",
+    Seongsamjae: "성삼재 1,090m",
+    "Nogodan Shelter": "노고단대피소",
+    "Nogodan Pass": "노고단고개",
+    Nogodan: "노고단 1,507m",
+    Tongcheonmun: "통천문",
+    "Seseok Shelter": "세석대피소",
+  },
+  shortKo: {
+    "Jungsanri Visitor Center": "중산리",
+    "Kal Rock": "칼바위",
+    "Mang Rock": "망바위",
+    Beopgyesa: "법계사",
+    Cheonwangbong: "천왕봉",
+    "Baekmudong Visitor Center": "백무동",
+    "Hadong Rock": "하동바위",
+    "Jangteomok Shelter": "장터목",
+    Jeseokbong: "제석봉",
+    Seongsamjae: "성삼재",
+    "Nogodan Shelter": "노고단대피소",
+    "Nogodan Pass": "노고단고개",
+    Nogodan: "노고단",
+  },
+};
+
+export const REGION_CONFIGS: Record<RegionId, RegionConfig> = { dolomiti: DOLOMITI, fitzroy: FITZROY, fiordland: FIORDLAND, annapurna: ANNAPURNA, alai: ALAI, inca: INCA, everest: EVEREST, tmb: TMB, hauteroute: HAUTEROUTE, bukhansan: BUKHANSAN, seoraksan: SEORAKSAN, hallasan: HALLASAN, jirisan: JIRISAN };
 
 let current: RegionConfig = DOLOMITI;
 export const getRegion = () => current;

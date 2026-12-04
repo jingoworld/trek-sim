@@ -29,17 +29,17 @@
  },
  "bukhansan": {
   "files": {
-   "meta.json": 4352,
-   "features.json": 2215046,
-   "near.webp": 556220,
+   "meta.json": 6796,
+   "features.json": 5998489,
+   "near.webp": 999198,
    "far.webp": 423332,
-   "trails.webp": 286512,
-   "veg.webp": 385484,
-   "ice.webp": 326,
-   "korea.json": 42332
+   "trails.webp": 742006,
+   "veg.webp": 796252,
+   "ice.webp": 488,
+   "korea.json": 162217
   },
   "real": {
-   "sat.jpg": 226792
+   "sat.jpg": 456033
   }
  },
  "dolomiti": {
@@ -98,6 +98,21 @@
    "sat.jpg": 771770
   }
  },
+ "hallasan": {
+  "files": {
+   "meta.json": 2925,
+   "features.json": 210769,
+   "near.webp": 802816,
+   "far.webp": 144690,
+   "trails.webp": 136254,
+   "veg.webp": 566026,
+   "ice.webp": 146,
+   "korea.json": 100645
+  },
+  "real": {
+   "sat.jpg": 380383
+  }
+ },
  "hauteroute": {
   "files": {
    "meta.json": 10728,
@@ -124,6 +139,36 @@
   },
   "real": {
    "sat.jpg": 910198
+  }
+ },
+ "jirisan": {
+  "files": {
+   "meta.json": 2762,
+   "features.json": 102246,
+   "near.webp": 1163336,
+   "far.webp": 473814,
+   "trails.webp": 174640,
+   "veg.webp": 1232234,
+   "ice.webp": 220,
+   "korea.json": 105778
+  },
+  "real": {
+   "sat.jpg": 841300
+  }
+ },
+ "seoraksan": {
+  "files": {
+   "meta.json": 2785,
+   "features.json": 202592,
+   "near.webp": 1329974,
+   "far.webp": 385000,
+   "trails.webp": 145258,
+   "veg.webp": 1003614,
+   "ice.webp": 168,
+   "korea.json": 178108
+  },
+  "real": {
+   "sat.jpg": 621994
   }
  },
  "tmb": {
