@@ -1230,7 +1230,7 @@ const BUKHANSAN: RegionConfig = {
       rockA: "#d6d1c6", rockB: "#bfb8ab", band: "#a39c90", peak: "#ebe7de", wall: "#99938a", snow: "#f4f6f8",
     },
   },
-  forest: { kind: "korean", treeLine: 900, density: 0.8 },
+  forest: { kind: "korean", treeLine: 1000, density: 0.8 },
   korea: { autumn: true },
   wind: 2.5,
   // 국립공원 이정표 느낌: 짙은 나무색 + 연한 글자색

@@ -347,11 +347,14 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
           const r3 = hash(tx * 97 + i, tz * 89 + j, 3);
           let species = -1;
           if (korean && forest >= 0.3) {
-            // 한국 산: 수목한계 없음. 높고 가파른 능선일수록 소나무, 그 밖엔 활엽수(큰 나무 70 % · 작은 나무 30 %)
-            if (r3 < forest * (0.72 + patch * 0.35)) {
+            // 한국 산: 높고 가파른 능선일수록 소나무, 그 밖엔 활엽수(큰 나무 70 % · 작은 나무 30 %).
+            // v2.46: 지역 수목한계(설악 1,650 · 한라 1,750 · 지리 1,880 m) 위는 나무 없음, 그 아래 200 m 는 바람에 키 작은 관목·눈잣나무 같은 나무만
+            const line = treeLine + (patch - 0.5) * 80;
+            const altK = THREE.MathUtils.clamp((line - y) / 80, 0, 1);
+            if (r3 < forest * altK * (0.72 + patch * 0.35)) {
               const r4 = hash(tx * 97 + i, tz * 89 + j, 4);
               const pineP = THREE.MathUtils.clamp(0.18 + (y - 250) / 1200, 0.18, 0.5);
-              species = r4 < pineP ? LARCH : r4 < pineP + (1 - pineP) * 0.3 ? MUGO : SPRUCE;
+              species = y > line - 200 ? (r4 < 0.3 ? LARCH : MUGO) : r4 < pineP ? LARCH : r4 < pineP + (1 - pineP) * 0.3 ? MUGO : SPRUCE;
             }
           } else if (lenga && forest >= 0.3) {
             // 렝가: 수목한계 바로 아래 90 m 는 관목형, 그 아래는 큰·작은 렝가. 한계는 뚜렷하게 끊김
@@ -379,7 +382,11 @@ export default function Forest({ data, spec }: { data: TerrainData; spec: TreeSp
           if (site.nearTrail(x, z) || site.nearBuilding(x, z) || site.inLake(x, z)) continue;
           const r5 = hash(tx * 97 + i, tz * 89 + j, 5);
           let size: number;
-          if (korean) size = (species === SPRUCE ? 10 + r5 * 6 : species === LARCH ? 8 + r5 * 6 : 3 + r5 * 3) * (sparse ? 1.12 : 1);
+          if (korean) {
+            // 수목한계 가까이(200 m 안)는 키가 줄어듦 (아고산 관목대)
+            const sub = THREE.MathUtils.clamp((treeLine - y) / 200, 0.35, 1);
+            size = (species === SPRUCE ? 10 + r5 * 6 : species === LARCH ? 8 + r5 * 6 : 3 + r5 * 3) * sub * (sparse ? 1.12 : 1);
+          }
           else if (species === MUGO) size = 2.6 + r5 * 3.2; // 덤불 폭 m
           else if (lenga) {
             // 렝가: 골짜기 12~22 m, 수목한계로 갈수록 작아짐 (작은 렝가는 그 60%)
