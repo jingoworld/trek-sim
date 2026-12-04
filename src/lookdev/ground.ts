@@ -61,6 +61,8 @@ export class Ground {
   /** 철계단 구간 (v2.48) */
   readonly stairs: StairRun[] = [];
   private stairOf = new Map<number, StairRun>();
+  /** 지그재그 철계단 구간 (v2.48): 구간 si, 코스 거리 [d0, d1], 오르는 축 방향(수평 단위) */
+  readonly zigs: { si: number; d0: number; d1: number; ax: number; az: number }[] = [];
 
   constructor(data: TerrainData) {
     this.data = data;
@@ -129,6 +131,12 @@ export class Ground {
       const stG = sc?.maxGrade ?? MAX_TRAIL_GRADE;
       limitGrade(this.bed, o, o + cnt, STEP, (i) => fixed[i - o] === 1, (i) => ((i - o) * STEP >= st0 - 20 ? stG : MAX_TRAIL_GRADE));
       if (st0 < m.total - 10) this.buildStairs(id, si, o, cnt, st0, m.total);
+      for (const [a, b] of cd.switchbacks ?? []) {
+        const A = this.along(si, a);
+        const B = this.along(si, b);
+        const L = Math.hypot(B.x - A.x, B.z - A.z) || 1;
+        this.zigs.push({ si, d0: a, d1: b, ax: (B.x - A.x) / L, az: (B.z - A.z) / L });
+      }
       for (const [a, b] of cd.tunnels ?? []) {
         const k0 = Math.max(0, Math.floor(a / STEP));
         const k1 = Math.min(cnt - 1, Math.ceil(b / STEP));
@@ -190,6 +198,17 @@ export class Ground {
     const i = sec.start + Math.floor(f);
     const t = f - Math.floor(f);
     return { x: this.cx[i] + (this.cx[i + 1] - this.cx[i]) * t, z: this.cz[i] + (this.cz[i + 1] - this.cz[i]) * t, tx: this.tx[i], tz: this.tz[i] };
+  }
+
+  /** 지그재그 철계단 위(앞뒤 20 m 포함)라면 오르는 축 방향 — 카메라가 벽 아래쪽에서 축을 따라 올려다봄 (계단 칸이 옆모습으로 보임) */
+  zigAxis(x: number, z: number) {
+    if (!this.zigs.length) return null;
+    const c = this.nearest(x, z);
+    if (!c || Math.abs(c.lateral) > 4) return null;
+    const si = this.sec[c.i];
+    const d = (c.i - this.sections[si].start) * STEP + c.along;
+    for (const zg of this.zigs) if (zg.si === si && d > zg.d0 - 20 && d < zg.d1 + 20) return zg;
+    return null;
   }
 
   /** 철계단 위라면 디딤판 윗면 높이 */

@@ -347,6 +347,8 @@ def build_near(dem, lidar=None):
         # 철계단 길 (v2.48): 코스 선 둘레 22 m 는 절벽 대신 계단 경사로 — 이전 build_features 결과(features.json)의 코스 선을 씀.
         #   계단 시작(체크포인트 from_cp + offset m) 전은 원래 지형, 그 뒤는 '원래 지형' 과 '정상에서 grade 경사로 내려오는 선' 중 높은 쪽
         #   (계단은 원래 지형을 따라 오르다가 마지막 바위 벽을 grade 경사의 철계단으로 오름). 바위 덩어리는 이 둘레에서 깎이고 모자란 곳은 돋움
+        # v2.48 지그재그: features.json 의 switchbacks [zs, ze] 가 있으면, 그 전 150 m 는 원래 지형(바위 덩어리 없음),
+        #   zs~ze 는 축(A→B)을 따라 고르게 오르는 바위 비탈면(높이 = 축 위 진행 비율로 zs 지형 → ze 바위 위 높이) — 지그재그 계단이 이 면을 꺾으며 오름
         rp = m.get("ramp")
         fpath = os.path.join(OUT, "features.json")
         corridor = None
@@ -357,28 +359,35 @@ def build_near(dem, lidar=None):
             for pa, pb in zip(cpts[:-1], cpts[1:]):
                 cum.append(cum[-1] + float(np.hypot(pb[0] - pa[0], pb[2] - pa[2])))
             cps = {cp["name"]: cp["d"] for cp in fc["checkpoints"]}
-            d_s = cps[rp["from_cp"]] + rp["offset"]
-            dend = cum[-1]
-            seg = [(p_, c_) for p_, c_ in zip(cpts, cum) if c_ >= d_s - 150]
-            hpre = map_coordinates(H, [[(p_[2] - z0) / cell for p_, _ in seg], [(p_[0] - x0) / cell for p_, _ in seg]], order=1, mode="nearest")
-            h1 = float(m["crest"][0][2])
-            prof = []
-            for (p_, c_), hp in zip(seg, hpre):
-                prof.append(float(hp) if c_ < d_s else max(float(hp), h1 - rp["grade"] * (dend - c_)))
-            prof = np.convolve(np.pad(prof, 1, mode="edge"), [0.25, 0.5, 0.25], "valid")
-            fill = max(pr - float(hp) for (p_, c_), hp, pr in zip(seg, hpre, prof))
+            sbz = fc.get("switchbacks")
+            zs, ze = sbz[0] if sbz else (cps[rp["from_cp"]] + rp["offset"], cum[-1])
+            seg = [(p_, c_) for p_, c_ in zip(cpts, cum) if zs - 150 <= c_ <= ze + 0.5]
+            at = lambda pp: float(map_coordinates(H, [[(pp[2] - z0) / cell], [(pp[0] - x0) / cell]], order=1, mode="nearest")[0])
+            hpre = [at(p_) for p_, _ in seg]
+            iz = min(range(len(seg)), key=lambda i: abs(seg[i][1] - zs))
+            A = seg[iz][0]
+            Bp = seg[-1][0]
+            hA = hpre[iz]
+            Hm = np.maximum(H, sculpt)
+            hB = float(map_coordinates(Hm, [[(Bp[2] - z0) / cell], [(Bp[0] - x0) / cell]], order=1, mode="nearest")[0])
+            axv = np.array([Bp[0] - A[0], Bp[2] - A[2]])
+            axL = float(np.linalg.norm(axv))
             rd = np.full(H.shape, 1e9)
             rh = np.zeros(H.shape)
-            for (pa, ca), (pb, cb), ha, hb in zip(seg[:-1], seg[1:], prof[:-1], prof[1:]):
+            for (pa, ca), (pb, cb), ha, hb in zip(seg[:-1], seg[1:], hpre[:-1], hpre[1:]):
                 vx, vz = pb[0] - pa[0], pb[2] - pa[2]
                 L2 = max(vx * vx + vz * vz, 1e-6)
                 t = np.clip(((X - pa[0]) * vx + (Z - pa[2]) * vz) / L2, 0, 1)
                 d = np.hypot(X - (pa[0] + vx * t), Z - (pa[2] + vz * t))
                 sel = d < rd
                 rd = np.where(sel, d, rd)
-                rh = np.where(sel, ha + (hb - ha) * t, rh)
+                if ca >= zs - 0.5:
+                    pt = np.clip(((X - A[0]) * axv[0] + (Z - A[2]) * axv[1]) / (axL * axL), 0, 1)
+                    rh = np.where(sel, hA + (hB - hA) * pt, rh)
+                else:
+                    rh = np.where(sel, ha + (hb - ha) * t, rh)
             corridor = (rd, rh)
-            print(f"  stairs ramp {rp['course']}: {d_s:.0f}-{dend:.0f} m, grade {rp['grade']}, DEM 보다 최대 {fill:.0f} m 높임")
+            print(f"  stairs {rp['course']}: 지그재그 {zs:.0f}-{ze:.0f} m, 축 {axL:.0f} m, {hA:.0f} -> {hB:.0f} m (축 경사 {(hB - hA) / max(axL, 1):.2f})")
         before = H[best_d < half].max() if (best_d < half).any() else 0
         H = np.maximum(H, sculpt)
         if corridor is not None:

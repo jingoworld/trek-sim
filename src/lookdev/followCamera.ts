@@ -135,6 +135,14 @@ export class FollowCamera {
   private climbBlend = 0;
   private shift = new THREE.Vector3();
 
+  /**
+   * 지그재그 철계단 (v2.48, 진우님 '카메라도 옆에서'): 계단이 오르는 축 방향(수평 단위 벡터). 있으면 카메라가 벽 아래쪽에서
+   * 축을 따라 올려다봄 → 좌우로 꺾이는 계단 칸마다 캐릭터가 옆모습으로 화면을 가로지르고, 위쪽 계단들이 지그재그로 보임
+   */
+  zig: { ax: number; az: number } | null = null;
+  private zigBlend = 0;
+  private zigYaw = 0;
+
   /** 1인칭: 캐릭터 눈높이에서 보기 (비아페라타 급경사 등) */
   fpv = false;
   /** 1인칭 시선 위아래 (라디안, + 위) */
@@ -262,7 +270,7 @@ export class FollowCamera {
       // 카메라 쪽으로 걸어올 때는 돌지 않음, 옆걸음은 천천히
       const facing = Math.cos(wrap(f.moveYaw - this.viewYaw)); // 1 앞, 0 옆, -1 뒤
       const w = THREE.MathUtils.clamp((facing + 0.7) / 1.7, 0, 1);
-      this.yaw += diff * damp(t.followRate * w, dt) * blend;
+      this.yaw += diff * damp(t.followRate * w, dt) * blend * (1 - this.zigBlend);
     }
 
     // 줌은 부드럽게 (터널 안에서는 2.6 m 로 바짝)
@@ -274,8 +282,14 @@ export class FollowCamera {
       const want = this.wallYaw + Math.PI + t.climbSide;
       this.yaw += wrap(want - this.yaw) * damp(2.2 * cb, dt) * blend;
     }
+    // 지그재그 계단: 축 아래쪽(축 반대 방위)에서. 꺾일 때마다 카메라가 돌지 않게 걷는 방향 따라가기보다 우선
+    this.zigBlend += ((this.zig && !this.fpv ? 1 : 0) - this.zigBlend) * damp(1.8, dt);
+    const zb = this.zigBlend * (1 - this.tunnelBlend) * (1 - cb);
+    if (this.zig) this.zigYaw = Math.atan2(-this.zig.ax, -this.zig.az);
+    if (zb > 0.01 && blend > 0) this.yaw += wrap(this.zigYaw - this.yaw) * damp(3.5 * zb, dt) * blend;
     let wantDist = this.dist + (2.6 - this.dist) * this.tunnelBlend;
     wantDist += (Math.min(wantDist, t.climbDist) - wantDist) * cb;
+    wantDist += (Math.max(wantDist, 11) - wantDist) * zb; // 계단 두세 칸이 함께 보이게 조금 멀리
     this.distNow += (wantDist - this.distNow) * damp(12, dt); // 약 0.25초에 도착 (감속)
 
     // 방향 벡터 (바라보는 점 → 카메라)
@@ -293,12 +307,13 @@ export class FollowCamera {
     pitch = Math.max(t.minPitch, pitch);
     pitch += (0.12 - pitch) * this.tunnelBlend;
     pitch += (t.climbPitch - pitch) * cb; // 클라이밍: 약간 아래에서 올려다봄
+    pitch += (THREE.MathUtils.degToRad(14) - pitch) * zb; // 지그재그 계단: 조금 위에서 (벽이 화면을 다 채우지 않게)
     const r0 = this.distNow;
 
     // 삼분할: 카메라와 바라보는 점을 같이 오른쪽으로 옮겨 캐릭터가 화면 왼쪽 1/3 쪽에 (클라이밍·터널·1인칭은 가운데)
     const aspect = camera.aspect || 16 / 9;
     const tanH = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) * aspect;
-    const thirdsK = -t.thirds * tanH * (1 - Math.max(cb, this.tunnelBlend));
+    const thirdsK = -t.thirds * tanH * (1 - Math.max(cb, this.tunnelBlend, zb));
     this.shift.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
     this.head.set(this.smoothPos.x, this.smoothPos.y + 1.3, this.smoothPos.z);
     this.sideOff = thirdsK * r0;

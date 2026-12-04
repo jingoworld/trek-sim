@@ -333,6 +333,35 @@ def main():
             path = path + path[-2::-1]  # 같은 길로 되돌아옴
             flags = flags + flags[::-1]
 
+        # ---- 지그재그 철계단 (v2.48, region_data SWITCHBACKS — 울산바위): 바위 벽 구간을 좌우로 꺾어 오르는 계단으로 ----
+        # 지도 자료의 선은 벽을 거의 곧게 오르지만 실제 철계단은 벽을 지그재그로 오름. 구간 [from_cp + a, from_cp + b] 의
+        # 시작점 A → 끝점 B 를 축으로, 폭 width m 안에서 flights 번 꺾음 (꺾이는 각마다 축 좌우로 width/2)
+        zig = None
+        for sb in getattr(_D, "SWITCHBACKS", []) if _D is not None else []:
+            if sb["course"] != CUR[0]:
+                continue
+            names = [w[0] for w in wps]
+            j = names.index(sb["from_cp"])
+            rc = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(path), axis=0).T))])
+            d0 = rc[wp_idx[j]] + sb["a"]
+            d1 = rc[wp_idx[j]] + sb["b"]
+            i0 = int(np.searchsorted(rc, d0))
+            i1 = int(np.searchsorted(rc, d1))
+            lsz = LineString(path)
+            A = np.array(lsz.interpolate(d0).coords[0])
+            B = np.array(lsz.interpolate(d1).coords[0])
+            ax = (B - A) / np.linalg.norm(B - A)
+            pe = np.array([-ax[1], ax[0]])
+            nf, W = sb["flights"], sb["width"]
+            zz = [tuple(A)] + [tuple(A + (B - A) * ((k - 0.5) / nf) + pe * (W / 2) * (1 if k % 2 else -1)) for k in range(1, nf + 1)] + [tuple(B)]
+            path = path[:i0] + zz + path[i1:]
+            flags = flags[:max(0, i0 - 1)] + [(False, False)] * (len(zz) + 1) + flags[i1:]
+            flags = flags[:len(path) - 1] + [(False, False)] * max(0, len(path) - 1 - len(flags))
+            shift = len(zz) - (i1 - i0)
+            wp_idx = [w if w < i0 else w + shift for w in wp_idx]
+            zig = (i0, i0 + len(zz) - 1)
+            print(f"  지그재그 계단: {nf} 번 꺾음, 폭 {W} m, 축 {np.linalg.norm(B - A):.0f} m")
+
         # ---- 코스 재샘플(5 m) + 고도 ----
         ls = LineString(path)
         n = int(ls.length / 5) + 1
@@ -379,6 +408,10 @@ def main():
             return [[round(a, 1), round(b, 1)] for a, b in out if b - a >= 25]
         ferrata = ranges(0)
         tunnels = ranges(1)
+        switchbacks = []
+        if zig is not None:
+            sc_ = cum[-1] / max(rawcum[-1], 1e-6)
+            switchbacks = [[round(float(rawcum[zig[0]] * sc_), 1), round(float(rawcum[zig[1]] * sc_), 1)]]
         if ferrata or tunnels:
             print(f"  ferrata {ferrata}  tunnels {tunnels}")
 
@@ -442,9 +475,13 @@ def main():
         print(f"  junctions: {len(junctions)}")
 
         return dict(path=path, pts=pts, ys=ys, ys_s=ys_s, cum=cum, n=n, stats=stats,
-                    checkpoints=checkpoints, junctions=junctions, ferrata=ferrata, tunnels=tunnels)
+                    checkpoints=checkpoints, junctions=junctions, ferrata=ferrata, tunnels=tunnels, switchbacks=switchbacks)
 
-    courses = {cid: build_course(*spec) for cid, spec in COURSES.items()}
+    CUR = [None]
+    courses = {}
+    for cid, spec in COURSES.items():
+        CUR[0] = cid
+        courses[cid] = build_course(*spec)
     route = courses[MAIN_COURSE]
     path, pts = route["path"], route["pts"]
 
@@ -569,11 +606,16 @@ def main():
                 lakes.append(dict(name=nm, y=round(y, 1), ring=[[round(float(a), 1), round(float(b), 1)] for a, b in ring]))
     print(f"  lakes: {len(lakes)}")
 
+    def keep_idx(c):
+        # 화면 코스 모델은 10 m 간격 점. 지그재그 계단 구간은 꺾이는 각이 무뎌지지 않게 5 m 점을 모두
+        sb = c["switchbacks"]
+        return [i for i in range(c["n"]) if i % 2 == 0 or any(a - 10 <= c["cum"][i] <= b + 10 for a, b in sb)]
+
     def course_json(c, name):
         n, pts, ys, ys_s, cum = c["n"], c["pts"], c["ys"], c["ys_s"], c["cum"]
         return dict(name=name, stats=c["stats"], checkpoints=c["checkpoints"], junctions=c["junctions"],
-                    ferrata=c["ferrata"], tunnels=c["tunnels"],
-                    points=[[round(float(x), 1), round(float(y), 1), round(float(z), 1)] for (x, z), y in zip(pts[::2], ys[::2])],
+                    ferrata=c["ferrata"], tunnels=c["tunnels"], **({"switchbacks": c["switchbacks"]} if c["switchbacks"] else {}),
+                    points=[[round(float(pts[i][0]), 1), round(float(ys[i]), 1), round(float(pts[i][1]), 1)] for i in keep_idx(c)],
                     profile=[[round(float(cum[i]), 1), round(float(ys_s[i]), 1)] for i in range(0, n, 4)])
 
     cj = {cid: course_json(c, COURSE_NAMES[cid]) for cid, c in courses.items()}

@@ -50,6 +50,7 @@ export interface CourseData extends RouteData {
   junctions: Junction[];
   ferrata?: [number, number][]; // 비아페라타 구간 (코스 거리)
   tunnels?: [number, number][]; // 터널 구간
+  switchbacks?: [number, number][]; // 지그재그 철계단 구간 (v2.48, 울산바위)
 }
 
 export interface Features {

@@ -159,13 +159,13 @@
  "seoraksan": {
   "files": {
    "meta.json": 2637,
-   "features.json": 202592,
-   "near.webp": 1330900,
+   "features.json": 203496,
+   "near.webp": 1330472,
    "far.webp": 385000,
-   "trails.webp": 145258,
+   "trails.webp": 145220,
    "veg.webp": 1003614,
    "ice.webp": 168,
-   "korea.json": 178132
+   "korea.json": 177507
   },
   "real": {
    "sat.jpg": 621994

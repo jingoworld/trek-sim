@@ -1090,6 +1090,7 @@ export default function Walker({ data }: { data: TerrainData }) {
     }
     follow.climb = climbAmt.current;
     follow.wallYaw = wallYaw;
+    follow.zig = gnd.zigAxis(ws.pos.x, ws.pos.z);
     // 구간 안내 (들어설 때 한 번)
     if (kindHere !== lastKind.current) {
       if (kindHere === 1 && lastKind.current === 0)

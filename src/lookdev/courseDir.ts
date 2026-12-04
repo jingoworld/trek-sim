@@ -42,6 +42,7 @@ export function reverseCourse(c: CourseData): CourseData {
       .sort((a, b) => a.d - b.d),
     ferrata: (c.ferrata ?? []).map(([a, b]) => [r(b), r(a)] as [number, number]).reverse(),
     tunnels: (c.tunnels ?? []).map(([a, b]) => [r(b), r(a)] as [number, number]).reverse(),
+    switchbacks: (c.switchbacks ?? []).map(([a, b]) => [r(b), r(a)] as [number, number]).reverse(),
   };
 }
 
