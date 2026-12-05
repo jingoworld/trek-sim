@@ -162,7 +162,7 @@ function AwakenPick() {
     <div className={css.awaken}>
       <p>
         {can
-          ? `레벨 ${AWAKEN_LEVEL} — 각성 클래스를 하나 고르세요. 고른 클래스의 고유 스킬 5개가 열립니다 (공통 스킬은 그대로).`
+          ? `레벨 ${AWAKEN_LEVEL} — 각성 클래스를 하나 고르세요. 고른 클래스의 고유 스킬 5개가 열립니다 (기본 스킬은 그대로).`
           : `레벨 ${AWAKEN_LEVEL}에 각성 클래스를 고를 수 있습니다 (지금 ${h.level}).`}
       </p>
       <div className={css.awakenCards}>
