@@ -99,11 +99,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: "soldier",
     name: "군인",
     archetype: "아마존",
-    look: "20대 훈련병 · 짧은 머리 · 국방색 전투복 · 전투모 · 군번줄 · 검은 전투화",
+    look: "20대 훈련병 · 짧은 머리 · 국방색 전투복 · 전투모 · 검은 전투화",
     pitch: "입대 3주 차 훈련병. 각개전투로 다져진 몸으로 멀리서 던지고, 각성하면 특전사나 행보관이 된다.",
     appearance: base("s2", "#1e1a18"),
     equipped: { ...none, shoes: "lowa_renegade:#2a2c30", top: "top_tee:#5a6448", pants: "pants_basic:#6b7652", jacket: "arc_gamma:#6b7652" },
-    accessories: ["patrolCap", "dogTag"],
+    accessories: ["patrolCap"],
     build: [1.0, 1.0],
   },
   guide: {

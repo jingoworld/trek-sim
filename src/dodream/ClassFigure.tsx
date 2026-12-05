@@ -72,15 +72,18 @@ function buildAccessory(kind: Accessory, rig: Rig, skin: string): { bone: keyof 
     return { bone: "chest", obj: g };
   }
   if (kind === "patrolCap") {
-    // 전투모: 위가 평평한 국방색 모자 + 앞 챙
-    const olive = toon("#66724f");
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 1.04, h.a * 1.1, 0.055, 20), olive);
-    cap.scale.set(1, 1, (h.d / h.a) * 1.02);
-    cap.position.set(0, h.y + h.b * 0.72, h.z);
-    const bill = new THREE.Mesh(new THREE.BoxGeometry(h.a * 1.6, 0.012, 0.085), toon("#3f4830"));
-    bill.position.set(0, h.y + h.b * 0.55, h.z + h.d * 1.08);
-    bill.rotation.x = 0.28;
-    g.add(cap, bill);
+    // 전투모: 머리에 푹 눌러 쓴 국방색 모자 (윗면 평평, 낮은 높이) + 이마 위 앞 챙
+    const olive = toon("#55603f");
+    const bottom = h.y + h.b * 0.3;
+    const top = h.y + h.b * 0.98;
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 1.08, h.a * 1.1, top - bottom, 24), olive);
+    crown.scale.set(1, 1, h.d / h.a);
+    crown.position.set(0, (top + bottom) / 2, h.z - h.d * 0.02);
+    const visor = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 0.9, h.a * 0.9, 0.018, 20, 1, false, -Math.PI / 2, Math.PI), toon("#3f4830"));
+    visor.scale.set(1, 1, 0.85);
+    visor.position.set(0, bottom + 0.01, h.z + h.d * 0.85);
+    visor.rotation.x = 0.28;
+    g.add(crown, visor);
     return { bone: "head", obj: g };
   }
   if (kind === "dogTag") {
