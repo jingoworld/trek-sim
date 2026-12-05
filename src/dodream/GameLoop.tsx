@@ -5,7 +5,7 @@ import { useMemo } from "react";
 import * as THREE from "three";
 import type { TerrainData } from "../lookdev/terrainData";
 import { seeThrough } from "../lookdev/materials";
-import { alive, ENEMIES, enemyById, guardsLeft, step, type Input, type Vec2 } from "./combat/combat";
+import { alive, enemyById, enemyName, guardsLeft, step, type Input, type Vec2 } from "./combat/combat";
 import { levelProgress } from "./combat/progress";
 import { pointsLeft, skillOf } from "./skills";
 import { camBasis, camState, QUARTER, updateQuarterCamera } from "./camera/quarterCamera";
@@ -238,7 +238,7 @@ export default function GameLoop({ data, touch }: { data: TerrainData; touch: bo
         bar: [...h.build.bar],
         points: pointsLeft(h.build, h.level),
         allies: w.allies.length,
-        target: te && alive(te) ? { name: ENEMIES[te.kind].name, hp: te.hp, maxHp: te.maxHp, purifying: false } : te?.state === "purifying" ? { name: ENEMIES[te.kind].name, hp: 0, maxHp: te.maxHp, purifying: true } : null,
+        target: te && alive(te) ? { name: enemyName(te), hp: te.hp, maxHp: te.maxHp, purifying: false } : te?.state === "purifying" ? { name: enemyName(te), hp: 0, maxHp: te.maxHp, purifying: true } : null,
         purified,
         total: w.enemies.length,
         next: nextWp ? { name: nextWp.name, dist: Math.round(Math.hypot(nextWp.x - h.x, nextWp.z - h.z)), guards: guardsLeft(w, nextWp) } : null,

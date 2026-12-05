@@ -12,9 +12,10 @@ import { useLookDev } from "../lookdev/store";
 import { toonChar } from "../shaders/toonCharacter";
 import { setSablePalette } from "../shaders/sableTerrain";
 import { ACT1 } from "./acts";
-import { CLASS_SKILLS } from "./skills";
+import { CLASS_SKILLS, TEST_MODE } from "./skills";
 import { refreshHero } from "./combat/combat";
-import { buildSection, game } from "./game";
+import { buildSection, game, repopulate, spawnNearHero } from "./game";
+import { saveCfg, TEST_CFG } from "./test/testConfig";
 import { QUARTER, camState } from "./camera/quarterCamera";
 import { bindKeyboard, input } from "./input";
 import { useDodream } from "./store";
@@ -23,6 +24,7 @@ import DodreamScene from "./DodreamScene";
 import Hud from "./ui/Hud";
 import TouchControls from "./ui/TouchControls";
 import SkillWindow from "./ui/SkillWindow";
+import TestPanel from "./ui/TestPanel";
 import InventoryWindow from "./ui/InventoryWindow";
 import CharacterSelect from "./ui/CharacterSelect";
 import { play, useAccount } from "./save/account";
@@ -37,7 +39,7 @@ import css from "./dodream.module.css";
 const SECTION = ACT1.sections[0];
 
 // 개발용(?dev): 자동 테스트·콘솔에서 게임 상태와 입력을 만질 수 있게
-if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("dev")) Object.assign(globalThis, { __dd: game, __ddInput: input, __ddSkills: CLASS_SKILLS, __ddRefresh: refreshHero });
+if (typeof window !== "undefined" && new URLSearchParams(window.location.search).has("dev")) Object.assign(globalThis, { __dd: game, __ddInput: input, __ddSkills: CLASS_SKILLS, __ddRefresh: refreshHero, __ddTest: { spawnNearHero, repopulate, cfg: TEST_CFG, save: saveCfg } });
 
 function devParam(k: string) {
   const p = new URLSearchParams(window.location.search);
@@ -202,6 +204,7 @@ export default function DodreamApp() {
       {ready && touch && <TouchControls />}
       {ready && <SkillWindow touch={touch} />}
       {ready && <InventoryWindow touch={touch} />}
+      {ready && TEST_MODE && <TestPanel touch={touch} />}
       {ready && (
         <button
           className={css.menuBtn}

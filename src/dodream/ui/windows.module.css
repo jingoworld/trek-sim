@@ -541,3 +541,70 @@
 .magic {
   color: #7f9fff;
 }
+
+/* 🧪 실험 패널 (테스트 중) */
+.testBtn {
+  position: absolute;
+  z-index: 6;
+  left: 12px;
+  top: 120px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid #7fd07f;
+  background: #1e1b18e6;
+  color: #c8f0c0;
+  font-size: 13px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.testWin {
+  left: 12px;
+  top: 160px;
+  width: min(380px, calc(100% - 24px));
+  border-color: #7fd07f;
+}
+.testBody {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+}
+.testStat {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+  opacity: 0.85;
+}
+.testRow {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+}
+.testRow select,
+.testSpawn select {
+  background: #2a2c32;
+  color: #f4ecdf;
+  border: 1px solid #6b5848;
+  border-radius: 6px;
+  padding: 3px 4px;
+  font-size: 12px;
+}
+.testSpawn {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  font-size: 12px;
+  padding-top: 6px;
+  border-top: 1px solid #c9a46b33;
+}
+.testSpawn button {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid #c9a46b;
+  background: #2a2c32;
+  color: #f4ecdf;
+  cursor: pointer;
+}
