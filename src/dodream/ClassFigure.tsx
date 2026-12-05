@@ -71,38 +71,27 @@ function buildAccessory(kind: Accessory, rig: Rig, skin: string): { bone: keyof 
     g.add(placket);
     return { bone: "chest", obj: g };
   }
-  if (kind === "patrolCap") {
-    // 전투모: 머리에 푹 눌러 쓴 국방색 모자 (윗면 평평, 낮은 높이) + 이마 위 앞 챙
-    const olive = toon("#55603f");
-    const bottom = h.y + h.b * 0.3;
-    const top = h.y + h.b * 0.98;
-    const crown = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 1.08, h.a * 1.1, top - bottom, 24), olive);
-    crown.scale.set(1, 1, h.d / h.a);
-    crown.position.set(0, (top + bottom) / 2, h.z - h.d * 0.02);
-    const visor = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 0.9, h.a * 0.9, 0.018, 20, 1, false, -Math.PI / 2, Math.PI), toon("#3f4830"));
-    visor.scale.set(1, 1, 0.85);
-    visor.position.set(0, bottom + 0.01, h.z + h.d * 0.85);
-    visor.rotation.x = 0.28;
-    g.add(crown, visor);
+  if (kind === "steelHelmet") {
+    // 철모(전투 헬멧): 머리를 덮는 둥근 강철 바가지 + 아래로 살짝 벌어진 테 + 턱끈. 무광 국방색
+    const shell = toon("#4f5a3c");
+    const rx = h.a * 1.26;
+    const rz = h.d * 1.26;
+    const rim = h.y + h.b * 0.12; // 테 높이: 눈썹 위·귀 위쪽까지 덮음
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), shell);
+    dome.scale.set(rx, h.b * 1.0, rz);
+    dome.position.set(0, rim, h.z - h.d * 0.04);
+    // 테두리: 바가지 아래 가장자리를 두툼하게 (옆·뒤로 살짝 벌어짐)
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 28), toon("#434c32"));
+    lip.rotation.x = Math.PI / 2;
+    lip.scale.set(rx * 1.04, rz * 1.04, rx * 0.35);
+    lip.position.set(0, rim, h.z - h.d * 0.04);
+    // 턱끈: 양 옆 테에서 턱 아래로 내려오는 가는 끈
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(h.a * 1.02, 0.005, 4, 18, Math.PI), toon("#2f3424"));
+    strap.rotation.z = Math.PI;
+    strap.scale.set(1, (rim - (h.y - h.b * 0.95)) / (h.a * 1.02), 1);
+    strap.position.set(0, rim, h.z + h.d * 0.15);
+    g.add(dome, lip, strap);
     return { bone: "head", obj: g };
-  }
-  if (kind === "dogTag") {
-    // 군번줄: 목에 건 은색 줄 + 가슴 앞 인식표 두 장
-    const steel = toon("#c9ccd2");
-    const chain = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.003, 4, 24), steel);
-    chain.rotation.x = Math.PI / 2 - 0.9;
-    chain.position.set(0, -0.06, 0.045);
-    g.add(chain);
-    for (const [x, rz] of [
-      [-0.008, 0.12],
-      [0.01, -0.1],
-    ] as const) {
-      const tag = new THREE.Mesh(new THREE.BoxGeometry(0.026, 0.04, 0.004), steel);
-      tag.position.set(x, -0.135, 0.11);
-      tag.rotation.set(-0.15, 0, rz);
-      g.add(tag);
-    }
-    return { bone: "neck", obj: g };
   }
   // scarf: 목에 두른 두꺼운 스카프 + 앞으로 늘어진 끝자락
   const mat = toon("#d0683a");

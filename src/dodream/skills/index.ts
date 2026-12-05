@@ -1,6 +1,7 @@
 /**
  * 스킬트리 규칙 (디아블로 2 식) — 순수 계산
- * - 스킬 포인트: 레벨업마다 1 + 10·20·30 레벨에 1 더 (30레벨 = 32점). 모든 스킬을 다 3단계로 올릴 수는 없음 → 고르는 재미
+ * - 스킬 포인트: 레벨업마다 1 + 4레벨마다 1 더 (30레벨 = 36점) = 기본 트리 7개 + 각성 트리 5개를 모두 3단계로 올리는 만큼.
+ *   남는 포인트도, 쓸데없는 세 번째 트리도 없음 — 각성 전엔 기본 트리에 먼저 투자, 각성 뒤 각성 트리를 채움
  * - 배우기 조건: 요구 레벨(트리의 단), 하위 스킬 1단계 이상, 각성 트리는 각성 클래스를 고른 뒤 그 트리만
  * - 강화: 각 스킬 3단계까지. 단계마다 피해 ×1 / ×1.4 / ×1.9 + 스킬별 덮어쓰기 값 + 이펙트 추가
  */
@@ -55,7 +56,7 @@ export function emptyBuild(): Build {
   return { awakening: null, ranks: {}, bar: [null, null, null, null, null] };
 }
 
-export const pointsTotal = (level: number) => Math.max(0, level - 1) + Math.floor(level / 10);
+export const pointsTotal = (level: number) => Math.max(0, level - 1) + Math.floor(level / 4);
 export const pointsSpent = (b: Build) => Object.values(b.ranks).reduce((a, r) => a + r, 0);
 export const pointsLeft = (b: Build, level: number) => pointsTotal(level) - pointsSpent(b);
 export const rankOf = (b: Build, id: string) => b.ranks[id] ?? 0;
@@ -160,11 +161,11 @@ export function passiveMods(cls: ClassId, b: Build): Mods {
   return m;
 }
 
-/** 처음 만든 캐릭터 구성: 테스트 중에는 포인트를 그대로 두고, 공통 트리 첫 스킬만 배워 칸에 넣어 둠 */
+/** 처음 만든 캐릭터 구성: 테스트 중에는 포인트를 그대로 두고, 기본 트리 첫 스킬만 배워 칸에 넣어 둠 */
 export function starterBuild(cls: ClassId): Build {
   const b = emptyBuild();
   const cs = CLASS_SKILLS[cls];
-  for (const t of cs.trees.slice(0, 2)) {
+  for (const t of cs.trees.filter((t) => !t.awakening)) {
     const first = cs.skills.find((s) => s.tree === t.id && s.row === 0 && s.kind === "active");
     if (first) {
       b.ranks[first.id] = 1;

@@ -3,13 +3,13 @@ import type { Slot } from "../../game/catalog";
 
 /**
  * 직업 6종 — 외형은 직업마다 고정 (디아블로처럼 꾸미기 없음, 기획서 4절)
- * 몸·옷은 본편 캐릭터 엔진(장비 조합)으로, 직업 상징 소품(와이셔츠 깃·넥타이 머리띠·둥근 안경·청진기·스카프·전투모·군번줄)만 두드림이 따로 붙임.
+ * 몸·옷은 본편 캐릭터 엔진(장비 조합)으로, 직업 상징 소품(와이셔츠 깃·넥타이 머리띠·둥근 안경·청진기·스카프·철모)만 두드림이 따로 붙임.
  * 색 "#rrggbb" 는 상점에 없는 색 (gear.ts parseRef). 배낭은 가이드만 (그 밖은 "pack_none").
  * 스킬·자원·각성 클래스는 skills/ (CLASS_SKILLS).
  */
 export type ClassId = "office" | "professor" | "doctor" | "student" | "soldier" | "guide";
 
-export type Accessory = "tieBand" | "dressShirt" | "roundGlasses" | "stethoscope" | "scarf" | "patrolCap" | "dogTag";
+export type Accessory = "tieBand" | "dressShirt" | "roundGlasses" | "stethoscope" | "scarf" | "steelHelmet";
 
 export interface ClassDef {
   id: ClassId;
@@ -99,11 +99,11 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     id: "soldier",
     name: "군인",
     archetype: "아마존",
-    look: "20대 훈련병 · 짧은 머리 · 국방색 전투복 · 전투모 · 검은 전투화",
+    look: "20대 훈련병 · 짧은 머리 · 국방색 전투복 · 철모 · 검은 전투화",
     pitch: "입대 3주 차 훈련병. 각개전투로 다져진 몸으로 멀리서 던지고, 각성하면 특전사나 행보관이 된다.",
     appearance: base("s2", "#1e1a18"),
     equipped: { ...none, shoes: "lowa_renegade:#2a2c30", top: "top_tee:#5a6448", pants: "pants_basic:#6b7652", jacket: "arc_gamma:#6b7652" },
-    accessories: ["patrolCap"],
+    accessories: ["steelHelmet"],
     build: [1.0, 1.0],
   },
   guide: {

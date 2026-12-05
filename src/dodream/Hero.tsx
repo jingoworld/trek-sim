@@ -13,6 +13,7 @@ import ClassFigure from "./ClassFigure";
 import { useAccount } from "./save/account";
 import { CLASS_SKILLS, skillOf, type BasicDef, type Motion } from "./skills";
 import type { Rig } from "../character/rig";
+import { CADENCE, classMotion, classStance, settleClavicles, snapArms } from "./animation/classMotion";
 
 /**
  * 주인공: 고른 캐릭터의 직업 고정 외형(ClassFigure) + 직업 무기. 몸·뼈대·걷기 동작은 본편 코드를 재사용하고,
@@ -262,7 +263,7 @@ export default function Hero({ data }: { data: TerrainData }) {
     // 걷기: 속도에 맞춰 걸음 주기 (빠르면 보폭도 커 보이게 1.5배 길게)
     const moving = h.moving ? 1 : 0;
     a.amount += (moving - a.amount) * (1 - Math.exp(-dt * 10));
-    if (h.moving) a.phase += (Math.PI * 2 * Math.min(h.speed, 9) * dt) / (cycle * 1.5);
+    if (h.moving) a.phase += (Math.PI * 2 * Math.min(h.speed, 9) * dt * CADENCE[h.cls]) / (cycle * 1.5);
     if (h.hp < a.lastHp - 0.5) a.hurt = 1;
     a.lastHp = h.hp;
     a.hurt = Math.max(0, a.hurt - dt * 4);
@@ -278,9 +279,13 @@ export default function Hero({ data }: { data: TerrainData }) {
     const B = c.rig.bones;
     const act = h.action;
     whirlRing.visible = !!h.channel;
+    // 직업별 서기·걷기 버릇 (군인 행군, 교수 뒷짐, 가이드 스틱 짚기 …)
+    classStance(B, h.cls, a.phase, a.amount, a.time, !!act || !!h.channel);
+    snapArms(B);
     if (act) {
       const u = Math.min(1, act.t / act.dur);
-      applyMotion(B, c.root, act.motion, u, act.hitAt / act.dur, act.hitN);
+      const hit = act.hitAt / act.dur;
+      if (!classMotion(B, c.root, h.cls, act.motion, u, hit, act.hitN)) applyMotion(B, c.root, act.motion, u, hit, act.hitN);
     } else if (h.channel) {
       // 채널: 두 팔을 옆으로 뻗고 빙글빙글 (몸통째 돌림)
       const s = skillOf(h.cls, h.channel);
@@ -289,10 +294,8 @@ export default function Hero({ data }: { data: TerrainData }) {
       applyMotion(B, c.root, "spin", 0, 0, 0);
       (whirlRing.material as THREE.MeshBasicMaterial).color.set(s?.color ?? "#e8f4ff");
       whirlRing.rotation.y = -a.spin * 0.3;
-    } else {
-      // 들고 다닐 때: 팔을 살짝 굽혀 무기를 몸 옆에
-      B.forearm_R.rotation.x -= 0.25;
     }
+    settleClavicles(B);
     if (a.hurt > 0) {
       // 맞으면 몸이 뒤로 움찔
       B.spine.rotation.x -= 0.25 * a.hurt;
