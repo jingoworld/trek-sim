@@ -5,7 +5,7 @@
  */
 import { REGION_CONFIGS } from "../lookdev/region";
 import { COURSES, coursesIn, type Course, type Tag } from "./catalog";
-import { clothingWarmth, courseCold } from "./climate";
+import { airTemp, CLIMATE, clothingWarmth, courseCold, feelsLike } from "./climate";
 import { computeStats, courseLock, levelFromXp, useProfile } from "./profile";
 
 export interface CourseCtx {
@@ -63,4 +63,26 @@ export function fmtHM(sec: number) {
   const m = Math.round(sec / 60);
   const h = Math.floor(m / 60);
   return h ? `${h}시간 ${m % 60}분` : `${m}분`;
+}
+
+/**
+ * 지역 현지 기온 (v2.53): 기준 관측소(마을) 새벽·한낮 기온과, 이 지역에서 걸을 수 있는 코스 가운데 가장 높은 곳
+ * (courseId 를 주면 그 코스 정상부)의 새벽(5시)·한낮(14시) 기온·바람 체감
+ */
+export function regionWeather(regionId: string, courseId?: string) {
+  const cl = CLIMATE[regionId];
+  const rc = REGION_CONFIGS[regionId as keyof typeof REGION_CONFIGS];
+  if (!cl || !rc) return null;
+  const list = coursesIn(regionId).filter((c) => c.playable && c.alt);
+  const course = (courseId && list.find((c) => c.id === courseId)) || list.reduce<Course | null>((a, c) => (!a || (c.alt ?? 0) > (a.alt ?? 0) ? c : a), null);
+  const alt = course?.alt ?? cl.refAlt;
+  const wind = rc.wind ?? 3;
+  const tl = rc.shader.treeLine;
+  const at = (a: number, h: number) => ({ t: airTemp(regionId, a, h), feel: feelsLike(airTemp(regionId, a, h), wind, a, tl) });
+  return {
+    ref: cl.ref,
+    refAlt: cl.refAlt,
+    town: { dawn: at(cl.refAlt, 5), noon: at(cl.refAlt, 14) },
+    peak: { name: course?.name ?? "", alt, dawn: at(alt, 5), noon: at(alt, 14) },
+  };
 }

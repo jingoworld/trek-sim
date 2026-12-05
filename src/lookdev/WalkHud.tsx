@@ -1,5 +1,6 @@
 "use client";
 
+import { BODY_OK, bodyLabel } from "../game/climate";
 import { useEffect } from "react";
 import { levelFromXp, useProfile } from "../game/profile";
 import { isTouchDevice } from "./touchInput";
@@ -26,6 +27,7 @@ export function GuideToast() {
     </div>
   );
 }
+
 
 /** 추위 상태 한마디 (v2.51 climate.ts) */
 const COLD_LABEL: Record<string, string> = {
@@ -97,6 +99,16 @@ export default function WalkHud({ route }: { route: RouteData }) {
             title={`기온 ${Math.round(s.hud.temp)}°C (고도·시각 기준) · 바람 체감 ${Math.round(s.hud.feel ?? s.hud.temp)}°C · 입은 옷 보온 +${Math.round(s.hud.warmth ?? 0)}°C`}
           >
             {Math.round(s.hud.temp)}°C · 체감 {Math.round(s.hud.feel ?? s.hud.temp)}°C{COLD_LABEL[s.hud.cold ?? "ok"]}
+          </span>
+        )}
+        {s.hud.body !== undefined && (
+          <span
+            className={`bodyt ${s.hud.body < 35 ? "b-danger" : s.hud.body < BODY_OK[0] ? "b-cold" : s.hud.body <= BODY_OK[1] ? "b-ok" : "b-hot"}`}
+            title={`적정 체온 ${BODY_OK[0]}~${BODY_OK[1]}°C. 이 옷·이 날씨가 계속되면 ${(s.hud.bodyTarget ?? s.hud.body).toFixed(1)}°C 까지 갑니다 (${bodyLabel(s.hud.bodyTarget ?? s.hud.body)}). 옷은 장비 창에서.`}
+          >
+            체온 {s.hud.body.toFixed(1)}°C
+            {s.hud.bodyTarget !== undefined && Math.abs(s.hud.bodyTarget - s.hud.body) > 0.15 && (s.hud.bodyTarget < s.hud.body ? " ↓" : " ↑")}
+            <small> 적정 {BODY_OK[0]}~{BODY_OK[1]}</small>
           </span>
         )}
         <dl className="wstats">

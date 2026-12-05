@@ -27,6 +27,9 @@ export interface WalkHud {
   feel?: number;
   cold?: "ok" | "chilly" | "cold" | "danger" | "hot";
   warmth?: number;
+  /** 체온 (v2.53): 지금 체온(서서히 따라감)과 이 상태가 계속될 때 가는 체온 */
+  body?: number;
+  bodyTarget?: number;
 }
 
 /** 상호작용 대상: 이정표(체크포인트·갈림길) 또는 산장 */

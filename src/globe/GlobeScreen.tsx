@@ -20,6 +20,7 @@ import FullscreenButton from "../game/FullscreenButton";
 import { tierOf } from "../game/difficulty";
 import { courseState, fmtHM, nextCourses, regionSummary, useCourseCtx, type CourseCtx } from "../game/courseStatus";
 import { COURSES } from "../game/catalog";
+import WeatherCard from "../game/WeatherCard";
 
 /** 오른쪽 위: 닉네임 · 저장 상태 · 로그아웃 */
 function AccountChip() {
@@ -493,6 +494,7 @@ export default function GlobeScreen({ onEnter }: { onEnter: (regionId: string) =
                 <p className="rc-mine">
                   내 레벨 {ctx.level}: <b className={sm.open ? "open" : "zero"}>갈 수 있음 {sm.open}</b> · 다녀옴 {sm.done}/{sm.total}
                 </p>
+                <WeatherCard regionId={sel.id} warmth={ctx.warmth} compact />
                 <ul className="rc-courses">
                   {list.map((c) => {
                     const t = tierOf(c);
