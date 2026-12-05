@@ -3,7 +3,7 @@
  *
  * 기온 = 지역 기준 지점의 그 계절 하루 평균 기온 − 6.5 °C/1,000 m × (고도 − 기준 고도) + 일교차 (오후 3시 최고, 새벽 3시 최저)
  *   - 6.5 °C/km 는 표준 대기 기온감률. 계절은 각 지역 해·달 기준(region.seasonNote)과 같음
- *   - 기준값은 그 계절 기상 관측 평년값을 반올림한 근사 (아래 표 주석)
+ *   - 기준값은 WMO 기후 평년값 1991–2020 관측소 자료 (v2.52, 아래 표 주석. 공식 자료가 없는 두 곳은 근사)
  * 체감 = 바람 체감 온도(캐나다·미국 기상청 Wind Chill 식, 기온 10 °C 이하·바람 4.8 km/h 이상).
  *   바람은 지역 바람 세기, 수목한계 위(바람막이 없는 능선·고개)는 1.5배까지
  * 보온: 입은 옷의 보온값(°C)을 더함. 걷는 동안 편한 체감 하한 = 12 °C − 보온 (쉬면 4 °C 더 춥게 느낌)
@@ -24,21 +24,37 @@ export interface Climate {
   ref: string;
 }
 
-/** 지역별 기후 (계절 = region.seasonNote) */
+/**
+ * 지역별 기후 (계절 = region.seasonNote). v2.52: 세계기상기구(WMO) 기후 평년값 1991–2020 (각국 기상청이 낸 관측소 자료,
+ * 미국 NOAA NCEI 보관 'WMO Climate Normals 1991-2020')으로 확인·교체. 하순은 이번 달·다음 달 평균 사이를 날짜로 보간,
+ * amp = (일 최고 평균 − 일 최저 평균) / 2. 코스 근처에 WMO 관측소가 없으면 가장 가까운 관측소 + 기온감률 6.5 °C/km 로 옮겨 씀.
+ */
 export const CLIMATE: Record<string, Climate> = {
-  dolomiti: { refAlt: 1224, mean: 16, amp: 6, ref: "코르티나 담페초 7월" },
-  tmb: { refAlt: 1035, mean: 17, amp: 7, ref: "샤모니 7월" },
-  hauteroute: { refAlt: 1608, mean: 14, amp: 7, ref: "체르마트 7월" },
-  fitzroy: { refAlt: 400, mean: 12, amp: 6, ref: "엘 찰텐 1월" },
-  fiordland: { refAlt: 10, mean: 14.5, amp: 5, ref: "밀포드 사운드 1월" },
-  annapurna: { refAlt: 827, mean: 21, amp: 6, ref: "포카라 10월 하순" },
-  everest: { refAlt: 3440, mean: 5.5, amp: 7, ref: "남체 바자르 10월 하순" },
-  alai: { refAlt: 3600, mean: 9, amp: 8, ref: "아치크타시 7월 하순" },
-  inca: { refAlt: 3400, mean: 9.5, amp: 10, ref: "쿠스코 7월(건기)" },
-  bukhansan: { refAlt: 86, mean: 12.5, amp: 6, ref: "서울 10월 하순" },
-  seoraksan: { refAlt: 18, mean: 13.5, amp: 5, ref: "속초 10월 하순" },
-  hallasan: { refAlt: 20, mean: 16.5, amp: 4, ref: "제주 10월 하순" },
-  jirisan: { refAlt: 90, mean: 11.5, amp: 7, ref: "남원 10월 하순" },
+  // 도비아코(코르티나 북쪽 22 km, 1,222 m) 7월: 평균 16.6 · 최고 22.6 · 최저 10.9
+  dolomiti: { refAlt: 1222, mean: 16.6, amp: 5.8, ref: "도비아코 7월 (WMO 1991–2020)" },
+  // 샤모니: 메테오프랑스 관측소 기후표를 받지 못함(서버 연결 안 됨) — 기존 근사값 유지.
+  //   가장 가까운 WMO 관측소 부르생모리스(865 m, 7월 19.8 °C)는 따뜻한 타랑테즈 골짜기라 그대로 쓰면 샤모니가 1.7 °C 더 따뜻해짐
+  tmb: { refAlt: 1035, mean: 17, amp: 7, ref: "샤모니 7월 (근사, 공식 자료 미확인)" },
+  // 체르마트 관측소(1,638 m) 7월: 평균 13.7 · 최고 20.0 · 최저 8.3
+  hauteroute: { refAlt: 1638, mean: 13.7, amp: 5.8, ref: "체르마트 7월 (WMO 1991–2020)" },
+  // 엘 찰텐에는 WMO 관측소가 없음 → 엘 칼라파테 공항(204 m) 1월: 평균 13.9 · 최고 19.1 · 최저 7.2 (엘 찰텐 400 m 로 옮기면 12.6)
+  fitzroy: { refAlt: 204, mean: 13.9, amp: 5.9, ref: "엘 칼라파테 1월 (WMO 1991–2020)" },
+  // 밀포드 사운드는 WMO 평년값 목록에 없음 — 기존 근사값 유지
+  fiordland: { refAlt: 10, mean: 14.5, amp: 5, ref: "밀포드 사운드 1월 (근사, 공식 자료 미확인)" },
+  // 포카라(827 m) 10월 하순: 10월 22.6 → 11월 18.7 보간, 최고 27.9 · 최저 17.2 (10월)
+  annapurna: { refAlt: 827, mean: 21.3, amp: 5.6, ref: "포카라 10월 하순 (WMO 1991–2020)" },
+  // 쿰부에는 WMO 관측소가 없음 → 가장 가까운 오칼둥가(1,731 m) 10월 하순 (남체 3,440 m 로 옮기면 6.6 °C).
+  //   고산은 공기가 건조해 일교차가 이보다 큼 — 공식 자료가 없어 관측소 값(±5.1)을 그대로 씀
+  everest: { refAlt: 1731, mean: 17.7, amp: 5.1, ref: "오칼둥가 10월 하순 (WMO 1991–2020)" },
+  // 사리타시(3,150 m, 레닌봉 베이스캠프 북쪽 약 40 km) 7월 하순 평균 10.2. 최고·최저 평년값이 없어 일교차는 근사(±8)
+  alai: { refAlt: 3150, mean: 10.2, amp: 8, ref: "사리타시 7월 하순 (WMO 1991–2020, 일교차 근사)" },
+  // 그란하 카이라(쿠스코 동쪽 10 km, 3,214 m) 7월: 최고 20.8 · 최저 −1.3
+  inca: { refAlt: 3214, mean: 9.8, amp: 11, ref: "그란하 카이라 7월 (WMO 1991–2020)" },
+  // 한국 기상청 관측소 10월 하순 (10월 → 11월 보간)
+  bukhansan: { refAlt: 85, mean: 12.7, amp: 4.6, ref: "서울 10월 하순 (WMO 1991–2020)" },
+  seoraksan: { refAlt: 17, mean: 13.1, amp: 4.3, ref: "속초 10월 하순 (WMO 1991–2020)" },
+  hallasan: { refAlt: 20, mean: 16.9, amp: 3.0, ref: "제주 10월 하순 (WMO 1991–2020)" },
+  jirisan: { refAlt: 133, mean: 11.5, amp: 7.0, ref: "남원 10월 하순 (WMO 1991–2020)" },
 };
 
 export const LAPSE = 6.5; // °C / 1,000 m
