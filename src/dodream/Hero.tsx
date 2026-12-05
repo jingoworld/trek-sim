@@ -13,7 +13,7 @@ import ClassFigure from "./ClassFigure";
 import { useAccount } from "./save/account";
 import { CLASS_SKILLS, skillOf, type BasicDef, type Motion } from "./skills";
 import type { Rig } from "../character/rig";
-import { CADENCE, classMotion, classStance, settleClavicles, snapArms } from "./animation/classMotion";
+import { CADENCE, classMotion, classSpin, classStance, settleClavicles, snapArms } from "./animation/classMotion";
 
 /**
  * 주인공: 고른 캐릭터의 직업 고정 외형(ClassFigure) + 직업 무기. 몸·뼈대·걷기 동작은 본편 코드를 재사용하고,
@@ -283,7 +283,7 @@ export default function Hero({ data }: { data: TerrainData }) {
       const s = skillOf(h.cls, h.channel);
       a.spin += dt * 16;
       c.root.rotation.y = h.heading + a.spin;
-      applyMotion(B, c.root, "spin", 0, 0, 0);
+      classSpin(B, h.cls, a.spin);
       (whirlRing.material as THREE.MeshBasicMaterial).color.set(s?.color ?? "#e8f4ff");
       whirlRing.rotation.y = -a.spin * 0.3;
     }
