@@ -110,6 +110,22 @@ def main():
         dry_low = (~m) & (~wet) & coast & (H2 < level + 1.2) & (H2 > -90)
         H2 = np.where(dry_low, level + 1.2, H2)
         print(f"  {key}: 해안 낮은 땅 {dry_low.sum()} 칸을 해수면 + 1.2 m 로")
+        # v2.57 내륙 구멍: 바다와 이어지지 않은 작은(400 칸 미만) 해수면 아래 웅덩이 — 위성 고도의 빈칸·잡음 (피오르드랜드 골짜기 등) →
+        # 둘레 땅의 가장 낮은 높이로 메움 (해수면 + 1.2 m 아래로는 안 내려감). 호수·강 다각형 안은 그대로
+        from scipy.ndimage import binary_dilation, label
+        lab, n = label((H2 < level + 1) & (~m) & (~wet))
+        sea_near = binary_dilation(m, iterations=2)
+        filled = 0
+        for k in range(1, n + 1):
+            cells = lab == k
+            sz = int(cells.sum())
+            if sz >= 400 or (cells & sea_near).any():
+                continue
+            ring = binary_dilation(cells) & ~cells
+            fill = max(level + 1.2, float(H2[ring].min())) if ring.any() else level + 1.2
+            H2 = np.where(cells, fill, H2)
+            filled += sz
+        print(f"  {key}: 내륙 구멍 {filled} 칸을 메움")
         save_png(H2.astype(np.float32), path)
         print(f"  {key}: 바다 칸 {m.sum()} 중 해수면 위로 솟아 있던 {before} 칸을 내림")
 
