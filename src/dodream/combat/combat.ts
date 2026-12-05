@@ -24,6 +24,7 @@ import {
   type SummonLook,
 } from "../skills";
 import { gearStats, type Inventory } from "../items";
+import { TEST_CFG } from "../test/testConfig";
 
 export interface Vec2 {
   x: number;
@@ -31,6 +32,11 @@ export interface Vec2 {
 }
 
 // ---------------------------------------------------------------- 적 정의
+/** 공격 방식: 근접 덤벼들기 · 원거리 투척 · 돌진 · 하늘에서 내리꽂기 */
+export type EnemyAttack = "melee" | "ranged" | "charge" | "dive";
+/** 움직임 (그리기용): 통통 뜀 · 네 발 종종걸음 · 기어감 · 날기 */
+export type EnemyMove = "hop" | "trot" | "slither" | "fly";
+
 export interface EnemyDef {
   name: string;
   hp: number;
@@ -38,32 +44,82 @@ export interface EnemyDef {
   speed: number; // 추격 속도 m/s
   aggro: number; // 알아차리는 거리 m
   leash: number; // 집에서 이만큼 멀어지면 포기하고 돌아감 m
-  reach: number; // 공격 거리 m (중심 간)
+  reach: number; // 공격 거리 m (중심 간). 원거리·돌진은 이 거리에서 공격 시작
   windup: number; // 공격 예고 s (몸을 웅크림)
-  strike: number; // 덤벼드는 시간 s
+  strike: number; // 덤벼드는 시간 s (돌진은 달리는 시간)
   recover: number; // 다음 공격까지 s
   radius: number; // 몸 반경 m (겹침 방지·맞기 판정)
   xp: number;
+  attack: EnemyAttack;
+  move: EnemyMove;
+  /** 몸 크기 배율 (모델 기준 1 = 약 1.2 m 다람쥐) */
+  size: number;
+  /** 나는 높이 m (fly) */
+  fly?: number;
+  /** 원거리: 투사체 속도·사거리 m, 이 거리 안으로 들어오면 뒷걸음 */
+  shot?: { speed: number; range: number; keep: number };
+  /** 돌진 속도 m/s */
+  rush?: number;
+  /** 물면 중독: 초당 피해, 지속 s */
+  poison?: [number, number];
+  /** 맞으면 밀어냄 m */
+  knock?: number;
+  boss?: boolean;
 }
 
-export const ENEMIES = {
-  /** 변이 다람쥐 — 북한산 실제 서식종 다람쥐(Tamias sibiricus)가 변이. 액트 1 첫 몬스터 */
-  squirrel: {
-    name: "변이 다람쥐",
-    hp: 30,
-    dmg: [4, 6],
-    speed: 4.2,
-    aggro: 14,
-    leash: 34,
-    reach: 1.5,
-    windup: 0.5,
-    strike: 0.18,
-    recover: 0.95,
-    radius: 0.6,
-    xp: 16,
-  },
+/**
+ * 액트 1 북한산의 변이 동물 — 모두 북한산국립공원에 실제로 사는(또는 문제가 되는) 종을 바탕으로 함.
+ * 다람쥐·청설모·장수말벌·큰부리까마귀·너구리·들개(유기견 무리)·멧돼지·살모사. 정상에는 변이 멧돼지 대장.
+ */
+const ENEMY_TABLE = {
+  /** 변이 다람쥐 — 다람쥐(Tamias sibiricus). 액트 1 첫 몬스터 */
+  squirrel: { name: "변이 다람쥐", hp: 30, dmg: [4, 6], speed: 4.2, aggro: 14, leash: 34, reach: 1.5, windup: 0.5, strike: 0.18, recover: 0.95, radius: 0.6, xp: 16, attack: "melee", move: "hop", size: 1 },
+  /** 변이 청설모 — 나무 위에서 잣송이를 던짐 (원거리, 가까이 오면 물러남) */
+  redsquirrel: { name: "변이 청설모", hp: 26, dmg: [5, 7], speed: 3.8, aggro: 18, leash: 36, reach: 10, windup: 0.55, strike: 0.15, recover: 1.3, radius: 0.55, xp: 20, attack: "ranged", move: "hop", size: 0.95, shot: { speed: 13, range: 15, keep: 5 } },
+  /** 변이 장수말벌 — 떼로 날아와 쏨 (중독) */
+  hornet: { name: "변이 장수말벌", hp: 14, dmg: [3, 4], speed: 6.5, aggro: 16, leash: 40, reach: 1.3, windup: 0.25, strike: 0.12, recover: 0.55, radius: 0.35, xp: 10, attack: "melee", move: "fly", size: 0.55, fly: 1.4, poison: [2, 3] },
+  /** 변이 큰부리까마귀 — 높이 날다가 내리꽂음 */
+  crow: { name: "변이 큰부리까마귀", hp: 22, dmg: [6, 9], speed: 6, aggro: 20, leash: 44, reach: 2.2, windup: 0.6, strike: 0.25, recover: 1.1, radius: 0.5, xp: 18, attack: "dive", move: "fly", size: 0.9, fly: 2.8 },
+  /** 변이 너구리 — 느리지만 단단함 */
+  raccoon: { name: "변이 너구리", hp: 70, dmg: [7, 10], speed: 3.4, aggro: 12, leash: 30, reach: 1.7, windup: 0.6, strike: 0.2, recover: 1.0, radius: 0.75, xp: 30, attack: "melee", move: "trot", size: 1.15 },
+  /** 변이 들개 — 버려진 개가 무리 지어 변이. 빠르고 멀리서 알아챔 */
+  wilddog: { name: "변이 들개", hp: 55, dmg: [6, 9], speed: 6.2, aggro: 22, leash: 46, reach: 1.8, windup: 0.4, strike: 0.18, recover: 0.65, radius: 0.7, xp: 28, attack: "melee", move: "trot", size: 1.25 },
+  /** 변이 멧돼지 — 앞발로 땅을 긁다가 돌진 (밀려남) */
+  boar: { name: "변이 멧돼지", hp: 160, dmg: [14, 20], speed: 3.6, aggro: 16, leash: 36, reach: 8, windup: 0.9, strike: 0.85, recover: 1.4, radius: 1.0, xp: 70, attack: "charge", move: "trot", size: 1.7, rush: 11, knock: 2.5 },
+  /** 변이 살모사 — 바위틈에 숨어 있다가 물고 독 */
+  viper: { name: "변이 살모사", hp: 40, dmg: [5, 7], speed: 2.4, aggro: 9, leash: 22, reach: 1.9, windup: 0.6, strike: 0.14, recover: 1.1, radius: 0.55, xp: 26, attack: "melee", move: "slither", size: 1.1, poison: [4, 4] },
+  /** 정상 보스: 변이 멧돼지 대장 */
+  boarking: { name: "변이 멧돼지 대장", hp: 1600, dmg: [26, 36], speed: 4, aggro: 24, leash: 40, reach: 11, windup: 1.0, strike: 1.0, recover: 1.6, radius: 1.8, xp: 800, attack: "charge", move: "trot", size: 3.1, rush: 13, knock: 4, boss: true },
 } satisfies Record<string, EnemyDef>;
-export type EnemyKind = keyof typeof ENEMIES;
+export type EnemyKind = keyof typeof ENEMY_TABLE;
+export const ENEMIES: Record<EnemyKind, EnemyDef> = ENEMY_TABLE;
+export const ENEMY_KINDS = Object.keys(ENEMIES) as EnemyKind[];
+export const enemyDef = (k: EnemyKind): EnemyDef => ENEMIES[k];
+
+/** 정예 수식어 (디아블로 2 챔피언처럼): 이름 앞에 붙고 색·크기·능력이 바뀜 */
+export interface Elite {
+  id: "tough" | "swift" | "giant" | "venom";
+  name: string;
+  color: string;
+}
+export const ELITES: (Elite & { hp: number; dmg: number; speed: number; size: number; tempo: number })[] = [
+  { id: "tough", name: "단단한", color: "#c9ccd2", hp: 3, dmg: 1.2, speed: 1, size: 1.2, tempo: 1 },
+  { id: "swift", name: "날쌘", color: "#5fd0ff", hp: 1.8, dmg: 1.1, speed: 1.55, size: 1.1, tempo: 0.6 },
+  { id: "giant", name: "거대한", color: "#ff8a3a", hp: 2.4, dmg: 1.7, speed: 0.9, size: 1.5, tempo: 1.15 },
+  { id: "venom", name: "독 오른", color: "#7fe05a", hp: 2, dmg: 1.2, speed: 1.1, size: 1.2, tempo: 0.9 },
+];
+
+/** 적이 쏜 투사체 (청설모 잣송이) */
+export interface EnemyShot {
+  id: number;
+  x: number;
+  z: number;
+  vx: number;
+  vz: number;
+  life: number;
+  dmg: number;
+  kind: EnemyKind;
+}
 
 export type EnemyState = "idle" | "wander" | "chase" | "windup" | "strike" | "recover" | "return" | "purifying" | "purified" | "gone";
 
@@ -97,6 +153,25 @@ export interface Enemy {
   dot: number;
   dotT: number;
   dotAcc: number;
+  /** 정예 수식어 (없으면 null) */
+  elite: Elite | null;
+  /** 몸 크기 (종 크기 × 정예) — 그리기·맞기 판정 */
+  size: number;
+  /** 정예·실험 배율 */
+  dmgMul: number;
+  speedMul: number;
+  /** 공격 템포 배율 (작을수록 빠름) */
+  tempo: number;
+  xp: number;
+  /** 지금 나는 높이 m (fly: 내리꽂을 때 낮아짐) */
+  alt: number;
+  /** 돌진 방향 */
+  rushDir: Vec2 | null;
+  /** 리젠: 사라진 시각 · 처음 자리의 종 */
+  goneAt: number;
+  origin: EnemyKind;
+  /** 멀리 있어 쉬는 중 (계산 생략) */
+  asleep: boolean;
 }
 
 // ---------------------------------------------------------------- 주인공
@@ -167,6 +242,9 @@ export interface Hero {
   buffs: Buff[];
   /** 지속 회복 (최대 체력 비율/초) */
   hot: { rate: number; t: number }[];
+  /** 중독 (말벌·살모사): 초당 피해 · 남은 s */
+  poison: number;
+  poisonT: number;
   /** 패시브 + 장비 능력치 (refreshHero 가 계산) */
   baseMods: Mods;
   weaponDmg: [number, number];
@@ -307,6 +385,7 @@ export type CombatEvent =
   | { type: "heal"; amount: number }
   | { type: "denied"; reason: string }
   | { type: "waypoint"; id: string; name: string }
+  | { type: "regen"; id: number; kind: EnemyKind; x: number; z: number }
   | { type: "travel"; id: string };
 
 export interface Env {
@@ -319,6 +398,8 @@ export interface Env {
 export interface World {
   hero: Hero;
   enemies: Enemy[];
+  /** 적 투사체 */
+  eshots: EnemyShot[];
   projectiles: Projectile[];
   zones: Zone[];
   pending: Pending[];
@@ -432,6 +513,8 @@ export function createWorld(
     channelTick: 0,
     buffs: [],
     hot: [],
+    poison: 0,
+    poisonT: 0,
     baseMods: {},
     weaponDmg: [0, 0],
     targetId: null,
@@ -447,6 +530,7 @@ export function createWorld(
   const w: World = {
     hero,
     enemies: [],
+    eshots: [],
     projectiles: [],
     zones: [],
     pending: [],
@@ -459,35 +543,60 @@ export function createWorld(
     nextId: 1000,
     events: [],
   };
-  spawns.forEach((s, i) => {
-    const d = ENEMIES[s.kind];
-    w.enemies.push({
-      id: i + 1,
-      kind: s.kind,
-      x: s.x,
-      z: s.z,
-      heading: rand(w) * Math.PI * 2,
-      hp: d.hp,
-      maxHp: d.hp,
-      state: "idle",
-      t: rand(w) * 2,
-      home: { x: s.x, z: s.z },
-      wanderTo: null,
-      flash: 0,
-      purify: 0,
-      speed: 0,
-      pounce: 0,
-      struck: false,
-      stun: 0,
-      slow: 0,
-      slowT: 0,
-      dot: 0,
-      dotT: 0,
-      dotAcc: 0,
-    });
-  });
+  spawnEnemies(w, spawns);
   return w;
 }
+
+/** 적 한 마리 만들기 (정예 굴림·실험 배율 포함) */
+export function makeEnemy(w: World, kind: EnemyKind, x: number, z: number, opts: { elite?: boolean | null; origin?: EnemyKind } = {}): Enemy {
+  const d: EnemyDef = ENEMIES[kind];
+  const roll = opts.elite ?? (!d.boss && rand(w) < TEST_CFG.eliteChance);
+  const el = roll ? ELITES[Math.floor(rand(w) * ELITES.length)] : null;
+  const hp = Math.round(d.hp * (el?.hp ?? 1) * TEST_CFG.enemyHp);
+  return {
+    id: w.nextId++,
+    kind,
+    x,
+    z,
+    heading: rand(w) * Math.PI * 2,
+    hp,
+    maxHp: hp,
+    state: "idle",
+    t: rand(w) * 2,
+    home: { x, z },
+    wanderTo: null,
+    flash: 0,
+    purify: 0,
+    speed: 0,
+    pounce: 0,
+    struck: false,
+    stun: 0,
+    slow: 0,
+    slowT: 0,
+    dot: 0,
+    dotT: 0,
+    dotAcc: 0,
+    elite: el ? { id: el.id, name: el.name, color: el.color } : null,
+    size: d.size * (el?.size ?? 1),
+    dmgMul: (el?.dmg ?? 1) * TEST_CFG.enemyDmg,
+    speedMul: el?.speed ?? 1,
+    tempo: el?.tempo ?? 1,
+    xp: Math.round(d.xp * (el ? 3 : 1)),
+    alt: d.fly ?? 0,
+    rushDir: null,
+    goneAt: 0,
+    origin: opts.origin ?? kind,
+    asleep: false,
+  };
+}
+
+/** 적 무리 놓기 (구간 만들 때·실험 패널에서 다시 채울 때) */
+export function spawnEnemies(w: World, spawns: { kind: EnemyKind; x: number; z: number; elite?: boolean }[]) {
+  for (const s of spawns) w.enemies.push(makeEnemy(w, s.kind, s.x, s.z, { elite: s.elite }));
+}
+
+/** 적 이름 (정예 수식어 포함) */
+export const enemyName = (e: Enemy) => (e.elite ? `${e.elite.name} ` : "") + ENEMIES[e.kind].name;
 
 export const enemyById = (w: World, id: number | null) => (id == null ? undefined : w.enemies.find((e) => e.id === id));
 
@@ -512,9 +621,81 @@ export function step(w: World, inp: Input, env: Env, dt: number) {
   stepProjectiles(w, dt);
   stepZones(w, dt);
   stepAllies(w, env, dt);
-  for (const e of w.enemies) stepEnemy(w, e, env, dt);
+  const h = w.hero;
+  for (const e of w.enemies) {
+    // 멀리 있는(≥ 75 m) 쉬는 적은 계산을 건너뜀 — 객체 수를 늘려도 가볍게
+    e.asleep = (e.state === "idle" || e.state === "wander") && Math.abs(e.x - h.x) + Math.abs(e.z - h.z) > 90 && dist(e, h) > 75;
+    if (!e.asleep) stepEnemy(w, e, env, dt);
+  }
+  stepEnemyShots(w, dt);
   separate(w, env);
   stepWaypoints(w);
+  stepRegen(w);
+}
+
+/** 정화된 자리에 다시 나타남 (리젠). 주인공이 멀리 있을 때만 — 눈앞에서 튀어나오지 않게 */
+function stepRegen(w: World) {
+  if (TEST_CFG.regenSec <= 0) return;
+  const h = w.hero;
+  for (let i = 0; i < w.enemies.length; i++) {
+    const e = w.enemies[i];
+    if (e.state !== "gone" || w.time - e.goneAt < TEST_CFG.regenSec || dist(h, e.home) < TEST_CFG.regenDist) continue;
+    const kind = regenKind(w, e.origin);
+    const n = makeEnemy(w, kind, e.home.x, e.home.z, { origin: e.origin });
+    w.enemies[i] = n;
+    w.events.push({ type: "regen", id: n.id, kind, x: n.x, z: n.z });
+  }
+}
+
+/** 리젠 종: 실험 설정 '종류 섞기'에 따라 */
+export function regenKind(w: World, origin: EnemyKind): EnemyKind {
+  const mix = TEST_CFG.mix;
+  if (mix === "act") return origin;
+  if (mix === "all") {
+    if (enemyDef(origin).boss) return origin;
+    const pool = ENEMY_KINDS.filter((k) => !enemyDef(k).boss);
+    return pool[Math.floor(rand(w) * pool.length)];
+  }
+  return enemyDef(origin).boss ? origin : mix;
+}
+
+/** 주인공이 적에게 맞음 (방어 적용, 중독 덧씌움) */
+function hurtHero(w: World, raw: number, poison?: [number, number]) {
+  const h = w.hero;
+  if (h.dead) return;
+  const armor = heroMods(h).armor ?? 0;
+  const dmg = Math.max(1, Math.round(raw * (1 - armor / (armor + 50))));
+  h.hp -= dmg;
+  h.sinceHurt = 0;
+  h.sinceCombat = 0;
+  if (poison) {
+    h.poison = Math.max(h.poison, poison[0]);
+    h.poisonT = Math.max(h.poisonT, poison[1]);
+  }
+  w.events.push({ type: "heroHit", dmg });
+  if (h.hp <= 0) heroDown(w);
+}
+
+/** 점프·돌진 중(공중·빠름)에는 적 공격을 피함 */
+function heroEvading(h: Hero) {
+  const t = h.action ? actionDef(h, h.action.id).effect.t : null;
+  return t === "leap" || t === "dash";
+}
+
+/** 적 투사체 (청설모 잣송이) */
+function stepEnemyShots(w: World, dt: number) {
+  const h = w.hero;
+  for (const s of w.eshots) {
+    s.x += s.vx * dt;
+    s.z += s.vz * dt;
+    s.life -= dt;
+    if (!h.dead && !heroEvading(h) && Math.hypot(s.x - h.x, s.z - h.z) < 0.75) {
+      hurtHero(w, s.dmg);
+      s.life = 0;
+      w.events.push({ type: "impact", skill: "eshot", style: "spark", x: s.x, z: s.z, radius: 0.6, color: "#c8a060", rank: 1, kind: "proj" });
+    }
+  }
+  if (w.eshots.some((s) => s.life <= 0)) w.eshots = w.eshots.filter((s) => s.life > 0);
 }
 
 function setEnemy(e: Enemy, s: EnemyState) {
@@ -687,6 +868,16 @@ function stepHero(w: World, inp: Input, env: Env, dt: number) {
       h.hp = Math.min(h.maxHp, h.hp + o.rate * h.maxHp * dt);
     }
     h.hot = h.hot.filter((o) => o.t > 0);
+    // 중독 (말벌·살모사): 초록빛으로 체력이 계속 깎임
+    if (h.poisonT > 0) {
+      h.poisonT -= dt;
+      h.hp -= h.poison * dt;
+      if (h.poisonT <= 0) h.poison = 0;
+      if (h.hp <= 0) {
+        heroDown(w);
+        return;
+      }
+    }
     if (m.regen) h.hp = Math.min(h.maxHp, h.hp + m.regen * dt);
   }
   // 자원: 싸우는 중 / 싸움 밖 이동 / 쉬는 중 (교수 집중력은 걷고 쉬면 차고 싸우면 닳음)
@@ -1118,7 +1309,7 @@ const PURIFY_TIME = 1.3;
 const FLEE_TIME = 2.6;
 
 function stepEnemy(w: World, e: Enemy, env: Env, dt: number) {
-  const def = ENEMIES[e.kind];
+  const def: EnemyDef = ENEMIES[e.kind];
   const h = w.hero;
   e.t += dt;
   e.flash = Math.max(0, e.flash - dt * 6);
@@ -1167,6 +1358,15 @@ function stepEnemy(w: World, e: Enemy, env: Env, dt: number) {
     return m;
   };
 
+  const spd = def.speed * e.speedMul;
+  const wind = def.windup * e.tempo;
+  const rec = def.recover * e.tempo;
+  // 나는 종: 평소 높이로 천천히 돌아감 (내리꽂기·예고 때는 아래에서 바꿈)
+  if (def.fly) {
+    const want = e.state === "windup" && def.attack === "dive" ? def.fly * 1.35 : e.state === "strike" && def.attack === "dive" ? 0.5 : e.state === "purifying" || e.state === "purified" ? 0.6 : def.fly;
+    e.alt += (want - e.alt) * Math.min(1, dt * (e.state === "strike" ? 14 : 4));
+  }
+
   switch (e.state) {
     case "idle":
       if (!h.dead && dHero < def.aggro) setEnemy(e, "chase");
@@ -1179,47 +1379,75 @@ function stepEnemy(w: World, e: Enemy, env: Env, dt: number) {
       break;
     case "wander":
       if (!h.dead && dHero < def.aggro) setEnemy(e, "chase");
-      else if (!e.wanderTo || move(e.wanderTo.x, e.wanderTo.z, def.speed * 0.45) < 1e-4 || e.t > 4) setEnemy(e, "idle");
+      else if (!e.wanderTo || move(e.wanderTo.x, e.wanderTo.z, spd * 0.45) < 1e-4 || e.t > 4) setEnemy(e, "idle");
       break;
     case "chase":
       if (h.dead || dHome > def.leash) setEnemy(e, "return");
-      else if (dHero <= def.reach + 0.05) {
+      else if (def.attack === "ranged") {
+        // 원거리: 사거리 안이면 던질 준비, 너무 가까우면 뒷걸음
+        if (def.shot && dHero < def.shot.keep) move(e.x + (e.x - h.x), e.z + (e.z - h.z), spd * 0.9);
+        else if (dHero <= def.reach) {
+          setEnemy(e, "windup");
+          e.struck = false;
+        } else move(h.x, h.z, spd);
+      } else if (dHero <= def.reach * (def.attack === "charge" ? 1 : 1) + 0.05 * e.size) {
         setEnemy(e, "windup");
         e.struck = false;
-      } else move(h.x, h.z, def.speed);
+      } else move(h.x, h.z, spd);
       break;
     case "windup":
       // 공격 예고: 웅크리며 주인공 쪽을 봄 (이때 피하면 안 맞음). 느려지면 예고도 길어짐
-      e.heading = turn(e.heading, angTo(e, h), dt * 8);
-      e.pounce = Math.min(1, e.t / (def.windup / sp));
-      if (e.t >= def.windup / sp) setEnemy(e, "strike");
-      break;
-    case "strike":
-      e.pounce = 1 - e.t / def.strike;
-      if (!e.struck && e.t >= def.strike * 0.5) {
-        e.struck = true;
-        // 점프·돌진 중(공중·빠름)에는 맞지 않음
-        const t = h.action ? actionDef(h, h.action.id).effect.t : null;
-        const evade = t === "leap" || t === "dash";
-        if (!h.dead && !evade && dHero <= def.reach * 1.35) {
-          const armor = heroMods(h).armor ?? 0;
-          const raw = def.dmg[0] + rand(w) * (def.dmg[1] - def.dmg[0]);
-          const dmg = Math.max(1, Math.round(raw * (1 - armor / (armor + 50))));
-          h.hp -= dmg;
-          h.sinceHurt = 0;
-          h.sinceCombat = 0;
-          w.events.push({ type: "heroHit", dmg });
-          if (h.hp <= 0) heroDown(w);
+      e.heading = turn(e.heading, angTo(e, h), dt * (def.attack === "charge" ? 5 : 8));
+      e.pounce = Math.min(1, e.t / (wind / sp));
+      if (e.t >= wind / sp) {
+        if (def.attack === "charge") {
+          const a = angTo(e, h);
+          e.rushDir = { x: Math.sin(a), z: Math.cos(a) };
+          e.heading = a;
         }
+        setEnemy(e, "strike");
       }
-      if (e.t >= def.strike) setEnemy(e, "recover");
       break;
+    case "strike": {
+      e.pounce = 1 - e.t / def.strike;
+      const raw = (def.dmg[0] + rand(w) * (def.dmg[1] - def.dmg[0])) * e.dmgMul;
+      const poison = e.elite?.id === "venom" ? ([5, 3] as [number, number]) : def.poison;
+      if (def.attack === "ranged") {
+        // 잣송이를 던짐 (한 번)
+        if (!e.struck && def.shot) {
+          e.struck = true;
+          const a = angTo(e, h);
+          w.eshots.push({ id: w.nextId++, x: e.x + Math.sin(a) * 0.6, z: e.z + Math.cos(a) * 0.6, vx: Math.sin(a) * def.shot.speed, vz: Math.cos(a) * def.shot.speed, life: def.shot.range / def.shot.speed, dmg: raw, kind: e.kind });
+        }
+      } else if (def.attack === "charge" && e.rushDir) {
+        // 돌진: 정한 방향으로 곧게 내달림, 부딪히면 크게 밀려남
+        const v = (def.rush ?? 10) * sp * (e.elite?.id === "swift" ? 1.2 : 1);
+        const m = walk(env, e, e.rushDir.x * v * dt, e.rushDir.z * v * dt);
+        e.speed = m / dt;
+        if (m < v * dt * 0.2 && e.t > 0.1) e.t = def.strike; // 막히면 멈춤
+        if (!e.struck && !h.dead && !heroEvading(h) && dHero < ENEMIES[e.kind].radius * e.size * 0.6 + 0.9) {
+          e.struck = true;
+          hurtHero(w, raw, poison);
+          const k = def.knock ?? 0;
+          if (k > 0 && !h.dead) walk(env, h, e.rushDir.x * k, e.rushDir.z * k);
+          w.events.push({ type: "impact", skill: "erush", style: "burst", x: h.x, z: h.z, radius: 1.2, color: "#e8d2a0", rank: 1, kind: "area" });
+        }
+      } else if (!e.struck && e.t >= def.strike * 0.5) {
+        e.struck = true;
+        if (!h.dead && !heroEvading(h) && dHero <= def.reach * 1.35 + 0.2 * e.size) hurtHero(w, raw, poison);
+      }
+      if (e.t >= def.strike) {
+        e.rushDir = null;
+        setEnemy(e, "recover");
+      }
+      break;
+    }
     case "recover":
       e.pounce = 0;
-      if (e.t >= def.recover / sp) setEnemy(e, h.dead ? "return" : "chase");
+      if (e.t >= rec / sp) setEnemy(e, h.dead ? "return" : "chase");
       break;
     case "return":
-      if (move(e.home.x, e.home.z, def.speed * 0.8) < 1e-4 || dHome < 0.5) {
+      if (move(e.home.x, e.home.z, spd * 0.8) < 1e-4 || dHome < 0.5) {
         e.hp = e.maxHp;
         setEnemy(e, "idle");
       } else if (!h.dead && dHero < def.aggro * 0.6 && dHome < def.leash * 0.7) setEnemy(e, "chase");
@@ -1227,12 +1455,13 @@ function stepEnemy(w: World, e: Enemy, env: Env, dt: number) {
     case "purifying":
       // 빛에 싸여 변이가 풀림 (그 자리에서)
       e.purify = Math.min(1, e.t / PURIFY_TIME);
+      e.rushDir = null;
       if (e.t >= PURIFY_TIME) {
         setEnemy(e, "purified");
-        h.xp += def.xp;
+        h.xp += e.xp;
         const R = CLASS_SKILLS[h.cls].resource;
         h.res = Math.min(h.resMax, h.res + R.onKill);
-        w.events.push({ type: "purified", id: e.id, kind: e.kind, xp: def.xp, x: e.x, z: e.z });
+        w.events.push({ type: "purified", id: e.id, kind: e.kind, xp: e.xp, x: e.x, z: e.z });
         const L = levelFromXp(h.xp);
         if (L > h.level) {
           h.level = L;
@@ -1243,10 +1472,13 @@ function stepEnemy(w: World, e: Enemy, env: Env, dt: number) {
       }
       break;
     case "purified": {
-      // 원래 다람쥐로 돌아가 사람에게서 멀리 숲으로 달아남
+      // 원래 동물로 돌아가 사람에게서 멀리 숲으로 달아남
       const a = Math.atan2(e.x - h.x, e.z - h.z);
       move(e.x + Math.sin(a) * 5, e.z + Math.cos(a) * 5, 5.5 / sp);
-      if (e.t >= FLEE_TIME) setEnemy(e, "gone");
+      if (e.t >= FLEE_TIME) {
+        setEnemy(e, "gone");
+        e.goneAt = w.time;
+      }
       break;
     }
     case "gone":
@@ -1257,14 +1489,14 @@ function stepEnemy(w: World, e: Enemy, env: Env, dt: number) {
 /** 몸이 겹치지 않게 밀어냄 (적끼리, 적과 주인공) */
 function separate(w: World, env: Env) {
   const h = w.hero;
-  const live = w.enemies.filter((e) => e.state !== "gone" && e.state !== "purified");
+  const live = w.enemies.filter((e) => e.state !== "gone" && e.state !== "purified" && !e.asleep);
   const airborne = h.action && actionDef(h, h.action.id).effect.t === "leap";
   for (let i = 0; i < live.length; i++) {
     const a = live[i];
-    const ra = ENEMIES[a.kind].radius;
+    const ra = ENEMIES[a.kind].radius * Math.max(1, a.size / ENEMIES[a.kind].size);
     for (let j = i + 1; j < live.length; j++) {
       const b = live[j];
-      const r = ra + ENEMIES[b.kind].radius;
+      const r = ra + ENEMIES[b.kind].radius * Math.max(1, b.size / ENEMIES[b.kind].size);
       const dx = b.x - a.x;
       const dz = b.z - a.z;
       const d = Math.hypot(dx, dz);
@@ -1346,6 +1578,7 @@ export function respawn(w: World) {
   h.dead = false;
   h.buffs = [];
   h.hot = [];
+  h.poison = h.poisonT = 0;
   h.cd = {};
   refreshHero(h);
   h.hp = h.maxHp;
@@ -1362,6 +1595,8 @@ export function respawn(w: World) {
     e.pounce = 0;
     e.stun = 0;
     e.slowT = e.dotT = 0;
+    e.rushDir = null;
+    e.alt = enemyDef(e.kind).fly ?? 0;
     setEnemy(e, "idle");
   }
 }

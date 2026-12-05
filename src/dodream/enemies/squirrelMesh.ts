@@ -27,7 +27,7 @@ const tmpM = new THREE.Matrix4();
 const tmpQ = new THREE.Quaternion();
 const tmpE = new THREE.Euler();
 
-function part(g: THREE.BufferGeometry, color: THREE.Color, pos: [number, number, number], scale: [number, number, number], rot: [number, number, number] = [0, 0, 0]) {
+export function part(g: THREE.BufferGeometry, color: THREE.Color, pos: [number, number, number], scale: [number, number, number], rot: [number, number, number] = [0, 0, 0]) {
   let geo = g.index ? g.toNonIndexed() : g;
   geo.deleteAttribute("uv");
   tmpE.set(...rot);

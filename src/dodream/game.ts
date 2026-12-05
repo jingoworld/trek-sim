@@ -6,8 +6,9 @@ import * as THREE from "three";
 import { getGround } from "../lookdev/ground";
 import type { TerrainData } from "../lookdev/terrainData";
 import { buildRouteModel, locate, type RouteModel } from "../lookdev/walk";
-import { createWorld, type Env, type World } from "./combat/combat";
-import type { Section } from "./acts";
+import { createWorld, ENEMIES, ENEMY_KINDS, spawnEnemies, type EnemyKind, type Env, type World } from "./combat/combat";
+import { ECO, PACK_SIZE, type Section } from "./acts";
+import { TEST_CFG } from "./test/testConfig";
 import { xpToReach } from "./combat/progress";
 import type { CharState } from "./save/account";
 import type { ClassId } from "./save/classes";
@@ -156,33 +157,7 @@ export function buildSection(data: TerrainData, section: Section, cls: ClassId, 
   const s = pointAt(m, startD);
   const startHeading = Math.atan2(s.dir.x, s.dir.y);
 
-  let seed = 20261204;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-  const spawns: { kind: "squirrel"; x: number; z: number }[] = [];
-  for (const pack of section.packs) {
-    const c = pointAt(m, Math.min(pack.d, m.total - 2));
-    // 무리 중심: 길 옆 4~9 m (길을 막고 서 있지 않고 숲 가장자리에서 튀어나오게)
-    // 거점 수비대는 거점 바로 옆(2~5 m)에 넓게, 길 위 무리는 길 옆 4~9 m 숲 가장자리에
-    const side = rnd() < 0.5 ? -1 : 1;
-    const nx = -c.dir.y * side;
-    const nz = c.dir.x * side;
-    const off = pack.guard ? 2 + rnd() * 3 : 4 + rnd() * 5;
-    const cx = c.p.x + nx * off;
-    const cz = c.p.z + nz * off;
-    for (let k = 0; k < pack.count; k++) {
-      for (let tries = 0; tries < 20; tries++) {
-        const a = rnd() * Math.PI * 2;
-        const r = 1 + rnd() * (pack.guard ? 5 : 3);
-        const x = cx + Math.cos(a) * r;
-        const z = cz + Math.sin(a) * r;
-        // 서 있을 수 있는 곳 (사방으로 조금씩 걸어 볼 수 있어야 함)
-        if (env.canStep(x, z, x + 0.6, z) && env.canStep(x, z, x - 0.6, z) && env.canStep(x, z, x, z + 0.6) && env.canStep(x, z, x, z - 0.6)) {
-          spawns.push({ kind: pack.kind, x, z });
-          break;
-        }
-      }
-    }
-  }
+  const spawns = populate(section, m, env, 20261204);
   const waypoints = section.waypoints.map((wp) => {
     const p = pointAt(m, wp.town ? startD : Math.min(wp.d, m.total - 2)).p;
     return { id: wp.id, name: wp.name, d: wp.d, town: !!wp.town, x: p.x, z: p.z };
@@ -208,4 +183,90 @@ export function buildSection(data: TerrainData, section: Section, cls: ClassId, 
   game.env = env;
   game.fx = [];
   return w;
+}
+
+/** 무리 종 고르기: 실험 설정 '종류 섞기' (구간 생태 / 모든 종 / 한 종만) */
+function pickKind(t: number, rnd: () => number): EnemyKind {
+  const mix = TEST_CFG.mix;
+  if (mix !== "act" && mix !== "all") return mix;
+  if (mix === "all") {
+    const pool = ENEMY_KINDS.filter((k) => !ENEMIES[k].boss);
+    return pool[Math.floor(rnd() * pool.length)];
+  }
+  const band = ECO.find((b) => t <= b.upTo) ?? ECO[ECO.length - 1];
+  const total = band.kinds.reduce((a, [, w]) => a + w, 0);
+  let r = rnd() * total;
+  for (const [k, w] of band.kinds) if ((r -= w) <= 0) return k;
+  return band.kinds[0][0];
+}
+
+/**
+ * 코스를 따라 적을 놓을 자리 계산 (구간 만들 때·🧪 실험 패널에서 다시 채울 때).
+ * 밀도(TEST_CFG.density)만큼 마릿수를 곱하고, 종은 무리마다 생태 표로 굴림.
+ */
+export function populate(section: Section, m: RouteModel, env: Env, seed0: number) {
+  let seed = seed0;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const spawns: { kind: EnemyKind; x: number; z: number }[] = [];
+  const dens = Math.max(0.25, Math.min(6, TEST_CFG.density));
+  for (const pack of section.packs) {
+    if (pack.boss && !TEST_CFG.boss) continue;
+    const c = pointAt(m, Math.min(pack.d, m.total - 2));
+    const kind: EnemyKind = pack.kind === "mix" ? pickKind(pack.d / m.total, rnd) : pack.kind;
+    const [lo, hi] = PACK_SIZE[kind];
+    const base = pack.count > 0 && pack.kind !== "mix" ? pack.count : pack.guard ? Math.max(lo, Math.round((lo + hi) / 2) + 1) : lo + Math.floor(rnd() * (hi - lo + 1));
+    const count = ENEMIES[kind].boss ? 1 : Math.max(1, Math.round(base * dens));
+    // 무리 중심: 거점 수비대는 거점 바로 옆(2~5 m), 길 위 무리는 길 옆 4~9 m 숲 가장자리, 숲속 무리는 12~26 m
+    const side = rnd() < 0.5 ? -1 : 1;
+    const nx = -c.dir.y * side;
+    const nz = c.dir.x * side;
+    const off = pack.guard ? 2 + rnd() * 3 : pack.roam ? 12 + rnd() * 14 : 4 + rnd() * 5;
+    const cx = c.p.x + nx * off;
+    const cz = c.p.z + nz * off;
+    const spread = (pack.guard ? 5 : 3) * Math.sqrt(Math.max(1, count / 4));
+    for (let k = 0; k < count; k++) {
+      for (let tries = 0; tries < 20; tries++) {
+        const a = rnd() * Math.PI * 2;
+        const r = 1 + rnd() * spread;
+        const x = cx + Math.cos(a) * r;
+        const z = cz + Math.sin(a) * r;
+        // 서 있을 수 있는 곳 (사방으로 조금씩 걸어 볼 수 있어야 함)
+        if (env.canStep(x, z, x + 0.6, z) && env.canStep(x, z, x - 0.6, z) && env.canStep(x, z, x, z + 0.6) && env.canStep(x, z, x, z - 0.6)) {
+          spawns.push({ kind, x, z });
+          break;
+        }
+      }
+    }
+  }
+  return spawns;
+}
+
+let repopCount = 0;
+/** 🧪 실험: 지금 설정(밀도·종류·정예·보스)으로 적을 모두 새로 채움. 주인공 둘레 25 m 는 비움 */
+export function repopulate() {
+  const w = game.world;
+  if (!w || !game.section || !game.route || !game.env) return 0;
+  const h = w.hero;
+  const spawns = populate(game.section, game.route, game.env, 20261204 + ++repopCount * 7919).filter((s) => Math.hypot(s.x - h.x, s.z - h.z) > 25);
+  w.enemies = [];
+  w.eshots = [];
+  h.targetId = null;
+  spawnEnemies(w, spawns);
+  return w.enemies.length;
+}
+
+/** 🧪 실험: 주인공 앞 8 m 에 한 무리 불러내기 */
+export function spawnNearHero(kind: EnemyKind, count: number, elite = false) {
+  const w = game.world;
+  if (!w || !game.env) return;
+  const h = w.hero;
+  const cx = h.x + Math.sin(h.heading) * 8;
+  const cz = h.z + Math.cos(h.heading) * 8;
+  const spawns: { kind: EnemyKind; x: number; z: number; elite?: boolean }[] = [];
+  for (let i = 0; i < count; i++) {
+    const a = (i / count) * Math.PI * 2;
+    const r = count > 1 ? 1.5 + (i % 3) : 0;
+    spawns.push({ kind, x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, elite });
+  }
+  spawnEnemies(w, spawns);
 }
