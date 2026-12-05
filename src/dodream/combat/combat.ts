@@ -224,6 +224,8 @@ export interface Zone {
 /** 시간차 범위 공격 (하늘에서 떨어지는 것 등) */
 interface Pending {
   t: number;
+  /** 연출용: 투사체가 터진 것이면 "explode" */
+  kind?: FxKind;
   skill: string;
   x: number;
   z: number;
@@ -290,6 +292,8 @@ export interface Input {
 }
 
 export type ImpactStyle = "ring" | "burst" | "slash" | "pillar" | "spark";
+/** 연출 구분 (SkillFx 가 효과 종류별로 다르게 그림) */
+export type FxKind = "melee" | "telegraph" | "area" | "explode" | "leap" | "buff" | "heal" | "summon" | "dash" | "proj";
 
 export type CombatEvent =
   | { type: "hit"; id: number; dmg: number; x: number; z: number; crit: boolean }
@@ -298,7 +302,7 @@ export type CombatEvent =
   | { type: "heroDown"; xpLost: number }
   | { type: "levelUp"; level: number }
   | { type: "cast"; skill: string; x: number; z: number; color: string; rank: number }
-  | { type: "impact"; skill: string; style: ImpactStyle; x: number; z: number; radius: number; color: string; rank: number; heading?: number; arc?: number }
+  | { type: "impact"; skill: string; style: ImpactStyle; x: number; z: number; radius: number; color: string; rank: number; heading?: number; arc?: number; kind?: FxKind }
   | { type: "chain"; pts: Vec2[]; color: string; rank: number }
   | { type: "heal"; amount: number }
   | { type: "denied"; reason: string }
@@ -828,7 +832,7 @@ function fire(w: World, a: HeroAction, eff: Effect) {
       const hits = enemiesIn(w, h.x, h.z, h.heading, eff.range, eff.arc);
       for (const e of hits) damage(w, e, eff.dmg, mul, st, h);
       if (hits.length && id === "basic") h.res = Math.min(h.resMax, h.res + R.onHit + (hits.length - 1) * R.onHit * 0.4);
-      w.events.push({ type: "impact", skill: id, style: "slash", x: h.x, z: h.z, radius: eff.range, color: a.color, rank: a.rank, heading: h.heading, arc: eff.arc });
+      w.events.push({ type: "impact", skill: id, style: "slash", x: h.x, z: h.z, radius: eff.range, color: a.color, rank: a.rank, heading: h.heading, arc: eff.arc, kind: "melee" });
       break;
     }
     case "projectile": {
@@ -866,7 +870,7 @@ function fire(w: World, a: HeroAction, eff: Effect) {
       const p: Pending = { t: eff.delay ?? 0, skill: id, x: at.x, z: at.z, radius: eff.radius, dmg: eff.dmg, mul, status: st, color: a.color, rank: a.rank };
       if (p.t > 0) {
         w.pending.push(p);
-        w.events.push({ type: "impact", skill: id, style: "spark", x: at.x, z: at.z, radius: eff.radius, color: a.color, rank: a.rank });
+        w.events.push({ type: "impact", skill: id, style: "spark", x: at.x, z: at.z, radius: eff.radius, color: a.color, rank: a.rank, kind: "telegraph" });
       } else explodeAt(w, p);
       break;
     }
@@ -877,7 +881,7 @@ function fire(w: World, a: HeroAction, eff: Effect) {
     }
     case "leap": {
       for (const e of enemiesIn(w, h.x, h.z, 0, eff.radius)) damage(w, e, eff.dmg, mul, st, h);
-      w.events.push({ type: "impact", skill: id, style: "ring", x: h.x, z: h.z, radius: eff.radius, color: a.color, rank: a.rank });
+      w.events.push({ type: "impact", skill: id, style: "ring", x: h.x, z: h.z, radius: eff.radius, color: a.color, rank: a.rank, kind: "leap" });
       break;
     }
     case "chain": {
@@ -904,14 +908,14 @@ function fire(w: World, a: HeroAction, eff: Effect) {
       if (eff.heal) heal(w, eff.heal * h.maxHp);
       if (eff.res) h.res = Math.min(h.resMax, h.res + eff.res);
       refreshHero(h);
-      w.events.push({ type: "impact", skill: id, style: "pillar", x: h.x, z: h.z, radius: 2, color: a.color, rank: a.rank });
+      w.events.push({ type: "impact", skill: id, style: "pillar", x: h.x, z: h.z, radius: 2, color: a.color, rank: a.rank, kind: "buff" });
       break;
     }
     case "heal": {
       heal(w, eff.pct * h.maxHp);
       if (eff.hot) h.hot.push({ rate: eff.hot, t: eff.dur ?? 5 });
       if (eff.res) h.res = Math.min(h.resMax, h.res + eff.res);
-      w.events.push({ type: "impact", skill: id, style: "pillar", x: h.x, z: h.z, radius: 1.6, color: a.color, rank: a.rank });
+      w.events.push({ type: "impact", skill: id, style: "pillar", x: h.x, z: h.z, radius: 1.6, color: a.color, rank: a.rank, kind: "heal" });
       break;
     }
     case "summon": {
@@ -940,7 +944,7 @@ function fire(w: World, a: HeroAction, eff: Effect) {
           color: a.color,
         });
       }
-      w.events.push({ type: "impact", skill: id, style: "burst", x: h.x, z: h.z, radius: 2.5, color: a.color, rank: a.rank });
+      w.events.push({ type: "impact", skill: id, style: "burst", x: h.x, z: h.z, radius: 2.5, color: a.color, rank: a.rank, kind: "summon" });
       break;
     }
     case "dash":
@@ -959,7 +963,7 @@ function heal(w: World, amount: number) {
 
 function explodeAt(w: World, p: Pending) {
   for (const e of enemiesIn(w, p.x, p.z, 0, p.radius)) damage(w, e, p.dmg, p.mul, p.status, p);
-  w.events.push({ type: "impact", skill: p.skill, style: "ring", x: p.x, z: p.z, radius: p.radius, color: p.color, rank: p.rank });
+  w.events.push({ type: "impact", skill: p.skill, style: "ring", x: p.x, z: p.z, radius: p.radius, color: p.color, rank: p.rank, kind: p.kind ?? "area" });
 }
 
 function stepAction(w: World, env: Env, dt: number) {
@@ -1016,7 +1020,7 @@ function stepAction(w: World, env: Env, dt: number) {
     a.done = a.hitN >= n;
   } else if (!a.done && a.t >= a.hitAt) {
     a.done = true;
-    if (eff.t === "dash") w.events.push({ type: "impact", skill: a.id, style: "burst", x: h.x, z: h.z, radius: eff.width, color: a.color, rank: a.rank });
+    if (eff.t === "dash") w.events.push({ type: "impact", skill: a.id, style: "burst", x: h.x, z: h.z, radius: eff.width, color: a.color, rank: a.rank, kind: "dash" });
     else fire(w, a, eff);
   }
   if (a.t >= a.dur) h.action = null;
@@ -1038,8 +1042,8 @@ function stepProjectiles(w: World, dt: number) {
         const R = CLASS_SKILLS[w.hero.cls].resource;
         w.hero.res = Math.min(w.hero.resMax, w.hero.res + R.onHit);
       }
-      if (p.explode) explodeAt(w, { t: 0, skill: p.skill, x: p.x, z: p.z, radius: p.explode, dmg: [p.dmg[0] * 0.6, p.dmg[1] * 0.6], mul: p.mul, status: p.status, color: p.color, rank: p.rank });
-      else w.events.push({ type: "impact", skill: p.skill, style: "spark", x: p.x, z: p.z, radius: 0.8, color: p.color, rank: p.rank });
+      if (p.explode) explodeAt(w, { t: 0, kind: "explode", skill: p.skill, x: p.x, z: p.z, radius: p.explode, dmg: [p.dmg[0] * 0.6, p.dmg[1] * 0.6], mul: p.mul, status: p.status, color: p.color, rank: p.rank });
+      else w.events.push({ type: "impact", skill: p.skill, style: "spark", x: p.x, z: p.z, radius: 0.8, color: p.color, rank: p.rank, kind: "proj" });
       if (p.hit.length > p.pierce) {
         p.left = 0;
         break;

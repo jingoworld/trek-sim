@@ -182,10 +182,12 @@ function CreateView({ slot, onDone }: { slot: number; onDone: (c: DdChar | null)
   const [tried, setTried] = useState(false);
   const { busy, error } = useAccount();
   const def = CLASSES[cls];
+  /** 히든 직업은 잠김 — 테스트 중에는 모두 열어 둠 */
+  const lockedCls = !!def.hidden && !TEST_MODE;
   const err = nameError(name);
   const submit = async () => {
     setTried(true);
-    if (err || def.hidden) return;
+    if (err || lockedCls) return;
     const c = await createChar(slot, name, cls);
     if (c) onDone(c);
   };
@@ -200,9 +202,9 @@ function CreateView({ slot, onDone }: { slot: number; onDone: (c: DdChar | null)
         {CLASS_ORDER.map((id) => {
           const d = CLASSES[id];
           return (
-            <button key={id} className={`${css.classCard} ${id === cls ? css.on : ""} ${d.hidden ? css.locked : ""}`} onClick={() => setCls(id)}>
-              <b>{d.hidden ? "🔒 " : ""}{d.name}</b>
-              <small>{d.hidden ? "히든" : d.archetype}</small>
+            <button key={id} className={`${css.classCard} ${id === cls ? css.on : ""} ${d.hidden && !TEST_MODE ? css.locked : ""}`} onClick={() => setCls(id)}>
+              <b>{d.hidden && !TEST_MODE ? "🔒 " : ""}{d.name}</b>
+              <small>{d.hidden ? (TEST_MODE ? "히든 · 테스트 개방" : "히든") : d.archetype}</small>
             </button>
           );
         })}
@@ -219,7 +221,7 @@ function CreateView({ slot, onDone }: { slot: number; onDone: (c: DdChar | null)
           <dd>
             {CLASS_SKILLS[cls].basic.icon} {CLASS_SKILLS[cls].basic.name}
           </dd>
-          <dt>공통 스킬</dt>
+          <dt>기본 스킬</dt>
           <dd>{CLASS_SKILLS[cls].trees.filter((t) => !t.awakening).map((t) => t.name).join(" · ")}</dd>
           <dt>각성 (Lv {AWAKEN_LEVEL})</dt>
           <dd>{CLASS_SKILLS[cls].trees.filter((t) => t.awakening).map((t) => t.awakening).join(" 또는 ")}</dd>
@@ -228,8 +230,9 @@ function CreateView({ slot, onDone }: { slot: number; onDone: (c: DdChar | null)
             {CLASS_SKILLS[cls].resource.name} — {CLASS_SKILLS[cls].resource.hint}
           </dd>
         </dl>
-        {def.hidden ? <p className={css.note}>계정의 아무 캐릭터로 액트 5 최종 보스를 정화하면 열립니다.</p> : null}
-        {!def.hidden && (
+        {lockedCls ? <p className={css.note}>계정의 아무 캐릭터로 액트 5 최종 보스를 정화하면 열립니다.</p> : null}
+        {def.hidden && TEST_MODE ? <p className={css.note}>히든 직업 — 테스트 중이라 바로 고를 수 있습니다 (정식 공개 땐 액트 5 최종 보스 정화 후 열림).</p> : null}
+        {!lockedCls && (
           <>
             <input
               className={css.name}
@@ -248,7 +251,7 @@ function CreateView({ slot, onDone }: { slot: number; onDone: (c: DdChar | null)
           <button className={css.secondary} onClick={() => onDone(null)}>
             뒤로
           </button>
-          <button className={css.primary} disabled={busy || !!def.hidden} onClick={() => void submit()}>
+          <button className={css.primary} disabled={busy || lockedCls} onClick={() => void submit()}>
             만들기
           </button>
         </div>

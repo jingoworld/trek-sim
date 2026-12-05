@@ -29,6 +29,10 @@ export interface Fx {
   arc?: number;
   pts?: { x: number; z: number }[];
   crit?: boolean;
+  /** 스킬 연출 종류 (combat FxKind) */
+  kind?: import("./combat/combat").FxKind;
+  /** 맞은 피해 (떠오르는 숫자) */
+  dmg?: number;
 }
 
 export const game: {
@@ -62,7 +66,7 @@ export const game: {
 
 export function pushFx(f: Fx) {
   game.fx.push(f);
-  if (game.fx.length > 48) game.fx.shift();
+  if (game.fx.length > 96) game.fx.shift();
 }
 
 /** 오를 수 있는 가장 가파른 오르막 (높이/거리): 1.0 ≈ 45°. 그보다 가파른 바위·절벽은 막힘 */
