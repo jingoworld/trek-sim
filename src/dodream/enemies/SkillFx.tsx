@@ -5,11 +5,13 @@ import * as THREE from "three";
 import type { TerrainData } from "../../lookdev/terrainData";
 import type { SummonLook } from "../skills";
 import { game, heightFn } from "../game";
+import SkillFxPlus from "../fx/SkillFxPlus";
 
 /**
  * 스킬 연출 — 전투 계산(world)의 투사체·장판·동료와 게임 루프가 넣은 효과(game.fx)를 그림.
  * 그리기 호출을 아끼려고 투사체·파편·동료는 InstancedMesh (모양마다 1번), 고리·베기·빛기둥·번개는 작은 풀.
  * 강화 단계: 2단계 = 빛 고리가 한 겹 더 (조금 늦게 더 크게), 3단계 = 파편이 터져 흩어짐.
+ * 효과 종류별 덧붙임(파티클·투사체 꼬리·두꺼운 번개·예고 원·잔상·상태 이상·피해 숫자)은 fx/SkillFxPlus.tsx.
  */
 const MAXP = 64;
 const MAXA = 16;
@@ -372,6 +374,8 @@ export default function SkillFx({ data }: { data: TerrainData }) {
         <primitive key={`c${i}`} object={l} />
       ))}
       <mesh ref={aura} geometry={res.ring} material={res.auraMat} visible={false} renderOrder={2} frustumCulled={false} />
+      {/* 효과 종류별 덧붙임 연출 (파티클·꼬리·번개·예고 원·피해 숫자 …) */}
+      <SkillFxPlus height={height} />
     </>
   );
 }

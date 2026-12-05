@@ -176,8 +176,8 @@ export default function GameLoop({ data, touch }: { data: TerrainData; touch: bo
       if (ev.type === "purified") {
         purifiedNow++;
         pushFx({ type: "purify", x: ev.x, z: ev.z, at: w.time });
-      } else if (ev.type === "hit") pushFx({ type: "hit", x: ev.x, z: ev.z, at: w.time, crit: ev.crit });
-      else if (ev.type === "impact") pushFx({ type: "impact", x: ev.x, z: ev.z, at: w.time, style: ev.style, radius: ev.radius, color: ev.color, rank: ev.rank, heading: ev.heading, arc: ev.arc });
+      } else if (ev.type === "hit") pushFx({ type: "hit", x: ev.x, z: ev.z, at: w.time, crit: ev.crit, dmg: ev.dmg });
+      else if (ev.type === "impact") pushFx({ type: "impact", x: ev.x, z: ev.z, at: w.time, style: ev.style, radius: ev.radius, color: ev.color, rank: ev.rank, heading: ev.heading, arc: ev.arc, kind: ev.kind });
       else if (ev.type === "chain") pushFx({ type: "chain", x: ev.pts[0].x, z: ev.pts[0].z, at: w.time, pts: ev.pts, color: ev.color, rank: ev.rank });
       else if (ev.type === "cast") pushFx({ type: "cast", x: h.x, z: h.z, at: w.time, color: ev.color, rank: ev.rank });
       else if (ev.type === "heroHit") hud.set({ hurtAt: performance.now() });
