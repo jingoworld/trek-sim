@@ -23,7 +23,7 @@ import { HUT_KO, isHut } from "./Interact";
 import type { Interactable } from "./store";
 import { regionSpots, spotById, spotView } from "./photoSpots";
 import { currentStats, DEV_MODE, GLIDE_LEVEL, REWARD, useProfile } from "../game/profile";
-import { airTemp, clothingWarmth, feelsLike, thermal, warmthHint, warmthNeeded, type ColdLevel } from "../game/climate";
+import { airTemp, bodyTemp, clothingWarmth, feelsLike, thermal, warmthHint, warmthNeeded, type ColdLevel } from "../game/climate";
 import { worldHour } from "./worldClock";
 import { canUseAuto, useLookDev } from "./store";
 import { touchInput } from "./touchInput";
@@ -146,7 +146,7 @@ export default function Walker({ data }: { data: TerrainData }) {
   const steepTimer = useRef(0);
   const lastWarn = useRef(0);
   const lastColdWarn = useRef(0);
-  const thermRef = useRef<{ t: number; feel: number; level: ColdLevel; warmth: number }>({ t: 15, feel: 15, level: "ok", warmth: 0 });
+  const thermRef = useRef<{ t: number; feel: number; level: ColdLevel; warmth: number; body: number }>({ t: 15, feel: 15, level: "ok", warmth: 0, body: 36.9 });
   const lastDarkWarn = useRef(-1e9);
   const lamp = useRef<THREE.SpotLight>(null);
   const lampTarget = useMemo(() => new THREE.Object3D(), []);
@@ -610,7 +610,10 @@ export default function Walker({ data }: { data: TerrainData }) {
     const feel = feelAt(ws.pos.y);
     const warmth = clothingWarmth(useProfile.getState().equipped);
     const therm = thermal(feel, warmth, !ws.moving);
-    thermRef.current = { t: tAir, feel, level: therm.level, warmth };
+    // 예상 체온 (v2.53): 지금 체감·옷으로 그 상태가 계속되면 가는 체온. 화면에서 부드럽게 따라감 (몸은 서서히 식고 데워짐)
+    const bodyNow = bodyTemp(feel, warmth, !ws.moving);
+    const prevBody = thermRef.current.body;
+    thermRef.current = { t: tAir, feel, level: therm.level, warmth, body: prevBody + (bodyNow - prevBody) * Math.min(1, dtRaw * 0.25) };
     // 저체온 위험(편한 하한보다 15 °C 넘게 추움): 더 높이 오르지 못함 — 내려가거나 옷을 더 입어야 함
     const coldBlocks = (yNext: number) => {
       if (yNext <= ws.pos.y + 0.05 || thermal(feelAt(yNext), warmth).level !== "danger") return false;
@@ -1232,6 +1235,8 @@ export default function Walker({ data }: { data: TerrainData }) {
         feel: thermRef.current.feel,
         cold: thermRef.current.level,
         warmth: thermRef.current.warmth,
+        body: thermRef.current.body,
+        bodyTarget: bodyTemp(thermRef.current.feel, thermRef.current.warmth, !ws.moving),
       });
     }
   });

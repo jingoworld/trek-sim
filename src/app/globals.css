@@ -881,3 +881,26 @@ input, textarea { -webkit-user-select: text; user-select: text; }
   .avail-btn { left: 12px; transform: none; bottom: calc(146px + env(safe-area-inset-bottom)); font-size: 12px; padding: 7px 12px; }
   .avail-panel { bottom: calc(190px + env(safe-area-inset-bottom)); max-height: 52vh; }
 }
+
+/* v2.53 현지 기온 · 예상 체온 */
+.weather { margin-top: 10px; background: rgba(60,110,170,.07); border-radius: 12px; padding: 10px 12px; font-size: 12px; color: #2b2f38; }
+.weather h4 { font-size: 13px; margin: 4px 0 4px; }
+.weather h4 small { font-weight: 600; opacity: .6; margin-left: 4px; font-size: 11px; }
+.weather table { width: 100%; border-collapse: collapse; margin-bottom: 4px; }
+.weather th { font-size: 11px; font-weight: 700; opacity: .6; text-align: left; padding: 2px 4px; }
+.weather td { padding: 3px 4px; border-top: 1px solid rgba(0,0,0,.06); white-space: nowrap; }
+.weather td small { opacity: .6; font-size: 10px; }
+.weather .body { font-weight: 800; }
+.weather .body small { display: block; font-weight: 600; opacity: .8; font-size: 10px; }
+.b-ok { color: #2f7d4f; } .b-cold { color: #2f6fb8; } .b-danger { color: #c0392b; } .b-hot { color: #c2561c; }
+.weather .advice { margin-top: 4px; font-size: 12px; font-weight: 600; line-height: 1.45; opacity: 1 !important; color: #3a3f4a; }
+.weather.compact table.bt td:first-child { white-space: normal; }
+@media (pointer: fine) { .region-card { max-height: calc(100vh - 40px); overflow-y: auto; } }
+@media (pointer: coarse) { .region-card .x { position: sticky; top: 0; float: right; z-index: 2; background: #efe9dc; margin: -4px -6px 0 6px; } }
+.wd-left .weather { background: rgba(60,110,170,.09); }
+.walkhud .bodyt { font-size: 11px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: rgba(255,255,255,.1); white-space: nowrap; }
+.walkhud .bodyt small { font-weight: 600; opacity: .7; }
+.walkhud .bodyt.b-ok { color: #9be3b8; } .walkhud .bodyt.b-cold { color: #9cc8ff; background: rgba(60,130,255,.22); }
+.walkhud .bodyt.b-danger { color: #fff; background: rgba(200,40,40,.7); } .walkhud .bodyt.b-hot { color: #ffc28a; background: rgba(255,120,40,.22); }
+@media (max-width: 760px) { .weather { font-size: 11px; padding: 8px; } .weather td { padding: 2px 3px; } }
+.items .bodyline { font-size: 12px; opacity: 1; color: #3a3f4a; } .items .bodyline small { display: inline; opacity: .6; }

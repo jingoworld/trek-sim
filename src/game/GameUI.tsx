@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { getRegion } from "../lookdev/region";
+import { useLookDev } from "../lookdev/store";
 import { CAI_INFO, coursesIn, GEAR, GEAR_SLOTS, parseRef, refOf, SLOT_LABEL, TAG_LABEL, WEAR_SLOTS, type Gear, type Slot } from "./catalog";
 import { defaultAppearance } from "./appearance";
 import CharacterPreview from "./CharacterPreview";
 import { GuestNotice } from "./AuthScreen";
-import { courseState, fmtHM, regionSummary, useCourseCtx } from "./courseStatus";
-import { warmthHint } from "./climate";
+import { courseState, fmtHM, regionSummary, regionWeather, useCourseCtx } from "./courseStatus";
+import { bodyTemp, clothingWarmth, warmthHint } from "./climate";
+import WeatherCard from "./WeatherCard";
 import { tierOf } from "./difficulty";
 import { nextUnlock, stampProgress, STAMPS, titleOf, unlocksAt, type Stamp } from "./rewards";
 import {
@@ -255,6 +257,9 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
   // 안전장비(헬멧·하네스)는 비아페라타 쇠줄 구간에서만 착용 → 미리보기도 '안전장비' 칸을 볼 때만 입혀 보여 줌
   const showSafety = slot === "safety" || (trying ? parseRef(trying).gear!.slot === "safety" : false);
   const previewEq = showSafety ? tried : { ...tried, safety: "safety_none:gray" };
+  const wxRegion = useLookDev((s) => s.region);
+  const wxCourse = useLookDev((s) => (s.screen === "region" ? s.course : undefined));
+  const wx = regionWeather(wxRegion, wxCourse);
 
   return (
     <div className="modal" role="dialog" aria-label="꾸미기·장비" onClick={onClose}>
@@ -268,6 +273,15 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
           <aside className="wd-left">
             <CharacterPreview equipped={previewEq} look={look} className="char-preview" />
             {trying && <p className="trying">입어 보는 중 · {parseRef(trying).gear!.name}</p>}
+            {/* 현지 기온·예상 체온 (v2.53): 지금 들어가 있는(또는 마지막) 지역·코스 기준, 입어 보는 옷과 비교 */}
+            <WeatherCard
+              regionId={wxRegion}
+              courseId={wxCourse}
+              warmth={clothingWarmth(p.equipped)}
+              tryWarmth={clothingWarmth(tried)}
+              tryName={trying ? parseRef(trying).gear!.name : undefined}
+              compact
+            />
             <p className="record">
               {look.nickname || "트레커"} · 레벨 {level} · 누적 {(p.totalM / 1000).toFixed(1)} km · 상승 {fmtInt(p.totalAscent)} m · 완주 {completed}회
             </p>
@@ -280,6 +294,7 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
               <div><dt>회복</dt><dd>{pct(stats.regen)}</dd></div>
               <div><dt>오르막 소모</dt><dd>{pct(stats.uphillStamina)}</dd></div>
             </dl>
+
           </aside>
           <section className="wd-right">
             <nav className="wd-tabs" aria-label="칸">
@@ -317,6 +332,19 @@ export function GearPanel({ onClose }: { onClose: () => void }) {
                         </strong>
                         {g.desc && <p>{g.desc}</p>}
                         {effectText(g) && <p className="fx">{effectText(g)}</p>}
+                        {g.warmth !== undefined && wx && (() => {
+                          // 이 옷을 입으면 (다른 칸은 지금 그대로) 이 지역 최고 지점 새벽·마을 한낮 예상 체온 (v2.53)
+                          const ww = clothingWarmth({ ...p.equipped, [g.slot]: ref });
+                          const a = bodyTemp(wx.peak.dawn.feel, ww);
+                          const b = bodyTemp(wx.town.noon.feel, ww);
+                          const cls = (t: number) => (t < 35 ? "b-danger" : t < 36.5 ? "b-cold" : t <= 37.5 ? "b-ok" : "b-hot");
+                          return (
+                            <p className="bodyline">
+                              입으면 예상 체온: {wx.peak.alt.toLocaleString()} m 새벽 <b className={cls(a)}>{a.toFixed(1)}°C</b> · 마을 한낮 <b className={cls(b)}>{b.toFixed(1)}°C</b>
+                              <small> (적정 36.5~37.5)</small>
+                            </p>
+                          );
+                        })()}
                         {g.kind !== "none" && (
                           <div className="swatches sm" role="radiogroup" aria-label="색상">
                             {g.colors.map((c) => {
@@ -450,7 +478,8 @@ export function CoursePicker({
                   {cs.cold && c.playable && (
                     <p className={cs.warmOk ? "coldline ok" : "coldline no"}>
                       정상부 {c.alt?.toLocaleString()} m 체감 새벽 {Math.round(cs.cold.dawn)}°C · 한낮 {Math.round(cs.cold.noon)}°C
-                      {cs.warmOk ? " · 지금 옷으로 괜찮음" : ` · 보온 부족 — ${warmthHint(cs.cold.need)} 필요 (지금 +${Math.round(ctx.warmth)}°C, 새벽엔 +${Math.round(cs.cold.need)}°C)`}
+                      {` · 지금 옷 예상 체온 새벽 ${bodyTemp(cs.cold.dawn, ctx.warmth).toFixed(1)}°C (적정 36.5~37.5)`}
+                      {cs.warmOk ? "" : ` · 보온 부족 — ${warmthHint(cs.cold.need)} 필요 (지금 +${Math.round(ctx.warmth)}°C, 새벽엔 +${Math.round(cs.cold.need)}°C)`}
                     </p>
                   )}
                   <p className="req">

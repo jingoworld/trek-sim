@@ -113,10 +113,10 @@ export const warmthNeeded = (feel: number) => Math.max(0, COMFORT_BASE - DANGER 
 
 /** 보온값 → 어떤 옷이 필요한지 한 줄 */
 export function warmthHint(need: number) {
-  if (need <= 4) return "바람막이";
-  if (need <= 9) return "플리스";
-  if (need <= 17) return "보온 재킷";
-  if (need <= 29) return "원정대 다운 파카";
+  // 겉옷 하나로 되면 그것만, 아니면 겉옷 + 긴팔 베이스레이어(+3) + 비니(+2) 겹쳐 입기, 그래도 모자라면 다운 수트
+  const J: [number, string][] = [[4, "바람막이"], [9, "플리스"], [12, "보온 재킷"], [28, "원정대 다운 파카"]];
+  for (const [w, n] of J) if (need <= w) return n;
+  if (need <= 28 + 5) return "원정대 다운 파카 + 긴팔 베이스레이어 + 비니";
   return "고산 다운 수트";
 }
 
@@ -125,4 +125,37 @@ export function courseCold(regionId: string, alt: number, treeLine: number, wind
   const dawn = feelsLike(airTemp(regionId, alt, 5), windMs, alt, treeLine);
   const noon = feelsLike(airTemp(regionId, alt, 14), windMs, alt, treeLine);
   return { dawn, noon, need: warmthNeeded(dawn) };
+}
+
+// ---------- 체온 (v2.53, 진우님 '내 체온과 옷 입을 경우 예상 체온, 현지 기온에 맞는 적정 체온을 알려야 복장을 맞춘다') ----------
+/**
+ * 예상 체온(심부 체온, °C): 지금 체감 온도와 입은 옷으로 '이 상태가 계속되면' 몸이 가는 체온 (게임용 근사).
+ * - 보온이 맞으면 36.9 °C. 모자라는 보온 1 °C 마다 0.125 °C 내려감 → 15 °C 모자라면 35.0 °C (의학적 저체온증 기준 35 °C 미만 = 게임의 '저체온 위험')
+ * - 너무 두꺼우면 넘치는 1 °C 마다 0.08 °C 올라감 → 20 °C 넘치면 38.5 °C (열탈진 위험)
+ * 적정 체온 = 정상 체온 36.5~37.5 °C. 이 범위가 되려면 보온이 '필요 보온' 이상이어야 함 (bodyOkWarmth)
+ */
+export const BODY_NORMAL = 36.9;
+export const BODY_OK: [number, number] = [36.5, 37.5];
+export function bodyTemp(feel: number, warmth: number, resting = false) {
+  const th = thermal(feel, warmth, resting);
+  return BODY_NORMAL - 0.125 * Math.min(th.deficit, 24) + 0.08 * Math.min(th.over, 25);
+}
+/** 체온 상태 한마디 */
+export function bodyLabel(t: number) {
+  if (t < 35) return "저체온증";
+  if (t < 36) return "추워서 떨림";
+  if (t < BODY_OK[0]) return "약간 추움";
+  if (t <= BODY_OK[1]) return "적정";
+  if (t < 38.3) return "더움 · 땀";
+  return "열탈진 위험";
+}
+/** 이 체감에서 적정 체온(36.5 °C 이상)을 지키려면 필요한 보온값 — 쉬는 동안까지 생각하면 resting=true */
+export function bodyOkWarmth(feel: number, resting = false) {
+  // 36.9 − 0.125·(12 − w + (쉬면 4) − feel) ≥ 36.5  →  w ≥ 12 + (쉬면 4) − feel − 3.2
+  return Math.max(0, COMFORT_BASE + (resting ? 4 : 0) - feel - (BODY_NORMAL - BODY_OK[0]) / 0.125);
+}
+/** 이 체감에서 체온이 37.5 °C 를 넘지 않는 최대 보온값 */
+export function bodyMaxWarmth(feel: number) {
+  // 36.9 + 0.08·(feel − (12 − w + 22)) ≤ 37.5  →  w ≤ 34 − feel + 7.5
+  return COMFORT_BASE + HOT_SPAN - feel + (BODY_OK[1] - BODY_NORMAL) / 0.08;
 }

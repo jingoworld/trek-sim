@@ -1,0 +1,106 @@
+"""
+바다 지형 바로잡기 (v2.54, 진우님 '샌드플라이 포인트가 왜 물에 잠겨 있나').
+
+Copernicus GLO-30 은 위성 레이더 표면 고도(DSM)라, 큰 바다는 0 m 로 다듬어져 있지만 피오르 안쪽 만
+(밀포드 사운드 머리의 프레시워터·딥워터 베이슨 등)은 물 위가 −30 ~ +20 m 의 울퉁불퉁한 '땅'으로 남아 있음
+→ 해수면(0 m) 평면과 섞여 모래톱·웅덩이 늪처럼 보이고, 바닷가 끝점 샌드플라이 포인트가 늪에 잠긴 듯 보였음.
+OSM 해안선에서 만든 바다 다각형(Overture base/water, subtype=ocean) 안쪽을 해수면보다 낮게 내림:
+  가장자리 −1.5 m 에서 안쪽으로 들어갈수록 깊게 (해안에서 100 m 마다 2 m, 최대 −30 m).
+바다 다각형 밖(강·호수·땅)은 건드리지 않음. 코스(features.json) 12 m 안은 바다 다각형 안이어도 해수면 + 1.5 m 둑으로 남김
+(25 m 격자·해안선 오차로 바닷가 길 끝 — 샌드플라이 포인트 선착장 — 이 물에 들어가지 않게), 30 m 까지 바다 쪽으로 이어짐.
+바다 다각형 밖에서도 코스 30 m 안의 해수면보다 낮은 땅(강바닥과 섞인 강가 길)은 같은 둑으로 올림.
+
+입력: tools/fetch_overture.py 의 water.geojson (theme water), public/terrain/<지역>/near.png·far.png·meta.json
+usage: REGION=fiordland python3 tools/patch_sea.py <overture_dir> [sea_level]
+"""
+import json
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt
+from shapely.geometry import box, shape
+
+from regions import REGION, TERRAIN as OUT, to_local
+
+
+def load_png(path):
+    a = np.array(Image.open(path)).astype(np.int64)
+    return (a[..., 2] * 65536 + a[..., 0] * 256 + a[..., 1]) / 10.0 - 100.0
+
+
+def save_png(H, path):
+    v = np.clip(np.round((H.astype(np.float64) + 100.0) * 10.0), 0, 16777215).astype(np.uint32)
+    rgba = np.zeros(H.shape + (4,), np.uint8)
+    rgba[..., 0] = (v >> 8) & 255
+    rgba[..., 1] = v & 255
+    rgba[..., 2] = v >> 16
+    rgba[..., 3] = 255
+    Image.fromarray(rgba, "RGBA").save(path, optimize=True)
+
+
+def rasterize(polys, g):
+    """바다 다각형 → 격자 마스크 (화소 중심 = x0 + i·cell)"""
+    w, h, x0, z0, cell = g["width"], g["height"], g["x0"], g["z0"], g["cell"]
+    img = Image.new("L", (w, h), 0)
+    dr = ImageDraw.Draw(img)
+
+    def ring_px(coords):
+        out = []
+        for lo, la in coords:
+            x, z = to_local(la, lo)
+            out.append(((x - x0) / cell, (z - z0) / cell))
+        return out
+
+    for p in polys:
+        for poly in getattr(p, "geoms", [p]):
+            dr.polygon(ring_px(poly.exterior.coords), fill=1)
+            for hole in poly.interiors:
+                dr.polygon(ring_px(hole.coords), fill=0)
+    return np.array(img, bool)
+
+
+def main():
+    src = sys.argv[1]
+    level = float(sys.argv[2]) if len(sys.argv) > 2 else 0.0
+    meta = json.load(open(os.path.join(OUT, "meta.json")))
+    feats = json.load(open(os.path.join(src, "water.geojson")))["features"]
+    feats_c = json.load(open(os.path.join(OUT, "features.json")))["courses"]
+    polys = [shape(f["geometry"]) for f in feats if f["properties"].get("subtype") == "ocean" and f["geometry"]["type"] in ("Polygon", "MultiPolygon")]
+    if not polys:
+        print("바다 다각형 없음")
+        return
+    for key in ("near", "far"):
+        g = meta[key]
+        path = os.path.join(OUT, f"{key}.png")
+        H = load_png(path)
+        m = rasterize(polys, g)
+        if not m.any():
+            print(f"  {key}: 바다 없음")
+            continue
+        dist = distance_transform_edt(m) * g["cell"]  # 해안선에서 안쪽으로 m
+        depth = np.minimum(30.0, 1.5 + dist * 0.02)
+        target = level - depth
+        # 코스 둘레 둑
+        course = np.zeros(H.shape, bool)
+        for c in feats_c.values():
+            for x, _y, z in c["points"]:
+                i = int(round((z - g["z0"]) / g["cell"]))
+                j = int(round((x - g["x0"]) / g["cell"]))
+                if 0 <= i < H.shape[0] and 0 <= j < H.shape[1]:
+                    course[i, j] = True
+        dc = distance_transform_edt(~course) * g["cell"]
+        bank = np.clip((dc - 12.0) / 18.0, 0, 1)  # 0 = 코스 12 m 안(둑), 1 = 30 m 밖(바다)
+        target = (level + 1.5) * (1 - bank) + target * bank
+        before = (m & (H > level - 0.5)).sum()
+        H2 = np.where(m, np.where(bank < 1, target, np.minimum(H, target)), H)
+        # 바다 다각형 밖이어도 코스 30 m 안의 해수면보다 낮은 땅(강바닥과 섞인 강가 길, 아서강 하구)은 둑으로 올림
+        low = (~m) & (bank < 1) & (H < level + 1.5)
+        H2 = np.where(low, np.maximum(H, level + 1.5 - (level + 1.5 - H) * bank), H2)
+        save_png(H2.astype(np.float32), path)
+        print(f"  {key}: 바다 칸 {m.sum()} 중 해수면 위로 솟아 있던 {before} 칸을 내림")
+
+
+if __name__ == "__main__":
+    main()
