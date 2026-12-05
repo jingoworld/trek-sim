@@ -49,7 +49,7 @@ export type Effect =
   /** 지속 능력치 (패시브) */
   | { t: "passive"; mods: Mods };
 
-export type SummonLook = "coworker" | "assistant" | "intern" | "friend" | "crew" | "trekker" | "squirrel" | "cairn";
+export type SummonLook = "coworker" | "assistant" | "intern" | "friend" | "crew" | "trekker" | "squirrel" | "cairn" | "squad";
 
 /** 능력치 보정 (패시브·강화·장비 합산) */
 export interface Mods {
@@ -116,7 +116,7 @@ export interface BasicDef {
   effect: Effect;
   color: string;
   /** 무기 모양 (손에 듦) */
-  weapon: "bag" | "pointer" | "medkit" | "none" | "tray" | "pole";
+  weapon: "bag" | "pointer" | "medkit" | "none" | "shovel" | "pole";
 }
 
 /** 직업 자원 (바바리안 분노·소서리스 마나 같은 것) */

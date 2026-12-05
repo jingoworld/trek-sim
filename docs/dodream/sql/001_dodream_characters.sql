@@ -30,3 +30,9 @@ grant select, insert, update, delete on public.dodream_characters to authenticat
 alter table public.dodream_characters drop constraint if exists dodream_characters_class_check;
 alter table public.dodream_characters add constraint dodream_characters_class_check
   check (class in ('office', 'professor', 'doctor', 'student', 'stewardess', 'guide'));
+
+-- 2026-12-05 (migration: dodream_characters_stewardess_to_soldier) 스튜어디스 → 군인 (훈련병 → 특전사·행보관)
+alter table public.dodream_characters drop constraint dodream_characters_class_check;
+update public.dodream_characters set class = 'soldier' where class = 'stewardess';
+alter table public.dodream_characters add constraint dodream_characters_class_check
+  check (class in ('office', 'professor', 'doctor', 'student', 'soldier', 'guide'));

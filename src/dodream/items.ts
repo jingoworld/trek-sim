@@ -49,14 +49,14 @@ export const ITEMS: Record<string, ItemDef> = Object.fromEntries(
     I({ id: "w_pointer", name: "지시봉", icon: "🪄", slot: "weapon", w: 1, h: 3, rarity: "normal", dmg: [1, 3], mods: { resRegenPct: 10 }, cls: "professor" }),
     I({ id: "w_medkit", name: "왕진 가방", icon: "🧰", slot: "weapon", w: 2, h: 2, rarity: "normal", dmg: [2, 3], mods: { regen: 0.5 }, cls: "doctor" }),
     I({ id: "w_wraps", name: "손목 붕대", icon: "🤜", slot: "weapon", w: 1, h: 2, rarity: "normal", dmg: [1, 2], mods: { hastePct: 5 }, cls: "student" }),
-    I({ id: "w_tray", name: "서비스 트레이", icon: "🍽️", slot: "weapon", w: 2, h: 2, rarity: "normal", dmg: [1, 3], mods: {}, cls: "stewardess" }),
+    I({ id: "w_shovel", name: "야전삽", icon: "🪏", slot: "weapon", w: 1, h: 3, rarity: "normal", dmg: [1, 3], mods: {}, cls: "soldier" }),
     I({ id: "w_poles", name: "트레킹 스틱", icon: "🥢", slot: "weapon", w: 1, h: 4, rarity: "normal", dmg: [2, 4], mods: { speedPct: 4 }, cls: "guide" }),
     // 시험용 고유 무기
     I({ id: "u_luxbag", name: "명품 서류 가방", icon: "👜", slot: "weapon", w: 2, h: 2, rarity: "unique", dmg: [8, 14], mods: { dmgPct: 20, critPct: 5 }, cls: "office", desc: "\"이번 분기 실적은 이 가방이 냈다\"" }),
     I({ id: "u_laser", name: "레이저 포인터", icon: "🔦", slot: "weapon", w: 1, h: 2, rarity: "unique", dmg: [4, 8], mods: { dmgPct: 25, resRegenPct: 30 }, cls: "professor", desc: "\"여기 빨간 점 보이시죠?\"" }),
     I({ id: "u_goldscalpel", name: "황금 메스", icon: "🔪", slot: "weapon", w: 1, h: 2, rarity: "unique", dmg: [7, 12], mods: { dmgPct: 20, lifeSteal: 4 }, cls: "doctor", desc: "명의의 손에서 명의의 손으로" }),
     I({ id: "u_blackbelt", name: "검은 띠 붕대", icon: "🥋", slot: "weapon", w: 1, h: 2, rarity: "unique", dmg: [6, 10], mods: { hastePct: 15, critPct: 8 }, cls: "student", desc: "\"관장님이 직접 감아 주심\"" }),
-    I({ id: "u_firsttray", name: "퍼스트 클래스 트레이", icon: "🥂", slot: "weapon", w: 2, h: 2, rarity: "unique", dmg: [6, 11], mods: { dmgPct: 22, costPct: 10 }, cls: "stewardess", desc: "은도금, 손님 이름 각인" }),
+    I({ id: "u_legendshovel", name: "전설의 야전삽", icon: "🪏", slot: "weapon", w: 1, h: 3, rarity: "unique", dmg: [6, 11], mods: { dmgPct: 22, costPct: 10 }, cls: "soldier", desc: "\"이걸로 진지 백 개 팠다\"" }),
     I({ id: "u_carbonpoles", name: "카본 스틱", icon: "🦯", slot: "weapon", w: 1, h: 4, rarity: "unique", dmg: [8, 13], mods: { speedPct: 10, dmgPct: 15 }, cls: "guide", desc: "히말라야 세 번 다녀옴" }),
     // 방어구 (모든 직업)
     I({ id: "a_cap", name: "등산 모자", icon: "🧢", slot: "head", w: 2, h: 2, rarity: "normal", mods: { armor: 4 } }),
@@ -188,7 +188,7 @@ const STARTER_WEAPON: Record<ClassId, string> = {
   professor: "w_pointer",
   doctor: "w_medkit",
   student: "w_wraps",
-  stewardess: "w_tray",
+  soldier: "w_shovel",
   guide: "w_poles",
 };
 const TEST_UNIQUE: Record<ClassId, string> = {
@@ -196,7 +196,7 @@ const TEST_UNIQUE: Record<ClassId, string> = {
   professor: "u_laser",
   doctor: "u_goldscalpel",
   student: "u_blackbelt",
-  stewardess: "u_firsttray",
+  soldier: "u_legendshovel",
   guide: "u_carbonpoles",
 };
 

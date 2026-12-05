@@ -29,6 +29,7 @@ const LOOK: Record<SummonLook, { c: string; head: string; s: number; w: number }
   trekker: { c: "#d0683a", head: "#c99573", s: 1, w: 1 },
   squirrel: { c: "#9a6a3a", head: "#9a6a3a", s: 0.42, w: 1.1 },
   cairn: { c: "#9a958c", head: "#b5b0a6", s: 0.8, w: 1.6 },
+  squad: { c: "#5a6448", head: "#4f5a3c", s: 1, w: 1 },
 };
 
 const m4 = new THREE.Matrix4();

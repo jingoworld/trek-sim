@@ -50,12 +50,15 @@ function buildWeapon(kind: BasicDef["weapon"]) {
     c1.position.set(0, -0.16, 0);
     c2.position.set(0, -0.16, 0);
     g.add(box, c1, c2);
-  } else if (kind === "tray") {
-    // 서비스 트레이 (은색 원판)
-    const tray = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.17, 0.015, 20), toon("#c9ccd2"));
-    tray.rotation.z = Math.PI / 2;
-    tray.position.set(0.02, -0.08, 0.06);
-    g.add(tray);
+  } else if (kind === "shovel") {
+    // 야전삽 (나무 자루 + 국방색 삽날)
+    const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.55, 6), toon("#7a5a3a"));
+    handle.position.y = -0.2;
+    const blade = new THREE.Mesh(new THREE.BoxGeometry(0.15, 0.2, 0.012), toon("#4f5a3c"));
+    blade.position.y = -0.55;
+    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.025), toon("#2a2c30"));
+    grip.position.y = 0.06;
+    g.add(handle, blade, grip);
   } else if (kind === "pole") {
     // 트레킹 스틱 (손잡이 + 긴 대 + 바스켓)
     const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 6), toon("#2a2c30"));

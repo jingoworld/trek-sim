@@ -3,13 +3,13 @@ import type { Slot } from "../../game/catalog";
 
 /**
  * 직업 6종 — 외형은 직업마다 고정 (디아블로처럼 꾸미기 없음, 기획서 4절)
- * 몸·옷은 본편 캐릭터 엔진(장비 조합)으로, 직업 상징 소품(와이셔츠 깃·넥타이 머리띠·둥근 안경·청진기·스카프·승무원 모자)만 두드림이 따로 붙임.
+ * 몸·옷은 본편 캐릭터 엔진(장비 조합)으로, 직업 상징 소품(와이셔츠 깃·넥타이 머리띠·둥근 안경·청진기·스카프·전투모·군번줄)만 두드림이 따로 붙임.
  * 색 "#rrggbb" 는 상점에 없는 색 (gear.ts parseRef). 배낭은 가이드만 (그 밖은 "pack_none").
  * 스킬·자원·각성 클래스는 skills/ (CLASS_SKILLS).
  */
-export type ClassId = "office" | "professor" | "doctor" | "student" | "stewardess" | "guide";
+export type ClassId = "office" | "professor" | "doctor" | "student" | "soldier" | "guide";
 
-export type Accessory = "tieBand" | "dressShirt" | "roundGlasses" | "stethoscope" | "scarf" | "stewScarf" | "stewCap" | "hairBun" | "hairPin";
+export type Accessory = "tieBand" | "dressShirt" | "roundGlasses" | "stethoscope" | "scarf" | "patrolCap" | "dogTag";
 
 export interface ClassDef {
   id: ClassId;
@@ -95,16 +95,16 @@ export const CLASSES: Record<ClassId, ClassDef> = {
     accessories: [],
     build: [0.93, 0.97],
   },
-  stewardess: {
-    id: "stewardess",
-    name: "스튜어디스",
+  soldier: {
+    id: "soldier",
+    name: "군인",
     archetype: "아마존",
-    look: "20대 · 청자색(하늘빛) 승무원 유니폼 · 베이지 구두 · 청자색·베이지 목 스카프 · 쪽머리와 비녀 머리핀",
-    pitch: "만 미터 상공의 비상 상황도 미소로 정리한다. 멀리서, 정확하게.",
-    appearance: base("s1", "#2a1e18"),
-    equipped: { ...none, shoes: "sneakers:#e8dcc0", top: "top_tee:#efe6d2", pants: "pants_basic:#86bccb", jacket: "arc_gamma:#86bccb" },
-    accessories: ["stewScarf", "hairBun", "hairPin"],
-    build: [0.94, 0.99],
+    look: "20대 훈련병 · 짧은 머리 · 국방색 전투복 · 전투모 · 군번줄 · 검은 전투화",
+    pitch: "입대 3주 차 훈련병. 각개전투로 다져진 몸으로 멀리서 던지고, 각성하면 특전사나 행보관이 된다.",
+    appearance: base("s2", "#1e1a18"),
+    equipped: { ...none, shoes: "lowa_renegade:#2a2c30", top: "top_tee:#5a6448", pants: "pants_basic:#6b7652", jacket: "arc_gamma:#6b7652" },
+    accessories: ["patrolCap", "dogTag"],
+    build: [1.0, 1.0],
   },
   guide: {
     id: "guide",
@@ -120,7 +120,7 @@ export const CLASSES: Record<ClassId, ClassDef> = {
   },
 };
 
-export const CLASS_ORDER: ClassId[] = ["office", "professor", "doctor", "student", "stewardess", "guide"];
+export const CLASS_ORDER: ClassId[] = ["office", "professor", "doctor", "student", "soldier", "guide"];
 
 /** 캐릭터 이름 규칙 (디아블로처럼 2~12자, 한글·영문·숫자) */
 export function nameError(n: string): string | null {

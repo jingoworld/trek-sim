@@ -10,7 +10,7 @@ import { OFFICE } from "./classes/office";
 import { PROFESSOR } from "./classes/professor";
 import { DOCTOR } from "./classes/doctor";
 import { STUDENT } from "./classes/student";
-import { STEWARDESS } from "./classes/stewardess";
+import { SOLDIER } from "./classes/soldier";
 import { GUIDE } from "./classes/guide";
 
 export * from "./types";
@@ -30,7 +30,7 @@ export const CLASS_SKILLS: Record<ClassId, ClassSkills> = {
   professor: PROFESSOR,
   doctor: DOCTOR,
   student: STUDENT,
-  stewardess: STEWARDESS,
+  soldier: SOLDIER,
   guide: GUIDE,
 };
 

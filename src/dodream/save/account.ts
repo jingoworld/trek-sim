@@ -66,7 +66,10 @@ const GUEST_FLAG = "dd-guest";
 const LINK_FLAG = "dd-link-guest";
 
 type Row = { id: string; slot: number; name: string; class: ClassId; state: Partial<CharState>; updated_at: string };
-const fromRow = (r: Row): DdChar => ({ id: r.id, slot: r.slot, name: r.name, cls: r.class, state: { ...emptyState(), ...r.state }, updatedAt: r.updated_at });
+/** 없어진 직업 → 바뀐 직업 (스튜어디스 → 군인, 2026-12-04) */
+const RENAMED: Record<string, ClassId> = { stewardess: "soldier" };
+const clsOf = (c: string) => RENAMED[c] ?? (c as ClassId);
+const fromRow = (r: Row): DdChar => ({ id: r.id, slot: r.slot, name: r.name, cls: clsOf(r.class), state: { ...emptyState(), ...r.state }, updatedAt: r.updated_at });
 
 function toSlots(list: DdChar[]) {
   const s: (DdChar | null)[] = Array(SLOT_COUNT).fill(null);
@@ -77,7 +80,7 @@ function toSlots(list: DdChar[]) {
 function readLocal(): DdChar[] {
   try {
     const v = JSON.parse(localStorage.getItem(LOCAL_KEY) ?? "[]") as DdChar[];
-    return Array.isArray(v) ? v.map((c) => ({ ...c, state: { ...emptyState(), ...c.state } })) : [];
+    return Array.isArray(v) ? v.map((c) => ({ ...c, cls: clsOf(c.cls), state: { ...emptyState(), ...c.state } })) : [];
   } catch {
     return [];
   }
