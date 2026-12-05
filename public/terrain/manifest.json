@@ -74,8 +74,8 @@
   "files": {
    "meta.json": 5409,
    "features.json": 440959,
-   "near.webp": 3595306,
-   "far.webp": 421734,
+   "near.webp": 3595610,
+   "far.webp": 421928,
    "trails.webp": 91266,
    "veg.webp": 5241196,
    "ice.webp": 139278
@@ -103,7 +103,7 @@
    "meta.json": 2925,
    "features.json": 210769,
    "near.webp": 802816,
-   "far.webp": 153750,
+   "far.webp": 153748,
    "trails.webp": 136254,
    "veg.webp": 566026,
    "ice.webp": 146,
@@ -161,7 +161,7 @@
    "meta.json": 2637,
    "features.json": 203850,
    "near.webp": 1331318,
-   "far.webp": 387422,
+   "far.webp": 387702,
    "trails.webp": 145484,
    "veg.webp": 1003614,
    "ice.webp": 168,

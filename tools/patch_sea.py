@@ -106,6 +106,10 @@ def main():
         # v2.56 해안 땅 (설악산 속초 앞 해안 등): 바다 다각형 밖이고 호수·석호·강도 아닌데 해수면 + 1.2 m 보다 낮은 땅 (앱의 seaProcess 가 + 1 m 아래를 바다로 보고 다시 깎으므로 그보다 높게)
         # (DSM 해안 평지 잡음) 은 수면이 비쳐 흰 거품 웅덩이처럼 보였음 → 바다에서 3 km 안은 해수면 + 1.2 m 로 올림
         wet = rasterize(inland, g) if inland else np.zeros(H.shape, bool)
+        # v2.58: 호수·강 다각형을 격자에 칠하면 물가 한 칸이 빠져, 그 칸이 '해안 낮은 땅'으로 올라가 물가가 계단 모양이 됐음 (맥케로 호수)
+        #   → 물 다각형 둘레 두 칸까지 물로 봄
+        from scipy.ndimage import binary_dilation as _dil
+        wet = _dil(wet, iterations=2) if wet.any() else wet
         coast = distance_transform_edt(~m) * g["cell"] <= 3000
         dry_low = (~m) & (~wet) & coast & (H2 < level + 1.2) & (H2 > -90)
         H2 = np.where(dry_low, level + 1.2, H2)
