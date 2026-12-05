@@ -130,6 +130,12 @@ export class Ground {
       const st0 = sc && scp ? scp.d + sc.offset : Infinity;
       const stG = sc?.maxGrade ?? MAX_TRAIL_GRADE;
       limitGrade(this.bed, o, o + cnt, STEP, (i) => fixed[i - o] === 1, (i) => ((i - o) * STEP >= st0 - 20 ? stG : MAX_TRAIL_GRADE));
+      // 바다 지역 (v2.54, 진우님 '샌드플라이 포인트가 왜 물에 잠겨 있나'): 25 m 지형은 강가·바닷가 길을 강바닥·물가와 섞어
+      // 해수면(0 m)보다 1~5 m 낮게 읽음 (밀포드 트랙 끝 아서강 둑길 약 100 m) → 길은 바다 밑으로 지나지 않으니 노면을 해수면 + 1.2 m 이상으로
+      if (data.sea) {
+        const minBed = data.sea.level + 1.2;
+        for (let k = 0; k < cnt; k++) if (this.kind[o + k] !== 2 && this.bed[o + k] < minBed) this.bed[o + k] = minBed;
+      }
       if (st0 < m.total - 10) this.buildStairs(id, si, o, cnt, st0, m.total);
       for (const [a, b] of cd.switchbacks ?? []) {
         const A = this.along(si, a);

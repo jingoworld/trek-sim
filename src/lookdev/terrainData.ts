@@ -172,6 +172,7 @@ export async function loadTerrain(decimateBy = 1, withHero = false): Promise<Ter
     useHero ? decodeHeightPng(`${BASE}hero.png`).catch(() => null) : Promise.resolve(null),
     getRegion().shader.ice ? loadDataTexture(`${BASE}ice.png`).catch(() => null) : Promise.resolve(null),
   ]);
+  clearBuildingsOffCourses(features as Features, getRegion().sea?.level);
   const seaCfg = getRegion().sea;
   const sea: SeaData | null = seaCfg
     ? { level: seaCfg.level, near: seaProcess(nearBuf, meta.near, seaCfg.level, 2), far: seaProcess(farBuf, meta.far, seaCfg.level, 8) }
@@ -189,6 +190,68 @@ export async function loadTerrain(decimateBy = 1, withHero = false): Promise<Ter
     hero: heroBuf ? { grid: meta.hero as Grid, h: heroBuf } : null,
     landmarks: meta.landmarks,
   };
+}
+
+/**
+ * 코스가 관통하는 대피소·산장 비키기 (v2.54, 밀포드 트랙 끝 샌드플라이 포인트 셸터): OSM 건물 윤곽(17×16 m)이 코스 선을 덮어
+ * 길이 셸터 안을 지나갔음. 대피소·산장(kind shelter·hut) 안으로 코스 중심선이 지나가면, 가장 가까운 코스 점에서 멀어지는 쪽으로
+ * 1 m 씩 밀어 길에서 2 m 떨어지게 (최대 40 m). 성문·회랑 지붕·역사처럼 실제로 길이 지나가는 건물은 그대로 (kind 로 거름).
+ * 바다 지역에서는 바닥을 해수면 + 1.2 m 아래로 두지 않음
+ */
+function clearBuildingsOffCourses(f: Features, seaLevel?: number) {
+  const pts: [number, number][] = [];
+  for (const c of Object.values(f.courses)) {
+    const p = c.points;
+    for (let i = 1; i < p.length; i++) {
+      const n = Math.max(1, Math.ceil(Math.hypot(p[i][0] - p[i - 1][0], p[i][2] - p[i - 1][2]) / 2));
+      for (let k = 0; k < n; k++) pts.push([p[i - 1][0] + ((p[i][0] - p[i - 1][0]) * k) / n, p[i - 1][2] + ((p[i][2] - p[i - 1][2]) * k) / n]);
+    }
+  }
+  const PAD = 2;
+  const hits = (b: Building) => {
+    const c = Math.cos(b.angle);
+    const sn = Math.sin(b.angle);
+    const r2 = (Math.max(b.length, b.width) / 2 + PAD + 1) ** 2;
+    let best: [number, number] | null = null;
+    let bd = Infinity;
+    for (const [x, z] of pts) {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 > r2) continue;
+      const u = dx * c + dz * sn;
+      const v = -dx * sn + dz * c;
+      if (Math.abs(u) < b.length / 2 + PAD && Math.abs(v) < b.width / 2 + PAD && d2 < bd) {
+        bd = d2;
+        best = [x, z];
+      }
+    }
+    return best;
+  };
+  for (const b of f.buildings) {
+    if (b.kind !== "shelter" && b.kind !== "hut") continue;
+    // 길이 정말 건물 안을 지나는가 (중심선이 윤곽 안쪽 0.3 m 넘게)
+    const c0 = Math.cos(b.angle);
+    const s0 = Math.sin(b.angle);
+    const through = pts.some(([x, z]) => {
+      const dx = x - b.x;
+      const dz = z - b.z;
+      return Math.abs(dx * c0 + dz * s0) < b.length / 2 - 0.3 && Math.abs(-dx * s0 + dz * c0) < b.width / 2 - 0.3;
+    });
+    if (!through) continue;
+    let h = hits(b);
+    for (let k = 0; k < 40 && h; k++) {
+      let ux = b.x - h[0];
+      let uz = b.z - h[1];
+      const L = Math.hypot(ux, uz) || 1;
+      ux /= L;
+      uz /= L;
+      b.x += ux;
+      b.z += uz;
+      h = hits(b);
+    }
+    if (seaLevel !== undefined) b.y = Math.max(b.y, seaLevel + 1.2);
+  }
 }
 
 /**
