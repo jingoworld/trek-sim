@@ -60,16 +60,8 @@ function buildWeapon(kind: BasicDef["weapon"]) {
     const grip = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.025, 0.025), toon("#2a2c30"));
     grip.position.y = 0.06;
     g.add(handle, blade, grip);
-  } else if (kind === "pole") {
-    // 트레킹 스틱 (손잡이 + 긴 대 + 바스켓)
-    const grip = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.12, 6), toon("#2a2c30"));
-    grip.position.y = -0.02;
-    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 1.05, 6), toon("#9aa6b8"));
-    shaft.position.y = -0.58;
-    const basket = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.008, 8), toon("#2a2c30"));
-    basket.position.y = -1.0;
-    g.add(grip, shaft, basket);
   }
+  // "pole"(가이드): 본편 장비의 트레킹 스틱 한 쌍(양손)이 곧 무기라 손에 따로 들리지 않음 — 스틱이 세 개로 보이던 문제
   return g;
 }
 
