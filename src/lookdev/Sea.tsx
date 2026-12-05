@@ -59,8 +59,8 @@ export default function Sea({ data }: { data: TerrainData }) {
       uShoreF: { value: sea.far.tex },
       uShoreFRect: { value: sea.far.rect },
       uShoreFScale: { value: sea.far.scale },
-      uSeaDeep: { value: col("#132f3a") },
-      uSeaMid: { value: col("#22566a") },
+      uSeaDeep: { value: col("#245a6c") }, // v2.55: 예전 #132f3a 는 화면에서 거의 검게 보였음 → 밝힘
+      uSeaMid: { value: col("#2b6a7d") },
       uSeaShallow: { value: col("#3f8e92") },
       uSeaFoam: { value: col("#e8f0ec") },
       uSeaSky: { value: col("#8fb0bf") },
