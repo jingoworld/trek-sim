@@ -9,6 +9,7 @@ OSM 해안선에서 만든 바다 다각형(Overture base/water, subtype=ocean) 
 바다 다각형 밖(강·호수·땅)은 건드리지 않음. 코스(features.json) 12 m 안은 바다 다각형 안이어도 해수면 + 1.5 m 둑으로 남김
 (25 m 격자·해안선 오차로 바닷가 길 끝 — 샌드플라이 포인트 선착장 — 이 물에 들어가지 않게), 30 m 까지 바다 쪽으로 이어짐.
 바다 다각형 밖에서도 코스 30 m 안의 해수면보다 낮은 땅(강바닥과 섞인 강가 길)은 같은 둑으로 올림.
+v2.56: 바다에서 3 km 안의 해안 땅(바다 다각형·호수·석호·강 다각형 밖)이 해수면 + 1.2 m 보다 낮으면 + 1.2 m 로 (흰 거품 웅덩이 방지).
 
 입력: tools/fetch_overture.py 의 water.geojson (theme water), public/terrain/<지역>/near.png·far.png·meta.json
 usage: REGION=fiordland python3 tools/patch_sea.py <overture_dir> [sea_level]
@@ -68,6 +69,10 @@ def main():
     feats = json.load(open(os.path.join(src, "water.geojson")))["features"]
     feats_c = json.load(open(os.path.join(OUT, "features.json")))["courses"]
     polys = [shape(f["geometry"]) for f in feats if f["properties"].get("subtype") == "ocean" and f["geometry"]["type"] in ("Polygon", "MultiPolygon")]
+    # 바다가 아닌 물(호수·석호·저수지·강 다각형) — 이 안은 해안 땅 올리기에서 뺌
+    inland = [shape(f["geometry"]) for f in feats if f["properties"].get("subtype") != "ocean" and f["geometry"]["type"] in ("Polygon", "MultiPolygon")]
+    # 강은 선(LineString)으로만 있는 곳이 많음 → 강 선 둘레 약 25 m (경위도 0.00025°) 도 물로 봄 (아서강 하구 등)
+    inland += [shape(f["geometry"]).buffer(0.00025) for f in feats if f["properties"].get("subtype") == "river" and f["geometry"]["type"] in ("LineString", "MultiLineString")]
     if not polys:
         print("바다 다각형 없음")
         return
@@ -98,6 +103,13 @@ def main():
         # 바다 다각형 밖이어도 코스 30 m 안의 해수면보다 낮은 땅(강바닥과 섞인 강가 길, 아서강 하구)은 둑으로 올림
         low = (~m) & (bank < 1) & (H < level + 1.5)
         H2 = np.where(low, np.maximum(H, level + 1.5 - (level + 1.5 - H) * bank), H2)
+        # v2.56 해안 땅 (설악산 속초 앞 해안 등): 바다 다각형 밖이고 호수·석호·강도 아닌데 해수면 + 1.2 m 보다 낮은 땅 (앱의 seaProcess 가 + 1 m 아래를 바다로 보고 다시 깎으므로 그보다 높게)
+        # (DSM 해안 평지 잡음) 은 수면이 비쳐 흰 거품 웅덩이처럼 보였음 → 바다에서 3 km 안은 해수면 + 1.2 m 로 올림
+        wet = rasterize(inland, g) if inland else np.zeros(H.shape, bool)
+        coast = distance_transform_edt(~m) * g["cell"] <= 3000
+        dry_low = (~m) & (~wet) & coast & (H2 < level + 1.2) & (H2 > -90)
+        H2 = np.where(dry_low, level + 1.2, H2)
+        print(f"  {key}: 해안 낮은 땅 {dry_low.sum()} 칸을 해수면 + 1.2 m 로")
         save_png(H2.astype(np.float32), path)
         print(f"  {key}: 바다 칸 {m.sum()} 중 해수면 위로 솟아 있던 {before} 칸을 내림")
 

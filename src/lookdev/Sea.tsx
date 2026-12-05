@@ -19,11 +19,16 @@ uniform vec3 uSeaDeep; uniform vec3 uSeaMid; uniform vec3 uSeaShallow; uniform v
 float shoreDist(vec3 p){
   vec2 un = (p.xz - uShoreNRect.xy) / uShoreNRect.zw;
   if (un.x > 0.002 && un.y > 0.002 && un.x < 0.998 && un.y < 0.998) return texture2D(uShoreN, un).r * 255.0 * uShoreNScale;
-  vec2 uf = clamp((p.xz - uShoreFRect.xy) / uShoreFRect.zw, 0.0, 1.0);
+  vec2 uf = (p.xz - uShoreFRect.xy) / uShoreFRect.zw;
+  // 원경 지도 밖(v2.56 에 넓힌 수면): 먼바다 — 가장자리 화소를 늘여 쓰면 줄무늬가 생김
+  if (uf.x < 0.0 || uf.y < 0.0 || uf.x > 1.0 || uf.y > 1.0) return 2000.0;
   return texture2D(uShoreF, uf).r * 255.0 * uShoreFScale;
 }
 vec3 seaAlbedo(vec3 p){
   float d = shoreDist(p);
+  // v2.56: 해안 거리 지도에서 땅인 곳(0 m)은 수면을 그리지 않음 — 멀리서(10~20 km) 해수면과 해안 낮은 땅(+1 m)의 깊이 차가
+  // 깊이 버퍼 정밀도보다 작아 수면 거품이 땅을 뚫고 흰 얼룩으로 보였음 (설악산 속초 앞 해안)
+  if (d < 1.0) discard;
   vec3 c = mix(uSeaShallow, uSeaMid, aastep(0.5, smoothstep(6.0, 70.0, d) + (vnoise(p * 0.02) - 0.5) * 0.3));
   c = mix(c, uSeaDeep, aastep(0.5, smoothstep(90.0, 420.0, d) + (vnoise(p * 0.006) - 0.5) * 0.4));
   // 큰 물결 얼룩 (평면 두 톤, 아주 천천히)
@@ -47,9 +52,24 @@ export default function Sea({ data }: { data: TerrainData }) {
     const f = data.far.grid;
     const w = (f.width - 1) * f.cell;
     const h = (f.height - 1) * f.cell;
-    const g = new THREE.PlaneGeometry(w, h, 1, 1);
+    // v2.56: 원경 지도 가장자리가 바다인 쪽은 수면을 120 km 더 넓힘 (먼 수면은 안개에 묻힘, materials.ts) (예전엔 원경 지도 크기 그대로라 한라산 항공 시점에서
+    // 바다가 네모난 판처럼 끝나 보였음). 가장자리가 땅인 쪽(설악산 서쪽 내륙 등)은 그대로 — 땅 너머로 바다가 보이지 않게
+    const fh = data.far.h;
+    const seaFrac = (cells: number[]) => cells.filter((i) => fh[i] < sea.level + 1).length / Math.max(1, cells.length);
+    const rowCells = (r: number) => Array.from({ length: f.width }, (_, c) => r * f.width + c);
+    const colCells = (c: number) => Array.from({ length: f.height }, (_, r) => r * f.width + c);
+    const EXT = 120000;
+    const ext = {
+      n: seaFrac(rowCells(0)) > 0.5 ? EXT : 0,
+      s: seaFrac(rowCells(f.height - 1)) > 0.5 ? EXT : 0,
+      w: seaFrac(colCells(0)) > 0.5 ? EXT : 0,
+      e: seaFrac(colCells(f.width - 1)) > 0.5 ? EXT : 0,
+    };
+    const W = w + ext.w + ext.e;
+    const Hh = h + ext.n + ext.s;
+    const g = new THREE.PlaneGeometry(W, Hh, 1, 1);
     g.rotateX(-Math.PI / 2);
-    g.translate(f.x0 + w / 2, sea.level, f.z0 + h / 2);
+    g.translate(f.x0 - ext.w + W / 2, sea.level, f.z0 - ext.n + Hh / 2);
     const m = makeFlatMaterial(0.2, 0.35, 0.4, "sea", true, { albedo: "seaAlbedo(vWPos)", water: true, realAlbedo: "srgb(0.04, 0.11, 0.13)" });
     const col = (hex: string) => new THREE.Color(hex);
     const uni = {

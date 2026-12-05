@@ -308,7 +308,7 @@ export function injectAtmosphere(
       vec3 rd = V / dist;
       float f = heightFog(dist, cameraPosition.y, rd);
       ${opts.terrain ? "f *= 1.0 - 0.75 * terrainSnow; // 눈 덮인 봉우리는 먼 곳에서도 하얗게 (안개에 덜 묻힘)" : ""}
-      ${opts.water ? "f *= 0.3; // 바다·물 (v2.47): 안개에 덜 묻혀 먼 바다도 푸르게 보이게" : ""}
+      ${opts.water ? "f *= mix(0.3, 1.0, smoothstep(20000.0, 55000.0, dist)); f = max(f, smoothstep(45000.0, 90000.0, dist)); // 바다·물 (v2.47): 안개에 덜 묻혀 먼 바다도 푸르게 — v2.56: 20 km 넘으면 보통 안개로, 45~90 km 에서 완전히 안개 속 (수면 끝이 네모난 판 가장자리로 보이지 않게)" : ""}
       // 안개 속에서는 그림자 띠도 흐려져 산줄기가 평평한 실루엣 층으로
       gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(gl_FragColor.rgb, diffuseColor.rgb * 0.9, 0.35), f * uFogFlatten);
       #ifdef STYLE_SUMUK
