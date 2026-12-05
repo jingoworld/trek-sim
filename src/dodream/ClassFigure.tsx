@@ -71,119 +71,27 @@ function buildAccessory(kind: Accessory, rig: Rig, skin: string): { bone: keyof 
     g.add(placket);
     return { bone: "chest", obj: g };
   }
-  if (kind === "stewScarf") {
-    // 승무원 목 스카프: 붉은 띠 + 옆으로 맨 매듭과 두 자락
-    const mat = toon("#c8372d");
-    const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.058, 0.014, 6, 20), mat);
-    wrap.rotation.x = Math.PI / 2;
-    wrap.scale.set(1, 1, 0.85);
-    wrap.position.set(0, -0.02, 0.008);
-    const knot = new THREE.Mesh(new THREE.SphereGeometry(0.02, 8, 6), mat);
-    knot.position.set(0.04, -0.03, 0.06);
-    g.add(wrap, knot);
-    for (const [rz, len] of [
-      [0.5, 0.07],
-      [-0.1, 0.09],
-    ] as const) {
-      const t = new THREE.Mesh(new THREE.BoxGeometry(0.03, len, 0.006), toon("#e0a23a"));
-      t.geometry.translate(0, -len / 2, 0);
-      t.position.set(0.045, -0.035, 0.065);
-      t.rotation.set(0.2, 0, rz);
-      g.add(t);
-    }
-    return { bone: "neck", obj: g };
-  }
-  if (kind === "stewCap") {
-    // 승무원 모자 (필박스): 정수리 앞쪽에 비스듬히 얹은 남색 원통 + 금색 띠·휘장
-    const navy = toon("#1e2a48");
-    const gold = toon("#d8b04a");
-    const cap = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 0.74, h.a * 0.8, 0.085, 20), navy);
-    cap.position.set(0, h.y + h.b * 1.12, h.z + h.d * 0.15);
-    cap.rotation.set(-0.18, 0, 0.12);
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(h.a * 0.805, h.a * 0.805, 0.016, 20, 1, true), gold);
-    (band.material as THREE.Material).side = THREE.DoubleSide;
-    band.position.set(0, -0.026, 0);
-    const badge = new THREE.Mesh(new THREE.BoxGeometry(0.03, 0.02, 0.008), gold);
-    badge.position.set(0, 0.006, h.a * 0.78);
-    cap.add(band, badge);
-    g.add(cap);
+  if (kind === "steelHelmet") {
+    // 철모(전투 헬멧): 머리를 덮는 둥근 강철 바가지 + 아래로 살짝 벌어진 테 + 턱끈. 무광 국방색
+    const shell = toon("#4f5a3c");
+    const rx = h.a * 1.26;
+    const rz = h.d * 1.26;
+    const rim = h.y + h.b * 0.12; // 테 높이: 눈썹 위·귀 위쪽까지 덮음
+    const dome = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2), shell);
+    dome.scale.set(rx, h.b * 1.0, rz);
+    dome.position.set(0, rim, h.z - h.d * 0.04);
+    // 테두리: 바가지 아래 가장자리를 두툼하게 (옆·뒤로 살짝 벌어짐)
+    const lip = new THREE.Mesh(new THREE.TorusGeometry(1, 0.06, 6, 28), toon("#434c32"));
+    lip.rotation.x = Math.PI / 2;
+    lip.scale.set(rx * 1.04, rz * 1.04, rx * 0.35);
+    lip.position.set(0, rim, h.z - h.d * 0.04);
+    // 턱끈: 양 옆 테에서 턱 아래로 내려오는 가는 끈
+    const strap = new THREE.Mesh(new THREE.TorusGeometry(h.a * 1.02, 0.005, 4, 18, Math.PI), toon("#2f3424"));
+    strap.rotation.z = Math.PI;
+    strap.scale.set(1, (rim - (h.y - h.b * 0.95)) / (h.a * 1.02), 1);
+    strap.position.set(0, rim, h.z + h.d * 0.15);
+    g.add(dome, lip, strap);
     return { bone: "head", obj: g };
-  }
-  if (kind === "hairBun") {
-    // 올림머리: 뒤통수 아래쪽 동그란 쪽머리
-    const mat = toon("#2a1e18");
-    const bun = new THREE.Mesh(new THREE.SphereGeometry(h.a * 0.5, 12, 9), mat);
-    bun.position.set(0, h.y + h.b * 0.15, h.z - h.d * 1.1);
-    bun.scale.set(1, 0.85, 0.8);
-    g.add(bun);
-    return { bone: "head", obj: g };
-  }
-  if (kind === "tieBand") {
-    // 넥타이 머리띠: 이마를 두른 붉은 띠 + 뒤통수에 늘어진 두 가닥
-    const mat = toon("#c8372d");
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 0.034, 24, 1, true), mat);
-    band.material.side = THREE.DoubleSide;
-    band.scale.set(h.a * 1.06, 1, h.d * 1.06);
-    band.position.set(0, h.y + h.b * 0.42, h.z);
-    band.rotation.x = -0.12;
-    g.add(band);
-    for (const [sx, rz, len] of [
-      [-1, 0.35, 0.16],
-      [1, -0.2, 0.12],
-    ] as const) {
-      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.028, len, 0.006), mat);
-      tail.geometry.translate(0, -len / 2, 0);
-      tail.position.set(sx * 0.012, h.y + h.b * 0.3, h.z - h.d * 1.04);
-      tail.rotation.set(0.5, 0, rz);
-      g.add(tail);
-    }
-    return { bone: "head", obj: g };
-  }
-  if (kind === "roundGlasses") {
-    // 둥근 금테 안경: 눈은 그리지 않고 렌즈 반사로만 (얼굴 최소화 규칙)
-    const frame = toon("#c9a44a");
-    const lens = new THREE.MeshBasicMaterial({ color: "#dff1ff", transparent: true, opacity: 0.75 });
-    const y = h.y - h.b * 0.02;
-    const z = h.z + h.d * 1.0;
-    for (const sx of [-1, 1]) {
-      const ring = new THREE.Mesh(new THREE.TorusGeometry(0.021, 0.0035, 5, 18), frame);
-      ring.position.set(sx * 0.029, y, z);
-      const glass = new THREE.Mesh(new THREE.CircleGeometry(0.019, 16), lens);
-      glass.position.set(sx * 0.029, y, z + 0.001);
-      const temple = new THREE.Mesh(new THREE.BoxGeometry(0.004, 0.004, h.d * 1.3), frame);
-      temple.position.set(sx * h.a * 0.98, y + 0.004, z - h.d * 0.62);
-      g.add(ring, glass, temple);
-    }
-    const bridge = new THREE.Mesh(new THREE.BoxGeometry(0.018, 0.004, 0.004), frame);
-    bridge.position.set(0, y + 0.006, z);
-    g.add(bridge);
-    return { bone: "head", obj: g };
-  }
-  if (kind === "stethoscope") {
-    // 청진기: 목에 건 고리 + 가슴 앞으로 늘어진 두 관 + 은색 판
-    const tube = toon("#2a2c30");
-    const ring = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.006, 6, 24, Math.PI * 1.25), tube);
-    ring.rotation.set(Math.PI / 2, 0, Math.PI * 1.125 + Math.PI / 2);
-    ring.position.set(0, -0.015, 0.0);
-    g.add(ring);
-    const ends: [number, number][] = [
-      [-0.055, 0.045],
-      [0.055, 0.045],
-    ];
-    for (const [x, z] of ends) {
-      const a = new THREE.Vector3(x, -0.015, z);
-      const b = new THREE.Vector3(x * 0.4, -0.2, 0.115);
-      const len = a.distanceTo(b);
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(0.005, 0.005, len, 5), tube);
-      c.position.copy(a).add(b).multiplyScalar(0.5);
-      c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), a.clone().sub(b).normalize());
-      g.add(c);
-    }
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.01, 14), toon("#c9ccd2"));
-    disc.rotation.x = Math.PI / 2;
-    disc.position.set(0, -0.215, 0.12);
-    g.add(disc);
-    return { bone: "neck", obj: g };
   }
   // scarf: 목에 두른 두꺼운 스카프 + 앞으로 늘어진 끝자락
   const mat = toon("#d0683a");

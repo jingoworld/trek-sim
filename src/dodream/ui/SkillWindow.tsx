@@ -200,7 +200,7 @@ export default function SkillWindow({ touch }: { touch: boolean }) {
   if (!open || !h) return null;
   const CS = CLASS_SKILLS[cls];
   const awTree = h.build.awakening ? CS.trees.find((t) => t.id === h.build.awakening) : null;
-  const tabs = [CS.trees[0], CS.trees[1], awTree ?? null];
+  const tabs = [CS.trees[0], awTree ?? null];
   const cur = tabs[tab];
   return (
     <div className={`${css.win} ${css.skillWin} ${touch ? css.winTouch : ""}`} onPointerDown={(e) => e.stopPropagation()} data-win="skills">
@@ -220,7 +220,7 @@ export default function SkillWindow({ touch }: { touch: boolean }) {
         {tabs.map((t, i) => (
           <button key={i} className={tab === i ? css.tabOn : ""} onClick={() => setTab(i)} data-tab={i}>
             {t ? t.name : "각성"}
-            {i === 2 && !t && level >= AWAKEN_LEVEL && <em className={css.dot} />}
+            {i === 1 && !t && level >= AWAKEN_LEVEL && <em className={css.dot} />}
           </button>
         ))}
       </nav>
@@ -235,7 +235,7 @@ export default function SkillWindow({ touch }: { touch: boolean }) {
           <button
             onClick={() => {
               resetSkills(false);
-              setTab(2);
+              setTab(1);
             }}
           >
             각성까지 초기화

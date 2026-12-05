@@ -1,7 +1,8 @@
 /**
  * 두드림 온라인 스킬 체계 (디아블로 2 스킬트리 구조를 본뜸, 이름·연출은 자체 제작)
  *
- * - 직업(기본 클래스)마다 공통 트리 2개 + 각성 클래스 2개 중 하나의 고유 트리 1개 = 탭 3개 (D2 의 탭 3개처럼)
+ * - 직업(기본 클래스)마다 기본 트리 1개(액티브 4 · 버프 1 · 패시브 2) + 각성 클래스 2개 중 하나의 각성 트리 1개(액티브 3 · 패시브 2) = 탭 2개
+ * - 버프(일정 시간 강화) 스킬은 직업당 1개 정도로 아끼고, 나머지는 늘 켜진 패시브로
  * - 트리 안 스킬은 단(줄)마다 요구 레벨이 있고, 위 단 스킬(하위 스킬)을 1단계 이상 배워야 아래 단(상위 스킬)을 배움
  * - 레벨업마다 스킬 포인트 → 배우기(1단계)·강화(2·3단계). 강화하면 수치 상향 + 동작 이펙트가 더해짐
  * - 좌클릭은 직업 기본 공격(고정), 우클릭·1~4 에는 배운 액티브 스킬을 마음대로 넣음
@@ -49,7 +50,7 @@ export type Effect =
   /** 지속 능력치 (패시브) */
   | { t: "passive"; mods: Mods };
 
-export type SummonLook = "coworker" | "assistant" | "intern" | "friend" | "crew" | "trekker" | "squirrel" | "cairn";
+export type SummonLook = "coworker" | "assistant" | "intern" | "friend" | "crew" | "trekker" | "squirrel" | "cairn" | "squad";
 
 /** 능력치 보정 (패시브·강화·장비 합산) */
 export interface Mods {
@@ -116,7 +117,7 @@ export interface BasicDef {
   effect: Effect;
   color: string;
   /** 무기 모양 (손에 듦) */
-  weapon: "bag" | "pointer" | "medkit" | "none" | "tray" | "pole";
+  weapon: "bag" | "pointer" | "medkit" | "none" | "shovel" | "pole";
 }
 
 /** 직업 자원 (바바리안 분노·소서리스 마나 같은 것) */
@@ -139,7 +140,7 @@ export interface ResourceDef {
 export interface ClassSkills {
   basic: BasicDef;
   resource: ResourceDef;
-  trees: TreeDef[]; // [공통, 공통, 각성A, 각성B]
+  trees: TreeDef[]; // [기본, 각성A, 각성B]
   skills: SkillDef[];
   /** 처음 만들었을 때 우클릭·1~4 (배운 스킬 중) */
   defaultBar?: string[];
